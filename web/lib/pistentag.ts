@@ -8,7 +8,11 @@
 // Vier-Wochen-Schnitt um 75 Minuten je Woche und damit den Umfang, den die Planung erlaubt. Was Einheiten,
 // Minuten oder Stunden ueber mehrere Tage zusammenzaehlt, fragt deshalb zaehltZumUmfang. Listen und Tagesbalken
 // zeigen ihn weiter, und seine Last rechnet lib/trainingLoad.ts wie bisher ueber den Puls.
+//
+// Dasselbe gilt seit dem 30.12.2026 fuer eine Runde Golf (R-161, lib/lastfrei.ts), nur dass sie auch keine Last
+// traegt: sie gilt wie ein Spaziergang.
 
+import { istGolf } from "./lastfrei";
 import { sportFamilie } from "./sportFamilie";
 
 const PISTE = /resort|downhill|alpin|abfahrt|piste|snowboard|(?<![a-zäöüß])ski[ -]?(?:fahr|tag)/i;
@@ -23,15 +27,27 @@ export function istPistentag(e: { type?: string | null; title?: string | null })
   return familie === "ski" || (familie == null && /snowboard/i.test(text));
 }
 
-/** Zaehlt diese Einheit oder Planzeile zum Trainingsumfang? Ein Tag auf der Piste nicht. */
-export const zaehltZumUmfang = (e: { type?: string | null; title?: string | null }): boolean => !istPistentag(e);
+type Einheit = { type?: string | null; title?: string | null };
 
-/** Was eine Summe im Kontext des Coachs auslaesst, als Anhang dahinter. Leer ohne Tag auf der Piste. */
-export function pisteDazu(einheiten: readonly { type?: string | null; title?: string | null; durationMin?: number | null }[]): string {
+/** Zaehlt diese Einheit oder Planzeile zum Trainingsumfang? Ein Tag auf der Piste und eine Runde Golf nicht. */
+export const zaehltZumUmfang = (e: Einheit): boolean => !istPistentag(e) && !istGolf(e);
+
+/** Was eine Summe auslaesst. Den Satz dazu hat lib/erklaerungen.ts: wer nicht Golf spielt, soll nichts davon lesen. */
+export type OhneUmfang = "piste" | "golf";
+export const ohneUmfang = (einheiten: readonly Einheit[]): OhneUmfang[] => [
+  ...(einheiten.some(istPistentag) ? (["piste"] as const) : []),
+  ...(einheiten.some(istGolf) ? (["golf"] as const) : []),
+];
+
+/** Dasselbe im Kontext des Coachs, als Anhang hinter der Summe. Leer, wenn alles zaehlt. */
+export function nichtGezaehlt(einheiten: readonly (Einheit & { durationMin?: number | null })[]): string {
+  const minuten = (liste: typeof einheiten) => Math.round(liste.reduce((s, e) => s + (e.durationMin ?? 0), 0));
   const piste = einheiten.filter(istPistentag);
-  if (piste.length === 0) return "";
-  const min = Math.round(piste.reduce((s, e) => s + (e.durationMin ?? 0), 0));
-  return `, dazu ${piste.length === 1 ? "ein Tag" : `${piste.length} Tage`} auf der Piste (${min} Min, zaehlt nicht zum Umfang)`;
+  const golf = einheiten.filter(istGolf);
+  return (
+    (piste.length > 0 ? `, dazu ${piste.length === 1 ? "ein Tag" : `${piste.length} Tage`} auf der Piste (${minuten(piste)} Min, zaehlt nicht zum Umfang)` : "") +
+    (golf.length > 0 ? `, dazu ${golf.length}× Golf (${minuten(golf)} Min, zaehlt wie ein Spaziergang weder zum Umfang noch zur Last)` : "")
+  );
 }
 
 /** Was der Coach nach einem Pistentag wissen muss, bevor er ihn einordnet. */

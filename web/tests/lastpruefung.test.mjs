@@ -38,6 +38,9 @@ test("S-20: ein einzelner grosser, geplanter Tag bei guter Erholung kuerzt nicht
   const spaeter = urteil(mitGrossemTag(-3), [{ date: tag(-3), minuten: 360 }]);
   assert.deepEqual([spaeter.level, spaeter.grosserTag?.hinweis], ["beobachten", false]);
   assert.doesNotMatch(spaeter.action, /Sag ihm EINMAL/);
+  // Danach noch eine Runde Golf (R-161): sie macht aus dem geplanten Tag keinen ungeplanten.
+  const mitGolf = urteil([fahrt(-1, 300, { type: "golf", title: "Golf" }), ...mitGrossemTag(-1)], [{ date: tag(-1), minuten: 360 }]);
+  assert.deepEqual([mitGolf.level, mitGolf.grosserTag?.minuten], ["beobachten", 360]);
 });
 
 test("Fehlt eine der drei Bedingungen, bleibt es bei der Kuerzung", () => {

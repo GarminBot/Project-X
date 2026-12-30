@@ -219,8 +219,9 @@ export type Zusammenfassung = Leiterteile & {
   /** Gemachte Einheiten und Minuten je Woche in den zwei Wochen, aus den Aufzeichnungen. */
   einheiten: number;
   minutenProWoche: number | null;
-  /** Tage auf der Piste in derselben Zeit: Sie zaehlen nicht mit (R-156), der Text nennt sie daneben. */
+  /** Tage auf der Piste (R-156) und Runden Golf (R-161) in derselben Zeit: Sie zaehlen nicht mit, der Text nennt sie daneben. */
   pistentage?: number;
+  golfrunden?: number;
   tests: { sport: TestSport; stand: "gemacht" | "offen" }[];
   wochen: readonly { montag: string; label: string }[];
 };
@@ -235,13 +236,18 @@ export function zusammenfassungFaellig(p: AufnahmeProfil, heute: string): boolea
 
 export function zusammenfassungText(z: Zusammenfassung): string {
   const absaetze: string[] = ["Deine ersten zwei Wochen sind um. So stehst du da:"];
-  const n = z.pistentage ?? 0;
-  const piste = n === 1 ? "ein Tag auf der Piste" : `${n} Tage auf der Piste`;
+  const [piste, golf] = [z.pistentage ?? 0, z.golfrunden ?? 0];
+  const daneben = [
+    piste > 0 && (piste === 1 ? "ein Tag auf der Piste" : `${piste} Tage auf der Piste`),
+    golf > 0 && (golf === 1 ? "eine Runde Golf" : `${golf} Runden Golf`),
+  ]
+    .filter(Boolean)
+    .join(" und ");
   const umfang =
     z.einheiten > 0 && z.minutenProWoche != null
-      ? `${z.einheiten} ${z.einheiten === 1 ? "Einheit" : "Einheiten"}, im Schnitt ${stundenText(z.minutenProWoche)} pro Woche${n > 0 ? `, dazu ${piste}` : ""}.`
-      : n > 0
-        ? `Aufgezeichnet ${n === 1 ? "ist" : "sind"} bisher nur ${piste}. Sag mir, was du sonst gemacht hast.`
+      ? `${z.einheiten} ${z.einheiten === 1 ? "Einheit" : "Einheiten"}, im Schnitt ${stundenText(z.minutenProWoche)} pro Woche${daneben ? `, dazu ${daneben}` : ""}.`
+      : daneben
+        ? `Aufgezeichnet ${piste + golf === 1 ? "ist" : "sind"} bisher nur ${daneben}. Sag mir, was du sonst gemacht hast.`
         : "Aufgezeichnet ist noch nichts. Verbinde deine Uhr oder sag mir, was du gemacht hast.";
   const offen = z.tests.filter((t) => t.stand === "offen").map((t) => SPORT_WORT[t.sport]);
   absaetze.push(

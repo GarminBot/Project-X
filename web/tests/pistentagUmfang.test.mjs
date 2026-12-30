@@ -15,7 +15,7 @@ import { computeMonthlyVolume, computeWeeklyVolume } from "../lib/analyticsShapi
 import { corosSportart } from "../lib/coros.ts";
 import { eingabenAusHistorie } from "../lib/levelRule.ts";
 import { zusammenfassungText } from "../lib/kalibrierung.ts";
-import { istPistentag, pisteDazu, zaehltZumUmfang } from "../lib/pistentag.ts";
+import { istPistentag, nichtGezaehlt, zaehltZumUmfang } from "../lib/pistentag.ts";
 import { mapPolarSport } from "../lib/polar.ts";
 import { sportAusTyp } from "../lib/googleHealth.ts";
 import { workoutTyp } from "../lib/healthkit/abbildung.ts";
@@ -148,7 +148,7 @@ test("Was der Coach liest: die Summe ohne Skitag und daneben, dass es einen gab"
   const fakt = (activities) => entscheideNachTraining({ ...state, activities }, activities.at(-1)).fakten.find((f) => f.startsWith("Diese Woche bisher"));
   assert.equal(fakt([SKI[1], OHNE.at(-1)]), "Diese Woche bisher (seit Mo 28.12.): 1 Einheiten, 0.8 Std (Laufen 1× 8.0 km), dazu ein Tag auf der Piste (240 Min, zaehlt nicht zum Umfang)");
   assert.equal(fakt([OHNE.at(-1)]), "Diese Woche bisher (seit Mo 28.12.): 1 Einheiten, 0.8 Std (Laufen 1× 8.0 km)");
-  assert.equal(pisteDazu([...SKI, SKI[0]]), ", dazu 3 Tage auf der Piste (840 Min, zaehlt nicht zum Umfang)");
+  assert.equal(nichtGezaehlt([...SKI, SKI[0]]), ", dazu 3 Tage auf der Piste (840 Min, zaehlt nicht zum Umfang)");
 });
 
 test("Der Text nach den ersten vierzehn Tagen: ein Skitag zaehlt nicht, aber er heisst auch nicht «noch nichts»", () => {

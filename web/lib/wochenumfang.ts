@@ -53,8 +53,8 @@
 //
 // ── WIE GEZAEHLT WIRD ───────────────────────────────────────────────────────
 // Minuten der echten Einheiten (zusammengefuehrt, jede reale Einheit einmal),
-// ohne Stretching, Mobilitaet und Spaziergaenge (lib/lastfrei.ts) und ohne Tage
-// auf der Piste (lib/pistentag.ts, R-156). Ein fester
+// ohne Stretching, Mobilitaet, Spaziergaenge und Golf (lib/lastfrei.ts, R-161) und
+// ohne Tage auf der Piste (lib/pistentag.ts, R-156). Ein fester
 // Termin oder eine Krafteinheit, die im Plan stand und nicht als ausgefallen
 // gemeldet ist, zaehlt mit dem Teil ihrer geplanten Dauer, den keine Aufzeichnung
 // derselben Sportart deckt: ein Vereinstraining ohne Uhr ist trotzdem Training,
@@ -743,7 +743,7 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
     `\n\n## Wochenumfang (gerechnet) — aus dem, was der Athlet wirklich trainiert\n` +
     `${schnitt}${ausgefallen}${nachKrankheit}${ziel}${wieder}\n` +
     `${zeilen.join("\n")}\n` +
-    `Gezaehlt wird die Dauer jeder Einheit ausser Ruhetag, Stretching, Mobilitaet und Spaziergang; in der laufenden Woche zaehlt vor heute, was trainiert wurde. ` +
+    `Gezaehlt wird die Dauer jeder Einheit ausser Ruhetag, Stretching, Mobilitaet, Spaziergang und Golf; in der laufenden Woche zaehlt vor heute, was trainiert wurde. ` +
     `Eine Woche, die du Entlastung oder Regeneration nennst, liegt 30–35 % unter dem Schnitt — sonst heisst sie nicht so.`
   );
 }

@@ -186,9 +186,14 @@ test("ein hingeschriebener Werkzeug-Aufruf verlangt eine neue Antwort, die bloss
     '<DSML calls>\n<DSML invoke name="get_weather">\n<DSML parameter name="ort" string="false">[,, ]</DSML parameter>\n</DSML invoke>\n</DSML calls>',
     '<｜DSML｜tool_calls>\n<｜DSML｜invoke name="get_weather">\n</｜DSML｜invoke>\n</｜DSML｜tool_calls>',
     'Ich schau kurz nach, wie das Wetter morgen in Bern wird, damit du weisst, was du anziehen kannst.\n<｜DSML｜invoke name="get_weather">',
+    // 30.12.2026, Gespraechsprobe: nur eine Marke, die es nicht gibt. Gestrichen bliebe eine leere Nachricht.
+    "[[plan: 2026-10-01T18:30]]",
+    " [[plan: 2026-10-01T18:30]]\n[[antworten: Ja | Nein]] ",
   ]) {
     assert.equal(neuErzeugen(t)?.grund, "werkzeug-aufruf", t);
   }
+  for (const t of ["[[plan: 2026-10-01T18:30]]", "[[verbinden]]\n"]) assert.equal(notfassung(t), "", t);
+  for (const t of ["👍 [[verbinden]]", "Machst du den Lauf noch?\n[[antworten: Ja | Nein]]"]) assert.equal(neuErzeugen(t), null, t);
   assert.equal(neuErzeugen("Ich habe get_weather benutzt (und den Plan angeschaut)."), null);
   // Eine vollstaendige Nachricht mit angeklebtem Rest wird weiter nur gekuerzt (01.09.2026).
   const prosa = "Guten Morgen! Du hast gut geschlafen, und heute steht ein lockerer Lauf von 45 Minuten an. Wie fühlst du dich?";

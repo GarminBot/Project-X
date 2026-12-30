@@ -495,6 +495,7 @@ export function sportAusTyp(exerciseType: string | undefined, displayName?: stri
     : key.includes("SOCCER") ? "Fussball"
     : key.includes("YOGA") ? "Yoga"
     : key.includes("MOTO") ? "MX"
+    : key.includes("GOLF") ? "Golf"
     : "Sonstiges";
   const lesbar =
     displayName?.trim() ||

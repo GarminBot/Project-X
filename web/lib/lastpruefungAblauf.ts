@@ -23,7 +23,7 @@ import { fragtVorKuerzen } from "./festeRegelnPruefung";
 import { grenzeInWorten, kuerzeAufGrenze, minutenDerSportart, sportLastVerstoesse } from "./lastJeSportart";
 import { eineWenigerIn, kuerzeUmfang, spaeterVersuche, type KuerzRahmen, type KuerzZeile } from "./lastKuerzung";
 import { umfangVorgegeben } from "./makroplan";
-import { laufendeMassnahme, letzterMassnahmeTag } from "./massnahmeHorizont";
+import { laufendeMassnahme, letzterMassnahmeTag, nurGefragt } from "./massnahmeHorizont";
 import { nachtTraegt } from "./nachtLage";
 import type { OverloadVerdict } from "./overload";
 import { aktiveTerminTage } from "./partnerTermine";
@@ -240,6 +240,29 @@ async function legeSpaeter(userId: string, heute: string, zeilen: readonly PlanZ
 /** Der Satz mit der Zahl aus dem Urteil: derselbe wie auf dem Dashboard. */
 const grundSatz = (u: OverloadVerdict) => u.grund ?? "Deine Werte zeigen mehr Last, als du gerade wegsteckst.";
 
+type Lauf = {
+  heute: string;
+  profil: Pick<AthleteProfile, "planPhaseLabel" | "lastMassnahme">;
+  urteil: OverloadVerdict;
+  /** Dasselbe Urteil fuer einen Tag davor, mit den Daten von heute. */
+  urteilAm: (tag: string) => Promise<OverloadVerdict>;
+  darf: () => Promise<boolean>;
+  stunde?: number;
+};
+
+/** Eine Massnahme, die nur gefragt hat, geht mit ihrem Grund (nurGefragt). Bei jedem Durchgang, denn weg nimmt das nichts. */
+async function raeumeHinfaellige(userId: string, p: Lauf): Promise<string | null> {
+  try {
+    const m = nurGefragt(p.profil.lastMassnahme, p.heute);
+    if (!m || (m.am === p.heute ? p.urteil : await p.urteilAm(m.am)).level === "reduzieren") return null;
+    await updateAthleteProfile(userId, { lastMassnahme: null });
+    return `Lastpruefung: die Massnahme vom ${m.am} gilt nicht mehr, sie hat nichts geaendert und ihr Grund ist weg`;
+  } catch (err) {
+    console.error(`Lastpruefung ${userId}: Massnahme nicht nachgeprueft:`, err);
+    return null;
+  }
+}
+
 /**
  * Der Lauf dieses Tages, aus dem Planlauf (app/api/cron/plan-review). Gibt Zeilen fuers Log zurueck und
  * wirft nie: scheitert er, versucht es der naechste Durchgang wieder.
@@ -247,10 +270,13 @@ const grundSatz = (u: OverloadVerdict) => u.grund ?? "Deine Werte zeigen mehr La
  * `urteil.nacht`: ohne die Nacht wartet er bis zum Abend, denn geprueft wird einmal auf vollstaendigen
  * Daten. `darf`: Probezeit, Abo-Pause, Notbremse (lib/budget.ts), wie fuer jeden Eingriff von sich aus.
  */
-export async function laufLastpruefung(
-  userId: string,
-  p: { heute: string; profil: Pick<AthleteProfile, "planPhaseLabel" | "lastMassnahme">; urteil: OverloadVerdict; darf: () => Promise<boolean>; stunde?: number },
-): Promise<string[]> {
+export async function laufLastpruefung(userId: string, p: Lauf): Promise<string[]> {
+  const hinfaellig = await raeumeHinfaellige(userId, p);
+  if (!hinfaellig) return pruefeHeute(userId, p);
+  return [hinfaellig, ...(await pruefeHeute(userId, { ...p, profil: { planPhaseLabel: p.profil.planPhaseLabel, lastMassnahme: null } }))];
+}
+
+async function pruefeHeute(userId: string, p: Lauf): Promise<string[]> {
   const stunde = p.stunde ?? zonenTeile(Date.now(), "Europe/Zurich").hour;
   if (!p.profil.planPhaseLabel || stunde < L.abStunde) return [];
   if (p.urteil.nacht != null && !nachtTraegt(p.urteil.nacht) && stunde < L.ohneNachtAbStunde) return [];

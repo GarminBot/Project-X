@@ -32,6 +32,7 @@ import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics, getPastPlannedWorkouts, getRaces } from "./repo";
 import { istAthletin } from "./geschlecht";
+import { istGolf } from "./lastfrei";
 import { alsGewoehnlicherTag, geplanteTage, grossterTag, warGeplant, type GeplanterTag } from "./grosserTag";
 import { mitFertigerNacht, type NachtStand } from "./nachtLage";
 import { STARTWERTE } from "./startwerte";
@@ -647,7 +648,8 @@ function urteilAm(s: Stichtag): OverloadVerdict {
 
   const tag = grossterTag(s.tageslast, s.bis);
   if (!tag || !erholtSich(urteil, tage, tag.datum)) return urteil;
-  const minuten = Math.round(s.einheiten.reduce((summe, a) => summe + (a.date === tag.datum ? a.durationMin : 0), 0));
+  // Was den Tag gross gemacht hat: eine Runde Golf daneben traegt keine Last (R-161).
+  const minuten = Math.round(s.einheiten.reduce((summe, a) => summe + (a.date === tag.datum && !istGolf(a) ? a.durationMin : 0), 0));
   if (!warGeplant(tag.datum, minuten, s.geplant)) return urteil;
   const ohneIhn = rechne(new Map(s.tageslast).set(tag.datum, tag.mittel), alsGewoehnlicherTag(s.einheiten, tag));
   if (ohneIhn.level === "reduzieren") return urteil;
@@ -867,8 +869,10 @@ export function urteileUeberlastung(p: {
 
   // getActivities liefert neueste zuerst — fuer den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.
-  // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
+  // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130), eine zu Golf nie (R-161).
+  // Bis `today`: dasselbe Urteil laesst sich auch fuer einen Tag davor rechnen (lib/massnahmeHorizont.ts nurGefragt).
   const recentRpe = activities
+    .filter((a) => a.date <= today && !istGolf(a))
     .map((a) => wirksamesRpe(a, performanceSettings))
     .filter((r): r is number => r != null)
     .slice(0, RPE_TREND_SESSIONS)

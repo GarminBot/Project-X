@@ -22,6 +22,7 @@ import { shiftIsoDate, weekdayShortZurich } from "../time";
 import { essplanHeuteText, type GespeicherterPlan } from "../essplan";
 import { leseMarker } from "../chatMarker";
 import { coachQuelle, mitQuelle } from "../coachQuelle";
+import { istGolf } from "../lastfrei";
 import { erholungText } from "../readiness";
 import { rpeWort } from "../rpeSkala";
 import { BESCHWERDE_FELD, fragtNachFeld } from "./fragen";
@@ -346,7 +347,8 @@ export function schnellAntwort(
     const grenze = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const offen =
       (markiert ? state.activities.find((a) => a.id === markiert) : undefined) ??
-      state.activities.find((a) => a.date >= grenze && a.rpe == null);
+      // Golf zaehlt in keine Belastungsrechnung (R-161): die Zahl gehoert zu einer anderen Einheit.
+      state.activities.find((a) => a.date >= grenze && a.rpe == null && !istGolf(a));
     if (gefragt && offen) {
       return {
         art: "rpe",

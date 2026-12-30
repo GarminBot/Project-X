@@ -23,6 +23,7 @@
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { leseGeschlecht } from "./geschlecht";
+import { istGolf } from "./lastfrei";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate } from "./time";
 
@@ -329,6 +330,8 @@ export function metRad(kmProStunde: number): number {
   return 4;
 }
 
+const MET_GEHEN = 3.5;
+
 /** Sportarten ohne Tempo-Bezug: fester Richtwert. */
 const MET_PAUSCHAL: { muster: RegExp; met: number }[] = [
   // Kraft: 6.5 nennt "~3.5 MET (klassisches Mehrsatztraining) bis ~6
@@ -340,7 +343,7 @@ const MET_PAUSCHAL: { muster: RegExp; met: number }[] = [
   { muster: /crosstrainer|elliptical/i, met: 5 },
   { muster: /yoga|pilates|mobility|dehnen|stretch/i, met: 3 },
   { muster: /wandern|hik/i, met: 6 },
-  { muster: /gehen|walk|spazier/i, met: 3.5 },
+  { muster: /gehen|walk|spazier/i, met: MET_GEHEN },
   { muster: /fussball|football|soccer/i, met: 8 },
   { muster: /ski|langlauf|tour/i, met: 8 },
   { muster: /motocross|mx|enduro/i, met: 8 },
@@ -365,6 +368,8 @@ export function metPauschal(text: string): number | null {
  * MET-Wert einer Einheit. Tempo gewinnt, sonst Titel/Typ, sonst Pauschale.
  */
 export function metFuerEinheit(e: TdeeEinheit): { met: number; quelle: string } {
+  // Eine Runde Golf kostet, was ein Spaziergang kostet (R-161). Vor dem Lauf: in «Golfrunde» steckt «run».
+  if (istGolf({ type: e.typ, title: e.titel })) return { met: MET_GEHEN, quelle: "Richtwert" };
   const text = `${e.titel} ${e.typ ?? ""}`;
   const istLauf = /lauf|run|jog|longrun|traillauf/i.test(text);
   const istRad = /rad|bike|cycl|ride|mtb|gravel|velo/i.test(text);

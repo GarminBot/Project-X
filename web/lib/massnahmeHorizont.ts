@@ -46,6 +46,20 @@ export function laufendeMassnahme(m: LastMassnahme | null | undefined, heute: st
 }
 
 /**
+ * Eine laufende Massnahme, die am Plan nichts geaendert hat, sonst null. Sie ist nur eine Frage an den
+ * Athleten und verfaellt mit ihrem Grund: Loescht er die Einheit, die es so nie gab, oder zaehlt sie nicht
+ * zur Belastung (eine Runde Golf, R-161), fragte der Coach sonst sieben Tage lang nach einer Last, die
+ * nirgends mehr steht. Und die Wochenplanung am Sonntag naehme dafuer Umfang heraus.
+ *
+ * Ob der Grund noch steht, sagt das Urteil fuer den Tag, an dem sie anschlug, mit den Daten von heute. Nicht
+ * das Urteil von heute: Wer sich seither erholt hat, hatte den Grund trotzdem.
+ */
+export function nurGefragt(m: LastMassnahme | null | undefined, heute: string): LastMassnahme | null {
+  const laeuft = laufendeMassnahme(m, heute);
+  return laeuft && !laeuft.geaendert ? laeuft : null;
+}
+
+/**
  * Die Zeile fuer den Coach: was an der Last gerade gilt. Auch wenn die Pruefung inzwischen wieder
  * unauffaellig ist: die kuerzeren Einheiten stehen ja noch im Plan, und er fragt danach. Leer, wenn
  * weder eine Massnahme laeuft noch eine faellig ist.

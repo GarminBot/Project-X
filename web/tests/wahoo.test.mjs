@@ -145,8 +145,9 @@ test("Sportarten treffen die Namen der anderen Quellen", () => {
   assert.equal(art(25), "Schwimmen", "SWIMMING_LAP");
   assert.equal(art(42), "Krafttraining", "WORKOUT");
   assert.equal(art(66), "Yoga");
+  // Als «Sonstiges» zaehlte eine Runde wie vier Stunden Ausdauer (R-161).
+  assert.equal(art(46), "Golf", "GOLFING");
   // Unbekannt und UNKNOWN werden ehrlich unspezifisch statt geraten.
-  assert.equal(art(46), "Sonstiges", "GOLFING hat keinen Trainingsnutzen");
   assert.equal(art(255), "Sonstiges", "UNKNOWN");
   assert.equal(art(999), "Sonstiges", "nicht dokumentierte Kennung");
 });

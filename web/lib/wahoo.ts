@@ -321,6 +321,7 @@ const TRAININGSART: Record<number, string> = {
   42: "Krafttraining",
   43: "Cardio",
   44: "Treppensteiger",
+  46: "Golf",
   49: "Rad",
   56: "Gehen",
   61: "Rad",

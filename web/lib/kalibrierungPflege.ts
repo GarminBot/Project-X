@@ -25,7 +25,8 @@ import {
 import type { KrankheitsLage } from "./krankheit";
 import { aktiveTerminTage } from "./partnerTermine";
 import { ladeGemeinsameTermine } from "./partnerRepo";
-import { zaehltZumUmfang } from "./pistentag";
+import { istGolf } from "./lastfrei";
+import { istPistentag, zaehltZumUmfang } from "./pistentag";
 import { mitPlanProtokoll } from "./planProtokoll";
 import type { AthleteProfile } from "./repo";
 import { aendereAufnahme, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, setPlannedWorkout } from "./repo";
@@ -137,7 +138,8 @@ export async function pflegeKalibrierEnde(
       ...(ziellage ? zielteile(ziellage) : { standort: "", abstand: "", stufen: "" }),
       einheiten: drin.length,
       minutenProWoche: drin.length > 0 ? drin.reduce((s, e) => s + e.durationMin, 0) / 2 : null,
-      pistentage: inDerZeit.length - drin.length,
+      pistentage: inDerZeit.filter(istPistentag).length,
+      golfrunden: inDerZeit.filter(istGolf).length,
       tests: zielSportarten(a.profil).map((sport) => ({
         sport,
         stand: testVorhanden(a.profil.performanceSettings, sport) || zeilen.some((z) => istKalibrierTest(z, sport) && z.date <= a.heute && (z.outcome === "erledigt" || a.einheiten.some((e) => e.date === z.date && sportFamilie(e.type, e.title) === sport))) ? ("gemacht" as const) : ("offen" as const),

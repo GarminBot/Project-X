@@ -141,6 +141,7 @@ const TYPE_MAP: Record<string, string> = {
   Swim: "Schwimmen",
   Hike: "Wandern",
   Walk: "Gehen",
+  Golf: "Golf",
   WeightTraining: "Kraft",
   Workout: "Kraft",
   Crossfit: "Kraft",

@@ -61,7 +61,7 @@ import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { urteileUeberlastung, type OverloadVerdict } from "./overload";
 import { geplanteTage } from "./grosserTag";
 import { langzeitZeile } from "./langzeitBasis";
-import { massnahmeStand } from "./massnahmeHorizont";
+import { massnahmeStand, nurGefragt } from "./massnahmeHorizont";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
 import { tageswertVonHeute } from "./tdee";
@@ -104,7 +104,8 @@ import { aufnahmeLage } from "./aufnahmeLage";
 import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus, ungeklaerteSchwellen } from "./schwellenPruefung";
 import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
-import { pisteDazu, zaehltZumUmfang } from "./pistentag";
+import { istGolf } from "./lastfrei";
+import { nichtGezaehlt, zaehltZumUmfang } from "./pistentag";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
@@ -708,6 +709,7 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
   // sah der Coach bei "12 km, 7:40/km" nicht, dass es ein Berglauf war.
   const hoehe = hoehenText(a);
   if (hoehe) teile.push(hoehe);
+  if (istGolf(a)) teile.push("zaehlt wie ein Spaziergang: keine Last, kein Umfang");
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   // Der Wochentag steht dabei (R-153): am 22.12.2026 schrieb der Coach "93 Min Longrun am Sonntag" und
   // meinte die Einheit vom Sonntag davor. Aus einem Datum allein muss das Modell den Tag ausrechnen.
@@ -810,7 +812,7 @@ export function kalenderwochenSummenText(
     const min = drin.reduce((s, a) => s + (a.durationMin ?? 0), 0);
     const jeSportart = umfangJeSportart(drin, reihenfolge, namen);
     const name = w === 0 ? `diese Woche (Mo ${kurz(von)} bis heute, laeuft noch)` : w === 1 ? `Vorwoche (ab Mo ${kurz(von)})` : `Woche ab Mo ${kurz(von)}`;
-    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min${jeSportart ? ` (${jeSportart})` : ""}${pisteDazu(alle)}`);
+    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min${jeSportart ? ` (${jeSportart})` : ""}${nichtGezaehlt(alle)}`);
   }
   return teile.join(" | ");
 }
@@ -2839,14 +2841,16 @@ export function buildAthleteContext(params: {
   // gerechnet statt dem Modell ueberlassen (siehe lib/overload.ts fuer die
   // Begruendung). Ergebnis steht als fertiges Urteil im Kontext, und es ist
   // dasselbe wie auf dem Dashboard und im Planlauf (R-128).
-  const overload = urteileUeberlastung({
-    activities: einheiten,
-    healthDays,
-    performanceSettings: profile.performanceSettings,
-    today,
-    sex: profile.sex,
-    geplant: geplanteTage({ heute: today, vergangen: adherence, plan, races }),
-  });
+  const urteilFuer = (tag: string) =>
+    urteileUeberlastung({
+      activities: einheiten,
+      healthDays,
+      performanceSettings: profile.performanceSettings,
+      today: tag,
+      sex: profile.sex,
+      geplant: geplanteTage({ heute: today, vergangen: adherence, plan, races }),
+    });
+  const overload = urteilFuer(today);
   // Was die Lastpruefung deswegen am Plan gemacht hat (lib/massnahmeHorizont.ts). Ohne einen Plan
   // des Coachs laeuft sie nicht, dann gibt es auch nichts anzukuendigen.
   const fragtWeil = fragtVorKuerzen(profile.trainingSkeleton?.festeRegeln, today)
@@ -2856,7 +2860,11 @@ export function buildAthleteContext(params: {
       : (params.bestaetigteWochen ?? []).some((w) => w.montag === wochenMontag(today))
         ? "er hat ihren Umfang nach deiner Rueckfrage so bestaetigt"
         : null;
-  const lastStand = massnahmeStand(profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel), fragtWeil);
+  // Hat sie nur gefragt und steht ihr Grund nicht mehr, liest der Coach sie nicht: das Profil raeumt erst der
+  // naechste Planlauf auf (lib/lastpruefungAblauf.ts).
+  const gefragt = nurGefragt(profile.lastMassnahme, today);
+  const grundWeg = gefragt != null && (gefragt.am === today ? overload : urteilFuer(gefragt.am)).level !== "reduzieren";
+  const lastStand = massnahmeStand(grundWeg ? null : profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel), fragtWeil);
 
   // ── 16.1/16.3: die Gate-Matrix auf die naechsten geplanten Einheiten ──────
   //

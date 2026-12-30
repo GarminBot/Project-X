@@ -660,6 +660,8 @@ const WORKOUT_TYP: Record<string, string> = {
   "52": "Gehen",
   hiking: "Wandern",
   "24": "Wandern",
+  golf: "Golf",
+  "21": "Golf",
   traditionalstrengthtraining: "Kraft",
   "50": "Kraft",
   functionalstrengthtraining: "Kraft",

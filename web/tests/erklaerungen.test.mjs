@@ -19,7 +19,7 @@ import { AUFBAU_PCT, PAUSE_TAGE, TREND_TAGE, VERLUST_PCT } from "../lib/training
 const alle = Object.entries(ERKLAERUNG).map(([name, fn]) => {
   // Jede Funktion nimmt hoechstens ein Parameterobjekt; die Werte sind fuer
   // den Test beliebig, es geht um Struktur und Quellen.
-  const p = { signale: 3, schwellen: { lthrRun: 160, lthrRide: 153 }, ohneHrv: false, sport: "Rad", lthr: 153, eigene: false, tage: 5, einsteiger: false, mx: false };
+  const p = { signale: 3, schwellen: { lthrRun: 160, lthrRide: 153 }, ohneHrv: false, sport: "Rad", lthr: 153, eigene: false, tage: 5, einsteiger: false, mx: false, ohne: ["piste", "golf"] };
   return [name, fn(p)];
 });
 

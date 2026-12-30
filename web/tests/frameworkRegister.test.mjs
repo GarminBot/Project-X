@@ -133,6 +133,14 @@ test("Fynns Entscheide vom 26.12.2026 stehen im Register und im Auftrag der Plan
   assert.ok(planung.includes("**Mindestens zwei Krafteinheiten pro Woche (R-157"), "der Planer liest die Kraft bei Fitness nicht");
 });
 
+test("Fynns Entscheid zu Golf vom 30.12.2026 steht im Register und im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-161"), /Gilt wie ein Spaziergang:\*\* Last 0, und sie zählt nicht zum Trainingsumfang/);
+  assert.match(zeile("R-106"), /Spaziergänge und Golf \(R-161\) Last 0/, "zwei Zeilen mit verschiedener Last");
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(planung.includes("| R-161 |") && planung.includes("**Golf gilt wie ein Spaziergang (R-161"), "der Planer liest die Regel nicht");
+});
+
 test("Fynns Ergaenzung zur 10-%-Regel vom 28.12.2026 steht im Register und im Auftrag der Planung", () => {
   const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
   assert.match(zeile("R-160"), /Schnitt der letzten normalen Wochen \(mindestens drei\), nie die letzte allein/);

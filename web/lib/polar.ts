@@ -349,6 +349,7 @@ const SPORT_STICHWORTE: { stichwort: string; typ: string }[] = [
   { stichwort: "ROWING", typ: "Rudern" },
   { stichwort: "WALKING", typ: "Gehen" },
   { stichwort: "HIKING", typ: "Wandern" },
+  { stichwort: "GOLF", typ: "Golf" },
   { stichwort: "YOGA", typ: "Yoga" },
   { stichwort: "SOCCER", typ: "Fussball" },
   { stichwort: "FOOTBALL", typ: "Fussball" },

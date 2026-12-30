@@ -327,6 +327,7 @@ async function lauf() {
         heute,
         profil: planProfil,
         urteil: overload,
+        urteilAm: (tag) => loadOverloadVerdict(userId, profile.performanceSettings, tag, profile.sourcePriority, profile.sex, { aktivitaeten: acts, races }),
         darf: async () => (await darfProaktiv(userId, "plan")).erlaubt,
       });
       for (const h of lastHinweise) netz.push(`${userId}: ${h}`);

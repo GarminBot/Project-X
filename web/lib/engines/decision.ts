@@ -23,7 +23,8 @@ import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKe
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 import { wochenMontag } from "../time";
-import { pisteDazu, zaehltZumUmfang } from "../pistentag";
+import { istGolf } from "../lastfrei";
+import { nichtGezaehlt, zaehltZumUmfang } from "../pistentag";
 import { disziplinNamen, disziplinReihenfolge, umfangJeSportart } from "../sportreihe";
 
 export type DecisionKind =
@@ -134,7 +135,7 @@ export function entscheideNachTraining(
     const profil = state.profile;
     const jeSportart = umfangJeSportart(woche, disziplinReihenfolge(profil?.sport, { zweitsportarten: profil?.secondarySports }), disziplinNamen(profil?.sport, profil?.secondarySports));
     fakten.push(
-      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std${jeSportart ? ` (${jeSportart})` : ""}${pisteDazu(alle)}`,
+      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std${jeSportart ? ` (${jeSportart})` : ""}${nichtGezaehlt(alle)}`,
     );
   }
 
@@ -186,6 +187,10 @@ export function entscheideNachTraining(
       ],
     };
   }
+
+  // Eine Runde Golf gilt wie ein Spaziergang (R-161): weder «lange Einheit» noch Training am Ruhetag noch
+  // die erste Einheit nach einer Pause.
+  if (istGolf(activity)) return { kind: "training-routine", gewicht: 10, needsLlm: false, message: "", fakten };
 
   // ── AUSFUEHRUNGSQUALITAET (5.7) — VOR allen Verzweigungen ────────────────
   //

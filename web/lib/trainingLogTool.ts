@@ -29,6 +29,7 @@ import {
   updateActivityFeedback,
   setActivityMxMessung,
 } from "./repo";
+import { istGolf, istLastfrei } from "./lastfrei";
 import { pruefeNeuesRpe } from "./rpeAblauf";
 import { rpeNachfragen } from "./rpePruefung";
 import { startedAtAusUhrzeit, todayIsoZurich } from "./time";
@@ -67,14 +68,14 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   name: "log_training",
   description:
     "Training von Hand erfassen, das kein Geraet aufgezeichnet hat (Fussballmatch, Kraft), oder ein bestehendes mit RPE und Empfinden bewerten. " +
-    "'rate' braucht eine bereits aufgezeichnete Einheit. Fuer Fussball/Kraft/Yoga ohne Uhr gibt es keine — dort 'add' mit rpe und feeling in EINEM Aufruf. 'update' korrigiert falsch aufgezeichnete Messwerte (Distanz, Dauer, Puls) einer synchronisierten Einheit — der korrigierte Wert ueberlebt den naechsten Sync.",
+    "'rate' braucht eine bereits aufgezeichnete Einheit. Fuer Fussball/Kraft/Yoga ohne Uhr gibt es keine — dort 'add' mit rpe und feeling in EINEM Aufruf. 'update' korrigiert falsch aufgezeichnete Messwerte (Distanz, Dauer, Puls) einer synchronisierten Einheit — der korrigierte Wert ueberlebt den naechsten Sync. 'delete' nimmt eine Einheit zurueck, die es so nicht gab: falsch eingetragen, doppelt, abgesagt.",
   input_schema: {
     type: "object",
     properties: {
       action: { type: "string", enum: ["add", "rate", "update", "delete"] },
       date: { type: "string", description: "YYYY-MM-DD, Default heute." },
       title: { type: "string", description: "Kurztitel, z.B. 'Fussballmatch'." },
-      type: { type: "string", description: "Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Sonstiges." },
+      type: { type: "string", description: "Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Golf, Sonstiges." },
       durationMin: {
         type: "integer",
         description:
@@ -335,10 +336,11 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
   const startedAt = startzeit != null ? startedAtAusUhrzeit(date, startzeit) : null;
   if (startzeit != null && !startedAt) return `"${startzeit}" ist keine Uhrzeit — erwartet wird HH:MM.`;
 
+  const type = input.type ?? "Sonstiges";
   await addManualActivity(userId, {
     date,
     title: input.title,
-    type: input.type ?? "Sonstiges",
+    type,
     durationMin: dauer,
     distanceKm: input.distanceKm ?? 0,
     avgHr: input.avgHr ?? null,
@@ -351,7 +353,11 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
   return (
     `"${input.title}" am ${date} erfasst (${dauer} Min` +
     `${startzeit ? `, ab ${startzeit}` : ""}${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
-    "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit." +
+    (istGolf({ type, title: input.title })
+      ? "Steht in der Liste und zählt im Ernährungsbedarf mit, sonst wie ein Spaziergang: weder zur Trainingslast noch zum Wochenumfang. Am Plan ändert sich dadurch nichts."
+      : istLastfrei(type, input.title)
+        ? "Zählt ab jetzt im Ernährungsbedarf mit, aber nicht zur Trainingslast."
+        : "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit.") +
     (ausPlan ? ` ${ausPlan} — sag Bescheid, wenn es anders war.` : "") +
     (startedAt ? "" : " Ohne Startzeit steht sie nicht auf dem Zeitstrahl — nenne sie mit startTime, wenn der Athlet eine Uhrzeit sagt.")
   );

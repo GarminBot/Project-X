@@ -53,7 +53,8 @@ async function konto(plan, { sport = "radsport", einheiten = [], ...profil } = {
   for (const { date, pinned, ...z } of plan) await repo.setPlannedWorkout(id, date, { day: weekdayShortZurich(date), vereinbart: pinned === true, note: "Test", ...z });
   return id;
 }
-const lauf = async (id, { urteil = URTEIL, heute = MO, stunde = 12, darf = async () => true } = {}) => laufLastpruefung(id, { heute, profil: await repo.getAthleteProfile(id), urteil, darf, stunde });
+const lauf = async (id, { urteil = URTEIL, urteilAm = async () => URTEIL, heute = MO, stunde = 12, darf = async () => true } = {}) =>
+  laufLastpruefung(id, { heute, profil: await repo.getAthleteProfile(id), urteil, urteilAm, darf, stunde });
 const planVon = async (id) => Object.fromEntries((await repo.getPlannedWorkouts(id)).map((w) => [w.date, w]));
 const dauern = (plan) => [DI, MI, DO, FR, SA, SO].map((d) => plan[d]?.durationMin ?? null);
 const massnahme = async (id) => (await repo.getAthleteProfile(id)).lastMassnahme;
@@ -171,6 +172,35 @@ test("Scheitert ein Durchgang, versucht es der naechste am selben Tag wieder", m
   const belegt = await db.select().from(sentNotifications).where(and(eq(sentNotifications.userId, id), eq(sentNotifications.kind, LASTPRUEFUNG_KIND)));
   assert.equal(belegt.length, 0);
   assert.equal((await lauf(id)).length, 2);
+});
+
+test("Hat sie nur gefragt und steht ihr Grund nicht mehr, gilt sie nicht weiter: zu jeder Stunde, ohne neue Frage", mitDb, async () => {
+  const gefragt = { am: MO, bis: SO, grund: GRUND, was: "nichts geaendert, frag ihn einmal", geaendert: false };
+  const danach = async (lastMassnahme, mehr) => {
+    const id = await konto(WOCHE, { lastMassnahme });
+    const hinweise = await lauf(id, { heute: DI, urteil: RUHIG, ...mehr });
+    return { hinweise: hinweise.join("\n"), m: await massnahme(id), id };
+  };
+  const tage = [];
+  // Um drei Uhr nachts prueft sie noch nichts, raeumt aber auf. Gerechnet wird der Tag, an dem sie anschlug.
+  const weg = await danach(gefragt, { stunde: 3, urteilAm: async (tag) => (tage.push(tag), { ...RUHIG, level: "beobachten" }) });
+  assert.deepEqual([weg.m, tage], [null, [MO]]);
+  assert.match(weg.hinweise, /die Massnahme vom 2031-03-03 gilt nicht mehr/);
+  assert.deepEqual(dauern(await planVon(weg.id)), [60, 65, 0, 50, 120, 0]);
+  assert.deepEqual(await ungemeldeteAenderungen(weg.id), [], "der Athlet bekommt keine Nachricht darueber");
+
+  // Der Grund steht noch: er hat sich seither nur erholt. Oder sie hat etwas geaendert: das gilt sieben Tage.
+  assert.deepEqual((await danach(gefragt, { stunde: 3 })).m, gefragt);
+  const geaendert = { ...gefragt, geaendert: true };
+  assert.deepEqual((await danach(geaendert, { stunde: 3, urteilAm: async () => RUHIG })).m, geaendert);
+  // Laesst sich der Tag nicht nachrechnen, bleibt sie, und der Lauf geht weiter.
+  assert.deepEqual((await danach(gefragt, { urteilAm: async () => { throw new Error("Verbindung weg"); } })).m, gefragt);
+
+  // Am selben Tag gilt das Urteil dieses Laufs. Und schlaegt sie heute aus einem neuen Grund an, nimmt sie wie sonst Last heraus.
+  const heute = await danach({ ...gefragt, am: DI }, { stunde: 3, urteilAm: async () => URTEIL });
+  assert.equal(heute.m, null);
+  const neu = await danach(gefragt, { urteil: URTEIL, urteilAm: async () => RUHIG });
+  assert.deepEqual([neu.m.am, neu.m.geaendert], [DI, true], neu.hinweise);
 });
 
 test("Am Sonntag plant erst die Wochenplanung; ihr Netz nimmt denselben Umfang heraus", mitDb, async () => {
@@ -298,6 +328,8 @@ test("Der Planlauf prueft die Last vor der Planung; neu gebaut wird erst beim Ve
   const quelle = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
   const [pruefung, bedarf] = [quelle.indexOf("await laufLastpruefung("), quelle.indexOf("= planRefreshNeed(")];
   assert.ok(pruefung > 0 && bedarf > pruefung, "vorher, damit ein Neuaufbau dieses Laufs die Massnahme schon kennt");
+  // Ob der Grund einer frueheren Frage noch steht, sagt dieselbe Rechnung fuer ihren Tag.
+  assert.match(quelle.slice(pruefung, bedarf), /urteilAm: \(tag\) => loadOverloadVerdict\(userId, profile\.performanceSettings, tag, /);
   assert.match(quelle.slice(bedarf, bedarf + 400), /overload\.nfor/);
   // Mit festem Tag: die Sperre von 20 Stunden rechnet gegen den Mittag, und mit der echten Uhr war der Test ab 23 Uhr rot.
   const seit = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2026-10-06T08:00:00Z"), planLastAttemptAt: null, trainingSkeleton: null, settingsChangedAt: null };

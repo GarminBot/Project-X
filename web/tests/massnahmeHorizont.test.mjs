@@ -162,19 +162,20 @@ after(async () => {
   if (konten.length > 0) await db.delete(users).where(inArray(users.id, konten));
 });
 
-async function kontext(plan, roughPlan, dazu = {}, bestaetigteWochen = []) {
+async function kontext(plan, roughPlan, dazu = {}, bestaetigteWochen = [], schlecht = [0, 1]) {
   const [u] = await db.insert(users).values({ email: `reichweite-${randomUUID()}@example.invalid`, name: "Fynn" }).returning({ id: users.id });
   konten.push(u.id);
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   const profile = await repo.getAthleteProfile(u.id);
   // HRV zwei Tage deutlich unter der eigenen Norm UND Ruhepuls zwei Tage
   // hoch: das starke Signal aus 5.2 — die Pruefung steht damit auf REDUZIEREN.
+  // `schlecht`: welche Tage das sind, von heute zurueck gezaehlt.
   const heute = todayIsoZurich();
   const healthDays = Array.from({ length: 42 }, (_, i) => ({
     date: shiftIsoDate(heute, -i),
-    restingHr: i < 2 ? 56 : 45,
+    restingHr: schlecht.includes(i) ? 56 : 45,
     restingHrMethod: "device",
-    hrv: i < 2 ? 55 : i % 2 ? 78 : 82,
+    hrv: schlecht.includes(i) ? 55 : i % 2 ? 78 : 82,
     sleepHours: 8,
   }));
   return buildAthleteContext({
@@ -206,6 +207,26 @@ test("Kontext: ist die Massnahme ausgefuehrt, steht da, was geaendert ist und bi
   assert.match(block, /einmal ausgefuehrt, gilt bis/, block);
   assert.match(block, /kuerzer ist "Lockerer Lauf" \(45 Min\)/);
   assert.doesNotMatch(block, /noch nicht ausgefuehrt/);
+});
+
+test("Kontext: eine Frage der Lastpruefung verfaellt mit ihrem Grund, nicht mit der Erholung seither", async () => {
+  const heute = todayIsoZurich();
+  const massnahme = (am, geaendert = false) => ({ lastMassnahme: { am, bis: H.letzterMassnahmeTag(am), grund: "Deine HRV liegt tief.", was: "nichts geaendert, frag ihn einmal, ob er trotzdem kuerzen will", geaendert } });
+  const stand = async (...rest) => blockAus(await kontext(...PLAN_NAH_UND_FERN, ...rest)).split("\n").find((z) => z.includes("STAND DER MASSNAHME")) ?? "";
+  // Auffaellig sind hier heute und gestern: am Tag davor gab es den Grund nicht.
+  assert.match(await stand(massnahme(heute)), /frag ihn einmal, ob er trotzdem kuerzen will/);
+  assert.doesNotMatch(await stand(massnahme(shiftIsoDate(heute, -2))), /frag ihn einmal/);
+  assert.match(await stand(massnahme(shiftIsoDate(heute, -2), true)), /einmal ausgefuehrt, gilt bis/, "was sie geaendert hat, gilt die ganzen sieben Tage");
+  // Wer sich erholt hat, hatte den Grund trotzdem: auffaellig waren der dritte und vierte Tag zurueck.
+  const erholt = await kontext(...PLAN_NAH_UND_FERN, massnahme(shiftIsoDate(heute, -3)), [], [3, 4]);
+  assert.doesNotMatch(blockAus(erholt), /REDUZIEREN/);
+  assert.match(erholt, /frag ihn einmal, ob er trotzdem kuerzen will/);
+});
+
+test("nurGefragt: nur eine laufende Massnahme, die am Plan nichts geaendert hat", () => {
+  const m = { am: "2026-11-02", bis: "2026-11-08", grund: "", was: "", geaendert: false };
+  assert.equal(H.nurGefragt(m, "2026-11-08"), m);
+  assert.deepEqual([H.nurGefragt(m, "2026-11-09"), H.nurGefragt({ ...m, geaendert: true }, "2026-11-03"), H.nurGefragt(null, "2026-11-03")], [null, null, null]);
 });
 
 test("Kontext: nimmt die Lastpruefung in dieser Woche nichts von sich aus, sagt der Coach das auch so", async () => {

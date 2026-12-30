@@ -22,6 +22,7 @@ import { istTestZeile } from "../beschwerden";
 import { einheitPasst } from "../festeRegelnPruefung";
 import { betrifftKadenz, kadenzSpannen } from "../kadenz";
 import { istRuhe } from "../planKlartext";
+import { istGolf } from "../lastfrei";
 import { STARTWERTE } from "../startwerte";
 import { sportFamilie } from "../sportFamilie";
 import { shiftIsoDate, weekdayShortZurich } from "../time";
@@ -90,7 +91,7 @@ const tagText = (iso: string): string => `${weekdayShortZurich(iso)} ${iso.slice
 
 type Zeile = PlanStand["tage"][number];
 const inhaltVon = (z: Zeile): string => normalisiere(`${z.title} ${z.detail ?? ""}`);
-/** Am Ruhetag darf stehen, was keiner ist: Dehnen, Spazieren, etwas Freiwilliges. */
+/** Am Ruhetag darf stehen, was keiner ist: Dehnen, Spazieren, Golf (R-161), etwas Freiwilliges. */
 const FAST_RUHE = /stretch|dehn|mobil|spazier|yoga|massage|freiwillig/;
 
 /** Was er nennt, und ob es in einer Planzeile vorkommt. Muster im normalisierten Text. */
@@ -115,7 +116,7 @@ const INHALTE: readonly { muster: string; hat: (z: Zeile, wort: string) => boole
     hat: (z) => z.sessionTyp === "hit" || z.sessionTyp === "schwelle" || /intervall|vo2|\d ?[x×] ?\d/.test(inhaltVon(z)),
   },
   // Hat er die Einheit abgesagt, ist auch das ein Ruhetag.
-  { muster: "ruhetag", hat: (z) => z.outcome === "ausgefallen" || istRuhe(z) || FAST_RUHE.test(normalisiere(z.title)) },
+  { muster: "ruhetag", hat: (z) => z.outcome === "ausgefallen" || istRuhe(z) || istGolf({ title: z.title }) || FAST_RUHE.test(normalisiere(z.title)) },
 ];
 /** Mit der Tageszeit dahinter: «morgen früh ist die Schwelle dran». */
 const EIN_TAG = `(?:heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})${TAGESZEIT})(?: (?:frueh|vormittag|mittag|nachmittag|abend))?`;

@@ -56,7 +56,7 @@ import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsRead
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { pulsStand } from "@/lib/pulsPruefung";
-import { zaehltZumUmfang } from "@/lib/pistentag";
+import { ohneUmfang, zaehltZumUmfang } from "@/lib/pistentag";
 import { disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, nurSportart, type Disziplin } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -218,7 +218,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const imFenster = activities.filter((a) => a.date >= fensterStart);
   const alle7 = activities.filter((a) => a.date > shiftIsoDate(todayIso, -7));
-  // Umfang heisst ueberall: ohne Tage auf der Piste (lib/pistentag.ts, R-156).
+  // Umfang heisst ueberall: ohne Tage auf der Piste (R-156) und ohne Golf (R-161, lib/pistentag.ts).
   const letzte7 = alle7.filter(zaehltZumUmfang);
   const eimer = (t: string) => {
     const b = classifySport(t);
@@ -282,7 +282,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       ? { label: "Trainingsstatus", wert: null, leerGrund: status.grund, notiz: garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null }
       : { label: "Trainingsstatus", info: ERKLAERUNG.trainingsstatus(), wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
     // Als Std/Min statt "5.3 h": eine Dezimalstunde rechnet niemand im Kopf um.
-    { label: "Volumen, 7 Tage", info: ERKLAERUNG.volumen7({ mitPiste: letzte7.length < alle7.length }), wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
+    { label: "Volumen, 7 Tage", info: ERKLAERUNG.volumen7({ ohne: ohneUmfang(alle7) }), wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
     koerperAus
       ? { label: "Gewicht", wert: null, einheit: "kg", leerGrund: "ausgeblendet", notiz: "bis zur ärztlichen Klärung" }
       : {
@@ -754,7 +754,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const heuteAbschnitt = (
     <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()} nennung={ausGarminDaten(quellenJe.heute)}>
-      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} rampTraegt={rampOk} monotony={monotony} strain={strain} sportSplit={sportSplit} mitPiste={letzte7.length < alle7.length} schwellen={schwellen} radZuerst={radZuerst} />
+      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} rampTraegt={rampOk} monotony={monotony} strain={strain} sportSplit={sportSplit} ohne={ohneUmfang(alle7)} schwellen={schwellen} radZuerst={radZuerst} />
     </Abschnitt>
   );
 
@@ -807,7 +807,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const wochenAbschnitt = (
-    <Abschnitt id="wochen-titel" titel={proMonat ? "Monat für Monat" : "Woche für Woche"} meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`} info={ERKLAERUNG.wochenVolumen({ proMonat, mitPiste: imFenster.some((a) => !zaehltZumUmfang(a)) })} nennung={ausGarminDaten(quellenJe.einheiten)}>
+    <Abschnitt id="wochen-titel" titel={proMonat ? "Monat für Monat" : "Woche für Woche"} meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`} info={ERKLAERUNG.wochenVolumen({ proMonat, ohne: ohneUmfang(imFenster) })} nennung={ausGarminDaten(quellenJe.einheiten)}>
       <Wochenbalken
         ansichten={[
           { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },

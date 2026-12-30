@@ -6390,3 +6390,26 @@ Fynn: «mach mir ein produkt video. mit dem skill oder plugin product demo agent
 **Lehre**
 
 - Wer die App mit verstellter Uhr filmt, muss auch `created_at` verstellen: `now()` kommt von Postgres. Sonst fehlt die neue Nachricht im Verlauf, und der Coach antwortet auf eine alte.
+
+## 30.12.2026 — Golf gilt wie ein Spaziergang (R-161), und eine Frage verfällt mit ihrem Grund
+
+Fynn: «Ja, beides machen», zu zwei Vorschlägen: Golf zählt nicht mehr, und ein Fahrtag, den es nie gab, wird gelöscht.
+
+- **Anlass:** Eine Runde Golf, von Hand eingetragen, stand als «Sonstiges» ohne Puls da. Die Last rechnete sie wie Ausdauer, und die Lastprüfung sah einen Sprung, den es nicht gab. Der Coach hatte im Chat bestätigt, Golf zähle nicht. Die Rechnung wusste davon nichts.
+- **Zuerst gezählt, nur gelesen:** Golf kommt in allen Aufzeichnungen genau einmal vor, in keinem Plan und in keinem Rennen. Einen Spaziergang hat seit Oktober niemand eingetragen.
+- **Gebaut:**
+  - `istGolf` (`lib/lastfrei.ts`) am Typ der Quelle, ohne Sportart am Titel. Keine Last, kein Umfang, keine Müdigkeit am Tag danach.
+  - Nach einer Runde kommt ein freundlicher Satz: kein Lob als lange Einheit, kein Trinkhinweis, keine Frage nach der Anstrengung, keine Skala.
+  - Strava, Wahoo, WHOOP, Google Health, Polar und Apple Health geben Golf jetzt als Golf weiter. Der Kalorienbedarf rechnet es wie Gehen statt wie eine unbekannte Sportart.
+  - Hat die Lastprüfung nur gefragt, verfällt die Frage, wenn ihr Grund wegfällt (`nurGefragt`). Sonst hätte der Coach noch sieben Tage nach einer Last gefragt, die nirgends mehr steht, und die Wochenplanung hätte dafür gekürzt.
+  - Die Werkzeugbeschreibung sagt dem Coach jetzt, wann er eine Einheit zurücknimmt: falsch eingetragen, doppelt, abgesagt. Ein sofort bestrittener Eintrag war stehen geblieben.
+  - Eine Antwort nur aus Marken («[[plan: …]]») schreibt das Modell jetzt neu. Vor dem Senden fallen Marken weg, übrig wäre eine leere Nachricht geblieben. Aufgefallen ist es in der Gesprächsprobe, in echten Nachrichten kam es in 90 Tagen nicht vor.
+  - Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Zwei bestehende Prüfungen angefasst:** `tests/wahoo` hielt fest, dass Wahoos Golf «Sonstiges» ist. Das widerspricht dem Entscheid. Im Test zu S-20 steht ein Fall mehr: Eine Runde Golf nach dem grossen geplanten Tag macht ihn nicht ungeplant.
+- **Geprüft:** App-Suite 11'775 von 11'775, Website-Tests 242 von 242, Typen und eslint ohne Fehler. 40 Gegenproben, alle rot. Golf-Tests auch um Mitternacht und am Tag danach. Planlauf trocken über alle 17 Konten, alter gegen neuen Code: Nur eine Massnahme fällt weg, die mit dem falschen Grund. 22 Gespräche mit dem echten Modell und einer erfundenen Person, zusammen 0.27 $.
+- **Gesehen, nicht geändert:** Ein Spaziergang und Dehnen tragen keine Last, zählen aber im Vergleich mit der Vorwoche und in der Erholung am Tag danach mit ihrer Dauer mit.
+
+**Lehren**
+
+- «Gilt wie X» heisst nicht, dass ein Wort in der Liste zu X genügt. Zuerst nachsehen, wo X selbst noch mitzählt: Ein Spaziergang zählt im Wochenvergleich mit, nur hatte ihn nie jemand eingetragen.
+- Wer dem Modell sagt, was nicht zählt, bekommt es dem Athleten vorgelesen («kein Trainingsreiz», «zählt weder als Umfang noch als Belastung»). Dazu gehört, was es stattdessen sagen soll. Nach diesem Zusatz waren vier von vier Nachrichten freundlich.

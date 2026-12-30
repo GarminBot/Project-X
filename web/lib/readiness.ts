@@ -33,6 +33,7 @@
 // Ruhepuls-Methoden.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { istGolf } from "./lastfrei";
 import { nachtTraegt, type NachtStand } from "./nachtLage";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
@@ -61,7 +62,7 @@ const MIN_BASELINE_DAYS = 3;
 
 /** So viele Tage mit Werten gehen ein: der neueste und die sechs davor. Fuer alle Schreiber gleich viele. */
 export const ERHOLUNG_TAGE = 7;
-export type ActivitySummary = { date: string; durationMin: number };
+export type ActivitySummary = { date: string; durationMin: number; type?: string | null; title?: string | null };
 
 export type Readiness = {
   score: number; // 0–100
@@ -194,8 +195,9 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
   if (parts.length === 0) return EMPTY;
 
   const yesterdayIso = shiftDate(today.date, -1);
+  // Eine Runde Golf ist keine Belastung (R-161): vier Stunden zoegen sonst den vollen Abzug ab.
   const minutesYesterday = activities
-    .filter((a) => a.date === yesterdayIso)
+    .filter((a) => a.date === yesterdayIso && !istGolf(a))
     .reduce((s, a) => s + a.durationMin, 0);
   const loadPenalty = clamp(minutesYesterday / 6, 0, 15);
 
@@ -303,7 +305,7 @@ export function erholungHeute(nacht: { tage: readonly HealthDay[]; stand: NachtS
   }
   return computeReadiness(
     tage.map((t) => ({ date: t.date, sleepHours: t.sleepHours, restingHr: t.restingHr, restingHrMethod: t.restingHrMethod, hrv: t.hrv, bodyBattery: t.bodyBattery })),
-    einheiten.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+    einheiten.map((a) => ({ date: a.date, durationMin: a.durationMin, type: a.type, title: a.title })),
   );
 }
 

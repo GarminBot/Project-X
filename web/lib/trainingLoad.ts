@@ -135,8 +135,8 @@ function intensityFromRpe(rpe: number): number {
 }
 
 export function activityLoad(activity: LoadActivity, settings: PerformanceSettings | null | undefined): number {
-  // Stretching, Mobilitaet und Spaziergaenge tragen keine Trainingslast — sie
-  // erscheinen im Umfang, nicht in Fitness und Ermuedung (lib/lastfrei.ts).
+  // Stretching, Mobilitaet, Spaziergaenge und Golf tragen keine Trainingslast:
+  // sie stehen in der Liste, nicht in Fitness und Ermuedung (lib/lastfrei.ts).
   if (istLastfrei(activity.type, activity.title)) return 0;
 
   // Ohne vergessenen Stopp und ohne unmoeglichen Puls (lib/messfehler.ts).

@@ -267,16 +267,18 @@ test("Stress 5 nach einer ruhigen Nacht: offen; nach einer schlechten Nacht oder
   assert.equal((await karte(unfertig.id, [5, 3, 5])).nachfrage, undefined);
 });
 
-test("Muedigkeit 5: gefragt wird nicht, wenn gestern lang trainiert wurde oder er krank ist", async () => {
-  const [normal, lang, hart, krank] = await Promise.all([konto(), konto(), konto(), konto()]);
-  for (const k of [normal, lang, hart, krank]) await naechte(k.id);
+test("Muedigkeit 5: gefragt wird nicht, wenn gestern lang trainiert wurde oder er krank ist; Golf erklaert nichts", async () => {
+  const [normal, lang, hart, krank, golf] = await Promise.all([konto(), konto(), konto(), konto(), konto()]);
+  for (const k of [normal, lang, hart, krank, golf]) await naechte(k.id);
   const einheit = (id, o) => db.insert(activities).values({ userId: id, date: vor(1), source: "Garmin", externalId: `t-${randomUUID()}`, type: "cycling", title: "Rad", distanceKm: 30, durationMin: 60, ...o });
   await einheit(normal.id, {});
   await einheit(lang.id, { durationMin: 150, distanceKm: 70 });
   await einheit(hart.id, { rpe: 9, rpeSource: "knopf" });
+  // Eine Runde gilt wie ein Spaziergang (R-161), wie lang sie auch dauert und wie schwer er sie fand.
+  await einheit(golf.id, { type: "Sonstiges", title: "Golf", durationMin: 240, distanceKm: 0, rpe: 9 });
   await executeHealthLogTool(krank.id, { action: "add", symptome: [{ name: "Husten", stufe: 2 }] });
   const offen = async (k) => (await karte(k.id, [5])).nachfrage ?? [];
-  assert.deepEqual([await offen(normal), await offen(lang), await offen(hart), await offen(krank)], [["muedigkeit"], [], [], []]);
+  assert.deepEqual([await offen(normal), await offen(lang), await offen(hart), await offen(krank), await offen(golf)], [["muedigkeit"], [], [], [], ["muedigkeit"]]);
 });
 
 let updateId = 8_000_000 + Math.floor(Math.random() * 1_000_000);

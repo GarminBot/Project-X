@@ -197,6 +197,7 @@ zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn
 |---|---|---|---|---|---|---|
 | R-98 | R-111 | Fahrtag-Frage nur vor dem ersten Tag eines Blocks | Code | Planlauf | lib/fahrtagPlanB.ts; lib/fahrtagFragePflege.ts | – |
 | R-143 | R-156 | Ein Tag auf der Piste zählt nicht zum Umfang | Code | alle | lib/pistentag.ts | «Ski» ohne Zusatz in alten Einträgen zählt weiter |
+| R-148 | R-161 | Golf gilt wie ein Spaziergang: keine Last, kein Umfang | Code | alle | lib/lastfrei.ts; lib/pistentag.ts | In der Sportarten-Tabelle von COROS (lib/coros.ts) steht kein Golf: Eine solche Runde käme als «Sonstiges» an |
 | R-144 | R-157 | Fitness: mindestens zwei Krafteinheiten je Woche | Validator, Code | Wochenplan, Fortschreibung, Chat | lib/planPruefKontext.ts; lib/wochenvertragNetz.ts | – |
 
 ## Nachtrag: Renntag (26.12.2026)

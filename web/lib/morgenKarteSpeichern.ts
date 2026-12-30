@@ -11,6 +11,7 @@
 import { addManualHealthMetric, getActivities, getHealthMetrics, getManualHealthMetricsFor } from "./repo";
 import { MORGEN_KARTE, morgenStand, pruefeMorgenCheck, type MorgenKartenSchluessel, type MorgenStand } from "./morgenCheck";
 import { angabenPruefen, kuerzlichBestaetigt, unpassendeAngaben, type MorgenLage } from "./morgenPruefung";
+import { istGolf } from "./lastfrei";
 import { mitFertigerNacht } from "./nachtLage";
 import { nachtGegenNorm } from "./overload";
 import { STARTWERTE } from "./startwerte";
@@ -32,7 +33,8 @@ async function ladeLage(userId: string, datum: string): Promise<{ lage: MorgenLa
   const { tage } = mitFertigerNacht(roh, datum);
   const gestern = shiftIsoDate(datum, -1);
   const { langerTagMin, harteEinheitRpe } = STARTWERTE.morgenPruefung;
-  const davor = einheiten.filter((e) => e.date === gestern || e.date === datum);
+  // Vier Stunden Golf erklaeren keine Muedigkeit: die Runde gilt wie ein Spaziergang (R-161).
+  const davor = einheiten.filter((e) => (e.date === gestern || e.date === datum) && !istGolf(e));
   const krank = tage.some((t) => t.date >= gestern && Object.keys(t.tagesDetail?.symptome ?? {}).length > 0);
   return {
     tage,

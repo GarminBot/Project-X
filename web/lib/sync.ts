@@ -55,6 +55,7 @@ import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePrio
 import { ortszeitAusStempel, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { zeitpunktNachEinheit, type ZeitpunktNachEinheit } from "./nachEinheitZeitpunkt";
 import { hoehenText } from "./hoehenmeter";
+import { GOLF_FAKT, istGolf } from "./lastfrei";
 import { istPistentag, pistentagFakt } from "./pistentag";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
@@ -1144,9 +1145,11 @@ async function postWorkoutZusatz(p: {
   // die Hoehenmeter stehen nur in der Spalte.
   const hoehe = hoehenText({ ...primary, garminDetail: detail }, 100);
   if (hoehe) kern.push(hoehe);
-  if (kern.length > 0) kern.push("das ist der Hauptteil deiner Nachricht");
+  const golf = istGolf(primary);
+  if (kern.length > 0 && !golf) kern.push("das ist der Hauptteil deiner Nachricht");
   if (kern.length > 0) zusatz.push(`Kerndaten dieser Einheit: ${kern.join(", ")}.`);
   if (istPistentag(primary)) zusatz.push(pistentagFakt(primary.durationMin, detail?.zonenMinuten));
+  if (golf) zusatz.push(GOLF_FAKT);
 
   // ── HRV-Trend statt Rohwert (5.12) ────────────────────────────────────────
   //
@@ -1193,7 +1196,7 @@ async function postWorkoutZusatz(p: {
   // verlangte "genau einen praktischen Hinweis (Essen, Trinken, Dehnen,
   // Schlaf)" — fast jede Nachricht nach dem Training sagte, was er jetzt
   // trinken und essen soll, auch nach 43 Minuten lockerem Rad.
-  const ernaehrung = ernaehrungNachEinheit({
+  const ernaehrung = golf ? { ja: false, grund: "eine Runde Golf gilt wie ein Spaziergang" } : ernaehrungNachEinheit({
     dauerMin: primary.durationMin,
     heute: (state.sicht?.plan ?? []).filter((d) => d.date === primary.date),
     // Ein Spiel am Abend steht nicht als Planzeile, sondern in `races`.
@@ -1885,8 +1888,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // darunter waere ein Tipp auf die 2 fuer ihn die Antwort zur Wade.
     const [erste, ...danach] = mitSkala(
       feedback,
-      // Er soll vom Rennen erzaehlen: eine Skala darunter galt sonst dem Einlaufen.
-      schluss.art === "rennen"
+      // Er soll vom Rennen erzaehlen: eine Skala darunter galt sonst dem Einlaufen. Zu Golf naehme sie niemand (R-161).
+      schluss.art === "rennen" || istGolf(primary)
         ? null
         : unpassend?.offen
           ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }

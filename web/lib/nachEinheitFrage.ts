@@ -13,6 +13,7 @@
 import { betroffeneSportarten } from "./beschwerdeRueckkehr";
 import type { Beschwerde } from "@/db/schema";
 import { normalisiereBeschwerden, offeneBeschwerden } from "./beschwerden";
+import { istGolf } from "./lastfrei";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 
 export type SchlussFrage = {
@@ -23,6 +24,8 @@ export type SchlussFrage = {
 
 const STEHT_DA = "Oben steht schon seine Selbsteinschätzung: greif sie höchstens in einem Halbsatz auf ('7 von 10, das passt zum Bild') und frag nicht danach. Steht dort UNBESTAETIGT, erwähnst du sie gar nicht. ";
 const SCHON_GEFRAGT = "Wie anstrengend es war, ist schon gefragt oder beantwortet (siehe <letzte_wortwechsel>): frag nicht noch einmal danach. ";
+/** Eine Zahl zu einer Runde Golf naehme keine Rechnung (R-161): dann fragt sie auch niemand, die Skala darunter fehlt ebenso (lib/sync.ts). */
+const NICHT_BEI_GOLF = "Wie anstrengend die Runde war, fragst du nicht: Golf zählt nicht zur Belastung. ";
 
 /** Kann diese Einheit die Stelle belastet haben? Kraft, Gemischtes und Unbekanntes zaehlen mit, ein Eintrag ohne Sportart auch. */
 export function belastetStelle(familie: SportFamilie | null, sportarten: readonly SportFamilie[]): boolean {
@@ -51,17 +54,18 @@ export function schlussFrage(p: {
   const familie = sportFamilie(p.einheit.type, p.einheit.title);
   const offen = offeneBeschwerden(liste).filter((x) => !p.gesperrt?.beschwerde(x));
   const b = offen.find((x) => x.art === "warnzeichen") ?? offen.find((x) => belastetStelle(familie, betroffeneSportarten(x, liste)));
+  const ohneSkala = istGolf(p.einheit) ? NICHT_BEI_GOLF : p.gesperrt?.empfinden ? SCHON_GEFRAGT : null;
   if (b) {
     return {
       art: "beschwerde",
       auftrag:
         `(4) zum Schluss genau EINE Frage, und zwar nach der offenen Beschwerde («${b.ort}»): ob er bei oder nach dieser Einheit etwas davon gemerkt hat. Sonst fragst du nichts. ` +
         "Hat er unter <letzte_wortwechsel> gerade gesagt, wie es damit steht, frag gar nicht. " +
-        (p.empfindenDa ? STEHT_DA : p.gesperrt?.empfinden ? SCHON_GEFRAGT : "Wie anstrengend es war, fragt gleich danach eine eigene Nachricht mit der Skala 1–10: erwähne das nicht. "),
+        (p.empfindenDa ? STEHT_DA : (ohneSkala ?? "Wie anstrengend es war, fragt gleich danach eine eigene Nachricht mit der Skala 1–10: erwähne das nicht. ")),
     };
   }
   if (p.empfindenDa) return { art: "keine", auftrag: `(4) keine Frage nach dem Empfinden. ${STEHT_DA}` };
-  if (p.gesperrt?.empfinden) return { art: "keine", auftrag: `(4) keine Frage zum Schluss. ${SCHON_GEFRAGT}` };
+  if (ohneSkala) return { art: "keine", auftrag: `(4) keine Frage zum Schluss. ${ohneSkala}` };
   return {
     art: "empfinden",
     auftrag:

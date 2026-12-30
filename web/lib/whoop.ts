@@ -329,6 +329,7 @@ const SPORT_MAP: Record<string, { title: string; type: string }> = {
   elliptical: { title: "Crosstrainer", type: "Sonstiges" },
   stairmaster: { title: "Treppensteigen", type: "Sonstiges" },
   walking: { title: "Spaziergang", type: "Gehen" },
+  golf: { title: "Golf", type: "Golf" },
   hiking_rucking: { title: "Wanderung", type: "Wandern" },
   yoga: { title: "Yoga", type: "Yoga" },
   pilates: { title: "Pilates", type: "Sonstiges" },

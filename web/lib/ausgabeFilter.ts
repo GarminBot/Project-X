@@ -446,6 +446,12 @@ const AUFRUF: RegExp[] = [
 ];
 
 /**
+ * Nur Marken und kein Satz, zum Beispiel «[[plan: …]]», wo das Modell eine Erinnerung setzen wollte (30.12.2026,
+ * Gespraechsprobe). Jeder Ausgang streicht Marken, die er nicht kennt: der Athlet bekaeme eine leere Nachricht.
+ */
+const NUR_MARKEN = /^(?:\s*\[\[[^\]]{0,300}\]\])+\s*$/;
+
+/**
  * Muss dieser Text neu erzeugt werden, und warum?
  *
  * @param vorlage was der Athlet geschrieben hat: nennt er selbst einen Lauf in
@@ -455,7 +461,7 @@ export function neuErzeugen(text: string, vorlage = ""): NeuBefund | null {
   if (!text) return null;
   const kurz = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 80);
   const rest = ohneWerkzeugReste(text);
-  if (rest.verworfen) return { grund: "werkzeug-aufruf", beleg: kurz(text) };
+  if (rest.verworfen || NUR_MARKEN.test(text)) return { grund: "werkzeug-aufruf", beleg: kurz(text) };
   for (const muster of AUFRUF) {
     const m = muster.exec(text);
     if (m) return { grund: "werkzeug-aufruf", beleg: kurz(text.slice(m.index, m.index + 80)) };

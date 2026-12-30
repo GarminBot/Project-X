@@ -61,7 +61,7 @@ import { zonenTeile } from "@/lib/time";
 import { uhrMarke } from "@/lib/uhr/zuruecklesen";
 import { uhrBereitschaft } from "@/lib/uhrwerte";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
-import { zaehltZumUmfang } from "@/lib/pistentag";
+import { ohneUmfang, zaehltZumUmfang } from "@/lib/pistentag";
 import { disziplinNamen, disziplinReihenfolge, kilometerJeSportart, laufRadFolge } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
@@ -283,7 +283,7 @@ export default async function Dashboard({
   // mit dem überein, was der Athlet auf /analytics sieht.
   const sevenDaysAgoIso = shiftIsoDate(todayIso, -6);
   const alleDerWoche = activities.filter((a) => a.date >= sevenDaysAgoIso);
-  // Umfang heisst ueberall: ohne Tage auf der Piste (lib/pistentag.ts, R-156).
+  // Umfang heisst ueberall: ohne Tage auf der Piste (R-156) und ohne Golf (R-161, lib/pistentag.ts).
   const weekActivities = alleDerWoche.filter(zaehltZumUmfang);
   // Wochenumfang in STUNDEN — auf Nutzerwunsch die Leitgrösse statt km
   // (km passt nicht über Sportarten hinweg: 2 h Rad sind mehr km als 2 h
@@ -959,7 +959,7 @@ export default async function Dashboard({
     {
       label: "Woche",
       rang: 6,
-      info: ERKLAERUNG.wocheDashboard({ mitPiste: weekActivities.length < alleDerWoche.length }),
+      info: ERKLAERUNG.wocheDashboard({ ohne: ohneUmfang(alleDerWoche) }),
       wert: dauerText(Math.round(weekHours * 60)),
       art: "wort" as const,
       // 0 heisst "bewusst offen, der Coach bestimmt" (lib/settingsTool.ts), nicht

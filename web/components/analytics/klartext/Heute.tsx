@@ -19,6 +19,7 @@ import type { TrainingReadiness } from "@/lib/analyticsReadiness";
 import { Kennzahlen, tonKlasse, type Ton } from "./Rahmen";
 import Erklaerung, { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import type { OhneUmfang } from "@/lib/pistentag";
 import type { PerformanceSettings } from "@/db/schema";
 
 const STATUS_WORT: Record<TrainingReadiness["status"], string> = {
@@ -71,7 +72,7 @@ export default function Heute({
   monotony,
   strain,
   sportSplit,
-  mitPiste = false,
+  ohne = [],
   schwellen,
   radZuerst = false,
 }: {
@@ -89,8 +90,8 @@ export default function Heute({
   strain: number | null;
   /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
   sportSplit: { name: string; pct: number; rang: number }[] | null;
-  /** Ein Tag auf der Piste liegt in diesen 7 Tagen: er fehlt im Anteil (lib/pistentag.ts), und das «i» sagt es. */
-  mitPiste?: boolean;
+  /** Was von diesen 7 Tagen im Anteil fehlt (Piste, Golf, lib/pistentag.ts): das «i» sagt es. */
+  ohne?: readonly OhneUmfang[];
   /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
   schwellen?: PerformanceSettings | null;
   /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
@@ -241,7 +242,7 @@ export default function Heute({
             <div>
               <p className="mb-1 text-[12px] text-muted">
                 Sport-Anteil, letzte 7 Tage
-                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil({ mitPiste })} />
+                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil({ ohne })} />
               </p>
               {/* Die eigene Sportart voll, jede weitere heller — vorher fest
                   Rad voll und Laufen blass, auch fuer Laeufer. */}
