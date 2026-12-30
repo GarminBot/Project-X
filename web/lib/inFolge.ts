@@ -5,16 +5,17 @@
 // Code: das Ergebnis steht im Kontext (lib/coach.ts), und was die Antwort behauptet, wird dagegen
 // gelesen (lib/engines/einheitAussage.ts). Rein, ohne Datenbank.
 
+import { istGolf } from "./lastfrei";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
-export type GezaehlteEinheit = { date: string; durationMin?: number | null };
+export type GezaehlteEinheit = { date: string; durationMin?: number | null; type?: string | null; title?: string | null };
 
 const tagText = (iso: string): string => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
-/** Die Tage mit mindestens einer Einheit. Eine Aufzeichnung unter zwei Minuten ist keine (R-153). */
+/** Die Tage mit mindestens einer Einheit. Eine Aufzeichnung unter zwei Minuten ist keine (R-153), eine Runde Golf auch nicht (R-161). */
 export function trainingsTage(einheiten: readonly GezaehlteEinheit[]): Set<string> {
-  return new Set(einheiten.filter((e) => (e.durationMin ?? 0) >= STARTWERTE.auswertung.mindestMin).map((e) => e.date));
+  return new Set(einheiten.filter((e) => (e.durationMin ?? 0) >= STARTWERTE.auswertung.mindestMin && !istGolf(e)).map((e) => e.date));
 }
 
 export type Trainingsserie = {

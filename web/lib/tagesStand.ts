@@ -36,7 +36,7 @@
 // Rein, ohne Datenbank: der Aufrufer laedt Plan und Aktivitaeten.
 
 import { KURZAUFZEICHNUNG_MIN, mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
-import { istLastfreiTitel } from "./lastfrei";
+import { istGolf, istLastfreiTitel } from "./lastfrei";
 import { comparePlanToActual, REST_TITLE } from "./plan";
 import { nurDrumherum } from "./renntagAufzeichnung";
 
@@ -229,7 +229,8 @@ export function standAnhang(s: EinheitStand): string {
 export function ohneZuordnungSatz(stand: TagesStand): string {
   if (stand.ohneZuordnung.length === 0) return "";
   if (!stand.einheiten.some((s) => s.status !== "ruhetag")) return "";
-  const offen = stand.einheiten.some((s) => s.status === "offen");
+  // Golf ersetzt keine Einheit (R-161), danach fragt niemand.
+  const offen = stand.einheiten.some((s) => s.status === "offen") && !stand.ohneZuordnung.every(istGolf);
   return (
     `Ausserdem heute aufgezeichnet, keiner geplanten Einheit zugeordnet (andere Sportart oder Tageshaelfte): ` +
     stand.ohneZuordnung.map(aufzeichnungKurz).join(" + ") +

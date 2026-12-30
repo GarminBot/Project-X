@@ -32,7 +32,7 @@ import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
-import { istLastfreiTitel } from "./lastfrei";
+import { istGolf, istLastfreiTitel } from "./lastfrei";
 import { passtZurEinheit, sportDerEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
 import {
@@ -1776,8 +1776,13 @@ export function comparePlanToActual(
       const f = familiePlan(q);
       return !istLastfreiTitel(q.title) && f != null && f !== "sonst" && f === familieAkt(a);
     };
+    // Eine Runde Golf ersetzt keine Einheit (R-161): sie erfuellt nur eine geplante Runde, und ein
+    // Ruhetag mit Golf bleibt ein Ruhetag.
     const passend = (byDate.get(p.date) ?? []).filter(
-      (a) => passtZurEinheit(fp, familieAkt(a)) && !(halbtag && istLastfreiTitel(p.title) && tag.some((q) => nenntSportart(q, a))),
+      (a) =>
+        (!istGolf(a) || istGolf({ title: p.title })) &&
+        passtZurEinheit(fp, familieAkt(a)) &&
+        !(halbtag && istLastfreiTitel(p.title) && tag.some((q) => nenntSportart(q, a))),
     );
     // Am Renntag ist das Einlaufen noch nicht das Rennen (R-155).
     const amTag = passend.every((a) => nurDrumherum(p, a)) ? [] : passend;

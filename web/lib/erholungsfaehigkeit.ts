@@ -35,6 +35,7 @@
 
 import type { ErholungEintrag } from "@/db/schema";
 import type { Sport } from "./framework";
+import { istGolf } from "./lastfrei";
 import { R83_SPORTARTEN } from "./masters";
 import { gleicheRhrMethode } from "./restingHrMethod";
 
@@ -137,20 +138,20 @@ export function erholungAus(a: {
 export const ANAEROB_HART_AB = 2;
 export const AEROB_HART_AB = 4;
 
-export type ErholungAufzeichnung = { date: string; durationMin: number | null; teAnaerob: number | null; teAerob: number | null };
+export type ErholungAufzeichnung = { date: string; durationMin: number | null; teAnaerob: number | null; teAerob: number | null; type?: string | null; title?: string | null };
 
 /**
  * Die harten Tage: was aufgezeichnet hart war (Garmins Trainingseffekt: anaerob ab 2 oder aerob
  * ab 4 — Intervalle und Schwelle), dazu geplante harte Einheiten (Schwelle, HIT, Wettkampf) und
  * Wettkaempfe an einem Tag mit Aufzeichnung ab 20 Minuten. Was geplant, aber nicht aufgezeichnet
- * ist, zaehlt nicht: ob es stattfand, weiss der Code nicht.
+ * ist, zaehlt nicht: ob es stattfand, weiss der Code nicht. Eine Runde Golf belegt es nicht (R-161).
  */
 export function harteTageAus(a: {
   aufzeichnungen: readonly ErholungAufzeichnung[];
   vergangen: readonly { date: string; title: string; sessionTyp?: string | null; outcome?: string | null }[];
   wettkaempfe: readonly string[];
 }): string[] {
-  const aktiv = new Set(a.aufzeichnungen.filter((x) => (x.durationMin ?? 0) >= 20).map((x) => x.date));
+  const aktiv = new Set(a.aufzeichnungen.filter((x) => (x.durationMin ?? 0) >= 20 && !istGolf(x)).map((x) => x.date));
   const hart = new Set<string>();
   for (const x of a.aufzeichnungen) {
     if ((x.teAnaerob ?? 0) >= ANAEROB_HART_AB || (x.teAerob ?? 0) >= AEROB_HART_AB) hart.add(x.date);

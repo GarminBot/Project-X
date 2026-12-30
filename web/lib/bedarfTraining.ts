@@ -24,6 +24,7 @@
 // Rein und ohne Datenbank: der Aufrufer laedt, hier wird nur entschieden.
 
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
+import { istGolf } from "./lastfrei";
 import { dauerAusText } from "./nutritionRules";
 import { comparePlanToActual, REST_TITLE, stundeAus } from "./plan";
 import type { PlanDay } from "./planner";
@@ -157,8 +158,9 @@ export function trainingFuerBedarf<A extends BedarfAktivitaet>(p: {
   // das Fussballtraining am Abend nicht.
   if (offen.length > 0) {
     for (const a of erledigt) {
-      // Das Einlaufen ersetzt das Rennen nicht, es gehoert dazu (R-155).
-      if (geplant.some((u) => nurDrumherum(u, a))) continue;
+      // Das Einlaufen ersetzt das Rennen nicht, es gehoert dazu (R-155). Und eine Runde Golf
+      // ersetzt keine Einheit (R-161): der Lauf am Abend steht noch an.
+      if (istGolf(a) || geplant.some((u) => nurDrumherum(u, a))) continue;
       const urteil = comparePlanToActual(planFuerAbgleich, [zumAbgleich(a)]);
       if (urteil.some((u) => u.outcome === "gemacht" || u.outcome === "teilweise")) continue;
       const stunde = stundeAus(a.startedAt ?? null);

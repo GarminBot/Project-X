@@ -24,6 +24,7 @@ import type { KiZweitmeinung, PerformanceSettings } from "@/db/schema";
 import { darfProaktiv } from "./budget";
 import { kappeAmSatzende, merkeTokenSpur } from "./coach";
 import type { AthleteState } from "./engines/state";
+import { istGolf } from "./lastfrei";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { BudgetUeberschritten } from "./llm/kontext";
 import { routeFuerAthlet } from "./llm/modellWahl";
@@ -174,8 +175,9 @@ export function baueDatenpaket(state: {
     .join("\n");
 
   const grenze = shiftIso(state.today, -EINHEITEN_FENSTER_TAGE);
+  // Ohne Golf (R-161): die Rohzeile einer Runde las das Modell als Belastungsspitze von vier Stunden.
   const einheiten = state.activities
-    .filter((a) => a.date >= grenze)
+    .filter((a) => a.date >= grenze && !istGolf(a))
     .map(
       (a) =>
         `${a.date}: ${a.title || a.type || "Einheit"} [${a.type ?? "?"}] ${Math.round(a.durationMin)} Min` +
@@ -193,6 +195,7 @@ export function baueDatenpaket(state: {
   const aktiveSignale = state.overload.signals.filter((s) => s.active);
 
   const planZeilen = state.plan
+    .filter((p) => !istGolf(p))
     .slice(0, 7)
     .map((p) => `${p.date}: ${p.title}${p.durationMin ? ` (${p.durationMin} Min)` : ""}`)
     .join("\n");

@@ -699,6 +699,9 @@ export function streckeZeile(r: { course?: Streckenprofil | null; eckdaten?: Wet
   return teile.length ? ` · Strecke: ${teile.join("; ")}` : "";
 }
 
+/** Hinter jeder Runde in den Listen des Coachs (R-161). */
+const GOLF_ZUSATZ = "zaehlt wie ein Spaziergang: keine Last, kein Umfang";
+
 function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | undefined, mitQuelle = false): string {
   const teile = [`${a.distanceKm} km`, `${a.durationMin} Min Dauer`];
   if (a.avgHr) teile.push(`Ø Puls ${a.avgHr} bpm`);
@@ -709,7 +712,7 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
   // sah der Coach bei "12 km, 7:40/km" nicht, dass es ein Berglauf war.
   const hoehe = hoehenText(a);
   if (hoehe) teile.push(hoehe);
-  if (istGolf(a)) teile.push("zaehlt wie ein Spaziergang: keine Last, kein Umfang");
+  if (istGolf(a)) teile.push(GOLF_ZUSATZ);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   // Der Wochentag steht dabei (R-153): am 22.12.2026 schrieb der Coach "93 Min Longrun am Sonntag" und
   // meinte die Einheit vom Sonntag davor. Aus einem Datum allein muss das Modell den Tag ausrechnen.
@@ -1466,6 +1469,7 @@ function heuteAufgezeichnet(activities: Activity[] | null | undefined, timezone?
   }
   const zeilen = list.map((a) => {
     const teile = [`${a.distanceKm} km`, `${a.durationMin} Min`];
+    if (istGolf(a)) teile.push(GOLF_ZUSATZ);
     if (a.avgHr) teile.push(`Ø ${a.avgHr} bpm`);
     const tempo = a.avgPaceMinPerKm ? tempoMitLabel(a.avgPaceMinPerKm, a.type) : "";
     if (tempo) teile.push(tempo);
@@ -1894,6 +1898,9 @@ function renderZweitmeinung(
   // Nur frisch (heute oder gestern): eine aeltere Meinung beurteilt eine
   // Datenlage, die es nicht mehr gibt — kein Block ist ehrlicher als ein alter.
   if (z.date !== today && z.date !== shiftIsoDate(today, -1)) return "";
+  // Bis zum 30.12.2026 las sie auch Golf als Belastung (R-161). Eine Meinung von damals, die sich darauf
+  // stuetzt, gilt nicht. Ab dem 01.01.2027 greift die Zeile nie mehr und kann weg.
+  if (z.date <= "2026-12-30" && /golf/i.test(JSON.stringify([z.kurztext, z.befunde]))) return "";
   // Live gegen das AKTUELLE gerechnete Urteil verglichen, nicht gegen den
   // gespeicherten einverstanden-Stand: das Urteil kann im Tagesverlauf kippen,
   // sobald neue Werte eintreffen — dann muss die Abweichung sofort sichtbar

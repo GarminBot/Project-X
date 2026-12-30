@@ -56,6 +56,7 @@ import {
   getLatestGarminSnapshot,
   getOffeneNachrichten,
 } from "./repo";
+import { istGolf } from "./lastfrei";
 import { currentTimeIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { essenBesprochen, nachtBesprochen, nochNichtGenannt, ohneSchonGenanntes, vonHeute } from "./engines/besprochen";
 import { krankheitGesperrt } from "./engines/frageTor";
@@ -544,8 +545,8 @@ export async function sendMorningBriefing(
       );
     }
     // Die letzte Einheit als Vergleichspunkt — der Screenshot nennt genau das
-    // ("nach dem groesseren Freitagslauf, 75 statt 28 TSS").
-    const zuletzt = engineState.activities[0];
+    // ("nach dem groesseren Freitagslauf, 75 statt 28 TSS"). Eine Runde Golf ist keiner (R-161).
+    const zuletzt = engineState.activities.find((a) => !istGolf(a));
     if (zuletzt) {
       zeilen.push(
         `Zuletzt: ${zuletzt.title} am ${zuletzt.date} (${zuletzt.distanceKm} km, ${zuletzt.durationMin} Min` +

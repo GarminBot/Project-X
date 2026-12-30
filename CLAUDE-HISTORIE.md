@@ -6407,11 +6407,17 @@ Fynn: «Ja, beides machen», zu zwei Vorschlägen: Golf zählt nicht mehr, und e
   - Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
 - **Zwei bestehende Prüfungen angefasst:** `tests/wahoo` hielt fest, dass Wahoos Golf «Sonstiges» ist. Das widerspricht dem Entscheid. Im Test zu S-20 steht ein Fall mehr: Eine Runde Golf nach dem grossen geplanten Tag macht ihn nicht ungeplant.
 - **Geprüft:** App-Suite 11'775 von 11'775, Website-Tests 242 von 242, Typen und eslint ohne Fehler. 40 Gegenproben, alle rot. Golf-Tests auch um Mitternacht und am Tag danach. Planlauf trocken über alle 17 Konten, alter gegen neuen Code: Nur eine Massnahme fällt weg, die mit dem falschen Grund. 22 Gespräche mit dem echten Modell und einer erfundenen Person, zusammen 0.27 $.
-- **Gesehen, nicht geändert:** Ein Spaziergang und Dehnen tragen keine Last, zählen aber im Vergleich mit der Vorwoche und in der Erholung am Tag danach mit ihrer Dauer mit.
+- **Am selben Nachmittag nachgebessert:** Nach dem Livegang stimmte im echten Kontext jede gerechnete Zahl. Die Zweitmeinung vom Morgen nannte die Runde trotzdem eine Belastungsspitze, denn sie liest rohe Aufzeichnungen. Darauf habe ich jede Stelle gesucht, der «eine Aufzeichnung an dem Tag» genügt. Es waren acht:
+  - Zweitmeinung, «Zuletzt» im Morgengruss und die Liste von heute im Kontext des Coachs.
+  - Soll-Ist-Abgleich: Golf hakte eine Schwelle ohne Sportart im Titel ab und machte aus dem Ruhetag «trotzdem trainiert». Dazu die Aufforderung, zu fragen, ob die Runde den Lauf ersetzt hat.
+  - Kalorienbedarf (der Lauf am Abend fiel heraus), Trainingstage in Folge und die harten Tage der gelernten Erholung.
+  - Geprüft mit der vollen App-Suite (11'779 von 11'779), den Website-Tests (242 von 242) und 15 weiteren Gegenproben, alle rot. Im Planlauf ändert sich nichts.
+- **Gesehen, nicht geändert:** Ein Spaziergang und Dehnen tragen keine Last, zählen aber im Vergleich mit der Vorwoche und in der Erholung am Tag danach mit ihrer Dauer mit. Im Soll-Ist-Abgleich können sie eine geplante Einheit abhaken. In den letzten 35 Tagen kam das auf 379 Planzeilen nie vor.
 
 **Lehren**
 
 - «Gilt wie X» heisst nicht, dass ein Wort in der Liste zu X genügt. Zuerst nachsehen, wo X selbst noch mitzählt: Ein Spaziergang zählt im Wochenvergleich mit, nur hatte ihn nie jemand eingetragen.
+- Was nicht zählen soll, steckt nicht nur in Summen. Dazu gehören jede Stelle, der irgendeine Aufzeichnung genügt, und jede rohe Liste, die ein Modell liest. Den echten Kontext mit altem und neuem Code vergleichen, bevor es live geht.
 - Wer dem Modell sagt, was nicht zählt, bekommt es dem Athleten vorgelesen («kein Trainingsreiz», «zählt weder als Umfang noch als Belastung»). Dazu gehört, was es stattdessen sagen soll. Nach diesem Zusatz waren vier von vier Nachrichten freundlich.
 
 ## 30.12.2026 — Anzeigen mit fester Person, Probe mit Stimme, Videos gesammelt

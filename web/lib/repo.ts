@@ -4987,10 +4987,12 @@ export async function loesePinDerZeile(userId: string, id: string): Promise<void
  * aerob) — fuer die harten Tage der gelernten Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts).
  * Nur lesend; Dubletten aus zwei Quellen schaden nicht, es zaehlt das Datum.
  */
-export async function getErholungsAufzeichnungen(userId: string, seitIso: string): Promise<{ date: string; durationMin: number | null; teAnaerob: number | null; teAerob: number | null }[]> {
+export async function getErholungsAufzeichnungen(userId: string, seitIso: string): Promise<{ date: string; type: string; title: string; durationMin: number | null; teAnaerob: number | null; teAerob: number | null }[]> {
   const zeilen = await db
     .select({
       date: activitiesTable.date,
+      type: activitiesTable.type,
+      title: activitiesTable.title,
       durationMin: activitiesTable.durationMin,
       teAnaerob: sql<string | null>`(${activitiesTable.garminDetail} ->> 'trainingseffektAnaerob')`,
       teAerob: sql<string | null>`(${activitiesTable.garminDetail} ->> 'trainingseffektAerob')`,
@@ -4998,7 +5000,7 @@ export async function getErholungsAufzeichnungen(userId: string, seitIso: string
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seitIso)));
   const zahl = (x: string | null) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
-  return zeilen.map((z) => ({ date: z.date, durationMin: z.durationMin ?? null, teAnaerob: zahl(z.teAnaerob), teAerob: zahl(z.teAerob) }));
+  return zeilen.map((z) => ({ date: z.date, type: z.type, title: z.title, durationMin: z.durationMin ?? null, teAnaerob: zahl(z.teAnaerob), teAerob: zahl(z.teAerob) }));
 }
 
 /** Die gespeicherten Leistungskurven seit einem Datum (lib/leistungskurve.ts radBestwerte). Nur lesend. */

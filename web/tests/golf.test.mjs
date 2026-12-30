@@ -45,7 +45,15 @@ const { mapPolarSport } = await import("../lib/polar.ts");
 const { sportAusTyp } = await import("../lib/googleHealth.ts");
 const { workoutTyp } = await import("../lib/healthkit/abbildung.ts");
 const { sportName } = await import("../lib/einheitBildDaten.ts");
-const { buildAthleteContext, kalenderwochenSummenText } = await import("../lib/coach.ts");
+const { baueDatenpaket } = await import("../lib/zweitmeinung.ts");
+const { trainingFuerBedarf } = await import("../lib/bedarfTraining.ts");
+const { trainingsserieZeile } = await import("../lib/inFolge.ts");
+const { comparePlanToActual } = await import("../lib/plan.ts");
+const { ohneZuordnungSatz, tagesStand } = await import("../lib/tagesStand.ts");
+const { harteTageAus } = await import("../lib/erholungsfaehigkeit.ts");
+const { getErholungsAufzeichnungen } = await import("../lib/repo.ts");
+const { sendMorningBriefing } = await import("../lib/briefing.ts");
+const { buildAthleteContext, jetztBlock, kalenderwochenSummenText } = await import("../lib/coach.ts");
 const { entscheideNachTraining } = await import("../lib/engines/decision.ts");
 const { schnellAntwort } = await import("../lib/engines/quickReply.ts");
 const { pruefePlanAussagen } = await import("../lib/engines/planAussage.ts");
@@ -211,6 +219,72 @@ test("In der Liste des Coachs steht hinter der Runde, dass sie nicht zaehlt", ()
   assert.match(zeile("Golf"), /zaehlt wie ein Spaziergang: keine Last, kein Umfang/);
   assert.match(zeile("Freies Training"), /225 Min/);
   assert.doesNotMatch(zeile("Freies Training"), /Spaziergang/);
+
+  // Dasselbe in der Liste von heute.
+  const heute = (title) =>
+    jetztBlock({ timezone: "Europe/Zurich" }, null, undefined, null, null, null, null, [{ ...GOLF[0], date: todayIsoIn("Europe/Zurich"), title }]).split("\n").find((z) => z.startsWith(`- ${title}`)) ?? "(fehlt)";
+  assert.match(heute("Golf"), /225 Min, zaehlt wie ein Spaziergang: keine Last, kein Umfang/);
+  assert.match(heute("Freies Training"), /225 Min\)/);
+});
+
+test("Eine Runde ersetzt keine Einheit, und ein Ruhetag mit Golf bleibt einer", () => {
+  const golf = { ...GOLF[0], date: HEUTE };
+  const frei = { ...golf, title: "Freies Training" };
+  const rad = E(HEUTE, "cycling", "Radtour", 90, 35, 130);
+  const plan = (title, sessionTyp) => ({ date: HEUTE, day: "Mi", title, sessionTyp, detail: "", slot: null, durationMin: 50 });
+  const ergebnis = (zeile, e) => comparePlanToActual([zeile], [e])[0].outcome;
+  const [ruhe, schwelle] = [plan("Ruhetag", "ruhe"), plan("Schwelle 4x8 Min", "schwelle")];
+  assert.deepEqual([ergebnis(ruhe, golf), ergebnis(ruhe, frei)], ["ruhetag", "trotzdem trainiert"]);
+  assert.deepEqual([ergebnis(schwelle, golf), ergebnis(schwelle, frei)], ["ausgefallen", "gemacht"]);
+  assert.equal(ergebnis(plan("Golf mit Freunden", "z1z2"), golf), "gemacht", "eine geplante Runde schon");
+
+  // Der Lauf am Abend bleibt im Kalorienbedarf. Eine Radtour statt des Laufs ersetzt ihn dort.
+  const lauf = plan("Lockerer Lauf", "z1z2");
+  const offen = (e) => trainingFuerBedarf({ datum: HEUTE, aktivitaeten: [e], plan: [lauf] }).offen.length;
+  assert.deepEqual([offen(golf), offen(rad)], [1, 0]);
+
+  // Und der Coach fragt nicht, ob Golf den Lauf ersetzt hat.
+  const satz = (...e) => ohneZuordnungSatz(tagesStand({ datum: HEUTE, plan: [lauf], aktivitaeten: e }));
+  assert.match(satz(golf), /keiner geplanten Einheit zugeordnet .*: Golf, 225 Min\.$/);
+  assert.match(satz(rad), /weiss nur er — frag/);
+  assert.match(satz(golf, rad), /weiss nur er — frag/);
+
+  // Eine geplante Schwelle gilt als harter Tag, wenn an dem Tag trainiert wurde. Golf belegt das nicht.
+  const harteTage = (e) => harteTageAus({ aufzeichnungen: [{ ...e, teAnaerob: null, teAerob: null }], vergangen: [schwelle], wettkaempfe: [] });
+  assert.deepEqual([harteTage(golf), harteTage(frei)], [[], [HEUTE]]);
+});
+
+test("Ein Tag nur mit Golf ist kein Trainingstag", () => {
+  const serie = (title) => trainingsserieZeile([{ ...GOLF[0], date: plus(HEUTE, -1), title }, E(plus(HEUTE, -2), "running", "Dauerlauf", 60, 10, 150), E(plus(HEUTE, -3), "running", "Dauerlauf", 60, 10, 150)], HEUTE);
+  assert.match(serie("Golf"), /: keine laufende Serie, letzter Tag ohne Einheit Di 08\.12\.; Trainingstage in den letzten 7 Tagen: 2,/);
+  assert.match(serie("Freies Training"), /: 3 Trainingstage in Folge /);
+});
+
+test("Die Zweitmeinung liest keine Runde Golf, und eine von vor der Regel gilt nicht", (t) => {
+  const paket = (title) =>
+    baueDatenpaket({
+      today: HEUTE, healthDays: [], activities: [{ ...GOLF[0], title }, ...OHNE], load: null, tsbSeries: [], acwr: null, rampRate: null,
+      injuryRisk: { score: 0, label: "niedrig" }, readiness: { score: 50, label: "Moderat", hasData: false },
+      overload: { level: "ok", activeCount: 0, action: null, nfor: false, signals: [] },
+      plan: [{ date: plus(HEUTE, 3), title, durationMin: 240 }, { date: plus(HEUTE, 4), title: "Longrun", durationMin: 100 }], races: [],
+    });
+  assert.doesNotMatch(paket("Golf"), /Golf/);
+  assert.match(paket("Golf"), /Dauerlauf \[running\] 60 Min[\s\S]*Longrun \(100 Min\)/);
+  assert.match(paket("Freies Training"), /Freies Training \[Sonstiges\] 225 Min[\s\S]*Freies Training \(240 Min\)/);
+
+  const am = (tag) => Date.parse(`${tag}T12:00:00+01:00`);
+  t.mock.timers.enable({ apis: ["Date"], now: am("2026-12-30") });
+  const steht = (date, titel) =>
+    buildAthleteContext({
+      profile: {
+        sport: "laufsport", level: "amateur", memberSince: new Date("2026-06-01T12:00:00Z"), performanceSettings: SCHWELLEN, timezone: "Europe/Zurich", secondarySports: [],
+        kiZweitmeinung: { date, einverstanden: true, risiko: "reduzieren", befunde: [{ titel, begruendung: "Viel an einem Tag." }], kurztext: "Eine Belastungsspitze.", modell: "test", erstelltAm: `${date}T06:00:00Z` },
+      },
+      memory: [], activities: [], healthDays: [], races: [], plan: [], compact: true,
+    }).includes("## KI-Zweitmeinung");
+  assert.deepEqual([steht("2026-12-30", "Tag mit Golf"), steht("2026-12-30", "Langer Tag")], [false, true]);
+  t.mock.timers.setTime(am("2026-12-31"));
+  assert.deepEqual([steht("2026-12-30", "Tag mit Golf"), steht("2026-12-31", "Golfturnier am Samstag")], [false, true]);
 });
 
 test("Nach der Anstrengung fragt nach Golf niemand, nach einer offenen Beschwerde schon", () => {
@@ -303,13 +377,17 @@ test("Von Hand eingetragen: die Antwort sagt, was zaehlt", async () => {
   const id = await konto();
   const eintrag = (title, type) => executeTrainingLogTool(id, { action: "add", date: todayIsoIn("Europe/Zurich"), title, type, durationMin: 90 });
   assert.match(await eintrag("Golf", "Sonstiges"), /Steht in der Liste und zählt im Ernährungsbedarf mit, sonst wie ein Spaziergang: weder zur Trainingslast noch zum Wochenumfang\. Am Plan ändert sich dadurch nichts\./);
+  assert.ok(istGolf((await getErholungsAufzeichnungen(id, todayIsoIn("Europe/Zurich")))[0]), "die gelernte Erholung erkennt die Runde nicht");
   assert.match(await eintrag("Spaziergang", "Sonstiges"), /Zählt ab jetzt im Ernährungsbedarf mit, aber nicht zur Trainingslast\./);
   assert.match(await eintrag("Fussballmatch", "Fussball"), /Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit\./);
 });
 
-test("Nachricht nach der Runde: das Modell weiss, was sie zaehlt, und niemand fragt nach der Anstrengung", async () => {
-  const anfragen = [];
-  let antworten = [];
+/** Jede Anfrage an das Modell, der Reihe nach. Antworten nimmt der Mock von vorn, danach den Standardsatz. */
+const anfragen = [];
+let antworten = [];
+function fangeModellAb() {
+  anfragen.length = 0;
+  antworten = [];
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   globalThis.fetch = async (url, init) => {
     const u = String(url);
@@ -321,6 +399,26 @@ test("Nachricht nach der Runde: das Modell weiss, was sie zaehlt, und niemand fr
     if (u.startsWith("https://api.telegram.org/")) return json({ ok: true, result: { message_id: 1 } });
     return json({ error: "im Test gesperrt" }, 503);
   };
+}
+
+test("Morgengruss am Tag nach der Runde: verglichen wird mit dem letzten Training", async () => {
+  fangeModellAb();
+  const heute = todayIsoIn("Europe/Zurich");
+  const zuletzt = async (title, chatId) => {
+    const id = await konto({ timezone: "Europe/Zurich" });
+    await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(chatId) });
+    const lauf = E(plus(heute, -2), "running", "Dauerlauf", 60, 10, 150);
+    for (const e of [{ ...GOLF[0], title, date: plus(heute, -1) }, lauf]) await db.insert(activities).values({ ...e, id: undefined, userId: id, externalId: `golf-${randomUUID()}` });
+    anfragen.length = 0;
+    const r = await sendMorningBriefing(id, heute);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    return /Zuletzt: ([^(]+) am \d{4}-\d{2}-\d{2} \(/.exec(anfragen[0] ?? "")?.[1];
+  };
+  assert.deepEqual([await zuletzt("Golf", 990923), await zuletzt("Freies Training", 990924)], ["Dauerlauf", "Freies Training"]);
+});
+
+test("Nachricht nach der Runde: das Modell weiss, was sie zaehlt, und niemand fragt nach der Anstrengung", async () => {
+  fangeModellAb();
   // Eine Zeitzone, in der es gerade Tag ist: nachts ruht die Rueckmeldung.
   const zone = ["Europe/Zurich", "America/New_York", "America/Los_Angeles", "Pacific/Honolulu", "Asia/Tokyo", "Asia/Kolkata", "Australia/Sydney", "Asia/Dubai"].find((k) => {
     const h = currentTimeIn(k).hour;
