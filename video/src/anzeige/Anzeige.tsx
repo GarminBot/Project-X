@@ -3,7 +3,7 @@ import { AbsoluteFill, Audio, Easing, Img, interpolate, OffthreadVideo, Sequence
 import { Handy, SCREEN_H, SCREEN_W, STATUS_H } from "../bausteine/Handy";
 import { Zeile } from "../bausteine/Text";
 import { AUS, F, INOUT, SCHLAG, SCHRIFT } from "../marke";
-import { AUFNAHMEN, KAMERA, LICHT, ZETTEL } from "./aufnahmen";
+import { AUFNAHME, type Aufnahme } from "./aufnahmen";
 import { T, TEXT, WOCHE, type Format, type Haken } from "./daten";
 
 /**
@@ -85,8 +85,7 @@ const Einstieg: React.FC<{ haken: Haken; l: Lage }> = ({ haken, l }) => {
 
 /* ───────────── Das Handy mit der echten App ───────────── */
 /** Kamera: zwischen den Stützpunkten weich, auf jedem Punkt ein Hauch weiter hinein, damit nie etwas steht. */
-const kamera = (f: number, format: Format) => {
-  const s = KAMERA[format];
+const kamera = (f: number, s: Aufnahme["kamera"][Format]) => {
   let i = 0;
   while (i < s.length - 1 && f >= s[i + 1].bild) i++;
   const jetzt = s[i], vor = s[Math.max(0, i - 1)];
@@ -95,23 +94,23 @@ const kamera = (f: number, format: Format) => {
   return { x: mix(vor.x, jetzt.x, p), y: mix(vor.y, jetzt.y, p), z: mix(vor.z, jetzt.z, p) * drift };
 };
 
-/** `ab` und `bis`: wann das Handy kommt und geht. Was darin läuft, steht in aufnahmen.ts. */
-export const App: React.FC<{ format: Format; l: Lage; ab?: number; bis?: number }> = ({ format, l, ab = T.schon, bis: ende = T.schluss }) => {
+/** `ab` und `bis`: wann das Handy kommt und geht. Was darin läuft, steht in aufnahmen.ts (`film`). */
+export const App: React.FC<{ format: Format; l: Lage; ab?: number; bis?: number; film?: Aufnahme }> = ({ format, l, ab = T.schon, bis: ende = T.schluss, film = AUFNAHME }) => {
   const f = useCurrentFrame();
   const { height } = useVideoConfig();
   if (f < ab - 2 || f >= ende + 7) return null;
-  const c = kamera(f, format);
+  const c = kamera(f, film.kamera[format]);
   const breite = l.handy.breite * c.z;
   const rand = breite * 0.034;
   const s = (breite - 2 * rand) / SCREEN_W;
   const ein = k(f, ab, ab + 20, SCHLAG);
   const weg = k(f, ende - 5, ende + 7, Easing.in(Easing.cubic));
-  const aktiv = [...AUFNAHMEN].reverse().find((a) => f >= a.bild) ?? AUFNAHMEN[0];
+  const aktiv = [...film.stuecke].reverse().find((a) => f >= a.bild) ?? film.stuecke[0];
   return (
     <div style={{ position: "absolute", left: l.handy.x - rand - c.x * s, top: l.handy.y - rand - c.y * s + (1 - ein) * height + weg * height * 1.1, transform: `rotate(${(1 - ein) * 7}deg)` }}>
       <Handy breite={breite} zeit={aktiv.uhr} glanz={0.5}>
-        {AUFNAHMEN.map((a, i) => {
-          const bis = AUFNAHMEN[i + 1]?.bild ?? T.schluss + 14;
+        {film.stuecke.map((a, i) => {
+          const bis = film.stuecke[i + 1]?.bild ?? T.schluss + 14;
           if (f < a.bild || f >= bis) return null;
           return (
             <Sequence key={a.datei + a.bild} from={a.bild} durationInFrames={bis - a.bild} layout="none">
@@ -119,12 +118,12 @@ export const App: React.FC<{ format: Format; l: Lage; ab?: number; bis?: number 
             </Sequence>
           );
         })}
-        {LICHT.map((z) => {
-          const p = k(f, z.von, z.von + 9) * (1 - k(f, z.bis - 4, z.bis, LINEAR));
+        {film.licht.map((z) => {
+          const p = k(f, z.von, z.von + (z.ein ?? 9)) * (1 - k(f, z.bis - (z.aus ?? 4), z.bis, LINEAR));
           return p <= 0 || f >= z.bis ? null : <div key={z.von} style={{ position: "absolute", left: z.x, top: z.y, width: z.b, height: z.h, borderRadius: 12, boxShadow: `0 0 0 1200px rgba(14,7,6,${0.66 * p})` }} />;
         })}
       </Handy>
-      {ZETTEL.map((z) => {
+      {film.zettel.map((z) => {
         const p = k(f, z.bild, z.bild + 9, SCHLAG) * (1 - k(f, T.sport - 4, T.sport, LINEAR));
         return p <= 0 ? null : (
           <div key={z.text} style={{ position: "absolute", right: rand + 14 * s, top: rand + z.y * s, padding: `${4.5 * s}px ${10 * s}px`, borderRadius: 999, background: F.weiss, color: F.russ, fontFamily: SCHRIFT, fontWeight: 800, fontSize: 18 * s, letterSpacing: "-0.02em", whiteSpace: "nowrap", opacity: Math.min(1, p * 2), transform: `scale(${1.4 - 0.4 * p})`, boxShadow: `0 ${6 * s}px ${16 * s}px rgba(0,0,0,0.45)` }}>{z.text}</div>

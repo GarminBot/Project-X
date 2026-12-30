@@ -25,24 +25,35 @@ Zeiten und Sätze stehen nur in `src/anzeige/daten.ts`; Bild, Musik und Prüfung
 
 Die Texte für den Anzeigenmanager stehen in `anzeige/anzeigentexte.json`. Musik und Klänge sind eigene Synthese (`ton/anzeige.js`), also ohne Lizenzfrage für bezahlte Werbung.
 
-## Film C: «Und um 14 Uhr Turnier» (mit fester Person)
+## Filme mit fester Besetzung
 
-21.5 Sekunden, nur 9:16. Dieselbe App-Aufnahme, erzählt mit einer Person, die in allen weiteren Anzeigen dieselbe bleibt. Sie heisst wie das Demo-Konto Lea, ist erfunden und mit Higgsfield erzeugt.
+21.5 Sekunden, nur 9:16. Eine echte Geschichte aus der App, erzählt mit einer von drei erfundenen Personen: **Lea, Jan und Mia wechseln sich ab** (Fynn, 30.12.2026: «auch andere personen verwenden, abwecheseln»). Alle drei sind mit Higgsfield erzeugt, das Demo-Konto trägt im Film ihren Namen.
 
-| Zeit | Bild | Satz |
-|---|---|---|
-| 0.0–3.0 s | Lea mit Velohelm und Fussball im Gang | «Samstag: 90 Minuten Rad.» · «Und um 14 Uhr Turnier.» |
-| 3.0–7.0 s | sie tippt im Treppenhaus | «Absagen? Nein.» · «Schreib es deinem Coach.» |
-| 7.0–14.0 s | die echte App | «Eine Nachricht genügt.» · «Er plant um.» · «60 statt 90 Minuten.» |
-| 14.0–18.0 s | auf der Rolle, danach auf dem Feld | «Morgens auf die Rolle.» · «Um 14 Uhr aufs Feld.» |
-| 18.0–21.5 s | Schlusskarte | wie oben |
+| Film | Person | Geschichte | Was der Coach wirklich getan hat |
+|---|---|---|---|
+| C `LeaHoch` | Lea | Turnier am Samstag um 14 Uhr | 60 statt 90 Minuten Rad |
+| D `JanHoch` | Jan | kaum geschlafen, am Abend Intervalle | schlägt den Tausch vor, nach einem Tipp auf «Ja, tauschen» sind die Intervalle am Donnerstag |
+| E `HotelHoch` | Lea | im Hotel, das Velo ist zu Hause | 60 Minuten Laufen statt 90 Minuten Rad |
+| F `MiaHoch` | Mia | erkältet | beide Läufe von heute fallen weg, die Intervalle vom Donnerstag werden locker |
 
-- **Bauen:** `node ton/baue-ton.mjs --anzeige=lea`, `node werkzeug/anzeige.mjs LeaHoch`, `node ton/anzeige-mischen.mjs LeaHoch`. Zeiten und Sätze: `LEA` in `src/anzeige/daten.ts`, Schnitte in `src/anzeige/Lea.tsx`.
-- **Szenen** liegen lokal in `public/anzeige/lea-1.mp4` bis `lea-4.mp4`: Startbild mit Seedream 5.5 aus dem Porträt und einer ersten Szene als Referenz, bewegt mit Kling 4.5 (1080p, 2.5 Credits je Sekunde). Rezept und Kosten: Porträt einmal, je Film rund 45 Credits.
-- **Regeln für die Person:** erwachsen, erfunden, keiner echten Person nachgebildet, keine Aussagen über eigene Erfolge. Erkennungszeichen: dunkle Locken im Dutt und ein dunkelrotes Oberteil ohne Aufdruck.
+| Zeit | Bild |
+|---|---|
+| 0.0–3.0 s | die Person und was dazwischenkommt, drei Schnitte |
+| 3.0–7.0 s | sie schreibt dem Coach |
+| 7.0–14.0 s | die echte App: Nachricht, Antwort, Plan vorher und nachher |
+| 14.0–18.0 s | was sie stattdessen tut, zwei Szenen |
+| 18.0–21.5 s | Schlusskarte |
+
+- **Bauen:** `node ton/baue-ton.mjs --anzeige=<lea|jan|hotel|mia>`, `node werkzeug/anzeige.mjs <Id>`, `node ton/anzeige-mischen.mjs <Id>` (je Film einzeln, jeder hat eigene Musik). Sätze in `FOLGEN` (`src/anzeige/daten.ts`), Szenen und Schnitte in `src/anzeige/personen.ts`, App-Aufnahme und Kamera in `src/anzeige/aufnahmen.ts`.
+- **Neue Geschichte aufnehmen:** `FIGUR=<jan|hotel|mia> node aufnahme/saat-januar.mjs` füllt das lokale Demo-Konto. Dann den echten Coach fragen, **seine** Antwort aufzeichnen und erst danach die Sätze schreiben. Jans erste Antwort kürzte nur die Intervalle, weil das Demo-Konto drei schlechte Nächte hatte statt einer; die Daten müssen zur Geschichte passen, nicht der Satz zum Wunsch.
+- **Szenen** liegen lokal in `public/anzeige/<szene>-1.mp4` bis `-4.mp4`: Startbild mit Seedream 5.5 aus Porträt und einer ersten Szene als Referenz, bewegt mit Kling 4.5 (1080p, 2.5 Credits je Sekunde). Je Film rund 45 Credits. Szene 3 und 4 erst drehen, wenn die Antwort des Coachs feststeht.
+- **Regeln für die Personen:** erwachsen, erfunden, keiner echten Person nachgebildet, keine Aussagen über eigene Erfolge. Erkennungszeichen ist das dunkelrote Oberteil ohne Aufdruck. Bei Krankheit keine Diagnose und kein Versprechen.
 - **Kennzeichnung:** «Filmszenen: KI-generiert» steht, solange erzeugte Szenen laufen, dazu das KI-Zeichen der Plattform beim Hochladen. Die App-Ansicht bleibt echt.
-- **Schuss auf dem Feld:** gleich nach dem Ball wegschneiden, der Nachschritt wirkt unnatürlich.
-- **Marken:** jede Szene in voller Grösse ansehen. In Szene 1 war am Velo ein erfundenes Schild, es ist mit `delogo` entfernt.
+- **Marken:** jede Szene in voller Grösse ansehen. Entfernt mit `delogo`: ein erfundenes Schild am Velo (lea-1) und Linien auf dem Laufschuh, die an ein Markenzeichen erinnerten (jan-1).
+- **Planwechsel:** ab Film D springt die Kamera sofort auf den Tag, um den es geht, und nach 22 Bildern (`WECHSEL`) steht die Änderung. Vorher sah man zuerst fremde Tage, und das Ergebnis stand nur eine Sekunde. Wird im Chat ein Vorschlag angetippt, liegt vorher das Licht auf dem Knopf.
+- **Dunkle Szenen:** jan-4 ist nach dem Lichtlöschen leicht aufgehellt (`eq=gamma=1.32:contrast=1.08`), damit das Gesicht auf dem Handy erkennbar bleibt. `pruefe-film.mjs` meldet bei Film D trotzdem «schwarz 546»: ein einziges Bild in der Abblende zur Schlusskarte, angesehen und in Ordnung. Jede andere Meldung ist ein Fehler.
+- **Titel nie über Gesichter:** Zoom mit Blickpunkt am oberen Rand (`y: 0`) schiebt den Kopf nach unten.
+- **Schuss auf dem Feld (Film C):** gleich nach dem Ball wegschneiden, der Nachschritt wirkt unnatürlich.
 
 ## Mit Stimme (Probe)
 

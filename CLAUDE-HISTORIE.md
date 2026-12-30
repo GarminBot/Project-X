@@ -6431,3 +6431,17 @@ Fynn: «Probefassung machen» (mit Stimme), danach «noch weitere. auch mit higg
 **Lehre**
 
 - Wer für eine Figur nur ein Porträt als Vorlage nimmt, bekommt erfundene Schriftzüge auf die Kleidung. Eine saubere erste Szene als zweite Vorlage hielt Gesicht und Kleidung in allen weiteren Bildern gleich.
+
+## 30.12.2026 — Drei weitere Anzeigen, Lea, Jan und Mia im Wechsel
+
+Fynn: «Ja, Lea nehmen», kurz darauf «auch andere personen verwenden, abwecheseln also manchmal sie manchmal jemand anders».
+
+- **Gebaut:** drei Filme zu 21.5 Sekunden nach dem Muster von Film C: D «Kaum geschlafen» (Jan), E «Das Velo ist zu Hause» (Lea), F «Erkältet» (Mia). Je Film ein eigenes lokales Demo-Konto, eine eigene Frage an den echten Coach und seine echte Antwort, abgespielt aus der Aufzeichnung.
+- **Schnittvorlage verallgemeinert:** `Lea.tsx` heisst `Person.tsx`, eine neue Folge braucht nur noch Sätze, Schnitte und Aufnahme. Film C danach an fünf Bildern verglichen, er ist unverändert.
+- **Kosten:** 12 Bilder und 12 Clips bei Higgsfield, dazu fünf Fragen an das Chat-Modell der App (lokal, nichts in Produktion).
+
+**Lehren**
+
+- Zuerst fragen, dann texten: Bei Jan schlug der Coach einen Tausch vor und liess ihn bestätigen. Das ist die bessere Geschichte als die geplante, und sie stimmt.
+- Demo-Daten müssen zur Geschichte passen. Mit drei schlechten Nächten in Folge kürzte der Coach nur die Intervalle, mit einer einzigen schlug er den Tausch vor.
+- Eine Prüfung des fertigen Films fand, was am Einzelbild nicht auffiel: Der Plan lief zuerst durch fremde Tage, das Ergebnis stand nur eine Sekunde, und der Tipp auf «Ja, tauschen» ging unter. Im Einzelbild sieht man die Lesezeit nicht.

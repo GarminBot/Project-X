@@ -5,7 +5,15 @@
       "Dein Trainingsplan weiss nicht, dass am Samstag Turnier ist. Sniixx Coach schon: Du schreibst eine Nachricht, und der Coach passt den Plan an. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat.",
       "Montag geplant, Mittwoch überholt. Sniixx Coach sieht, wie du geschlafen hast, und plant um, wenn etwas dazwischenkommt. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat."
     ],
-    "ueberschrift": ["Training, das in dein Leben passt", "14 Tage kostenlos testen"],
-    "beschreibung": ["Ohne Karte. Für Laufen, Rad, Triathlon und mehr."]
+    "ueberschrift": [
+      "Training, das in dein Leben passt",
+      "14 Tage kostenlos testen"
+    ],
+    "beschreibung": [
+      "Ohne Karte. Für Laufen, Rad, Triathlon und mehr."
+    ],
+    "haupttext D Jan": "Kaum geschlafen, und am Abend stehen Intervalle im Plan? Schreib es deinem Coach. Er sieht deine Nacht, schlägt einen Tausch vor, und du tippst auf Ja. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat.",
+    "haupttext E Hotel": "Unterwegs, und das Velo steht zu Hause? Schreib es deinem Coach. Aus der Radtour am Samstag wird ein lockerer Lauf. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat.",
+    "haupttext F Mia": "Erkältet, und die Woche ist voll geplant? Schreib es deinem Coach. Er nimmt Training heraus, statt dass du es nachholst. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat."
   }
 }

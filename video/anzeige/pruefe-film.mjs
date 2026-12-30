@@ -2,11 +2,11 @@
 //   node anzeige/pruefe-film.mjs <film.mp4> …      ffmpeg: $FFMPEG oder aus dem PATH. Exit 1 bei einem Befund.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { DAUER, LEA } from "../src/anzeige/daten.ts";
+import { DAUER, FOLGEN, PERSON } from "../src/anzeige/daten.ts";
 const FF = process.env.FFMPEG ?? "ffmpeg", B = 90, H = 90, N = B * H;
 let schlecht = 0;
 for (const datei of process.argv.slice(2)) {
-  const soll = /-lea-/.test(path.basename(datei)) ? LEA.dauer : DAUER;
+  const soll = Object.values(FOLGEN).some((x) => path.basename(datei).startsWith(x.datei)) ? PERSON.dauer : DAUER;
   const roh = spawnSync(FF, ["-v", "error", "-i", datei, "-vf", `scale=${B}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 28 }).stdout;
   const n = Math.floor(roh.length / N);
   const diff = (a, b) => { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(roh[a * N + i] - roh[b * N + i]); return s / N; };

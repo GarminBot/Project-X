@@ -58,25 +58,37 @@ export const WOCHE = [
 ] as const;
 
 /**
- * «Lea hat Turnier»: dieselbe App-Geschichte, erzählt mit der festen Figur (ANZEIGE.md).
- * Von dazwischen bis neu gelten die Zeiten von oben, dort läuft dieselbe Aufnahme.
+ * Filme mit Person (ANZEIGE.md): vier erzeugte Szenen um eine echte App-Aufnahme. Die feste Besetzung
+ * wechselt sich ab: Lea, Jan, Mia. Alle Filme teilen sich die Taktkarte, jeder hat eigene Sätze.
  */
-export const LEA = {
+export const PERSON = {
   dauer: 645,
   T: { ...T, absagen: 90, schreib: 150, app: 204, morgen: 420, feld: 480, sport: 480, schluss: 540 },
-  text: {
-    samstag: "Samstag:|90 Minuten Rad.",
-    turnier: "Und um 14 Uhr|*Turnier.*",
-    absagen: "Absagen?|Nein.",
-    schreib: "Schreib es|deinem Coach.",
-    genuegt: "Eine Nachricht|genügt.",
-    antwort: "Er plant um.",
-    neu: "60 statt 90|Minuten.",
-    morgen: "Morgens|auf die Rolle.",
-    feld: "Um 14 Uhr|aufs Feld.",
-    ki: "Filmszenen: KI-generiert",
-  },
+  ki: "Filmszenen: KI-generiert",
 } as const;
+/** Bilder von der Planseite bis zur Änderung. Ab Film D kürzer: das Ergebnis braucht die Zeit, nicht der alte Plan. */
+export const WECHSEL = 22;
+export type Folge = "lea" | "jan" | "hotel" | "mia";
+type Saetze = Record<"auftakt" | "aber" | "frage" | "schreib" | "genuegt" | "antwort" | "neu" | "dann" | "danach", string>;
+/** `schlag`: Klang so viele Bilder nach der letzten Szene; `tipp`: Bild, in dem im Chat ein Vorschlag angetippt wird. */
+export const FOLGEN: Record<Folge, { id: string; datei: string; text: Saetze; schlag?: number; tipp?: number }> = {
+  lea: {
+    id: "LeaHoch", datei: "sniixx-anzeige-C-lea-9x16", schlag: 16, // der Schuss
+    text: { auftakt: "Samstag:|90 Minuten Rad.", aber: "Und um 14 Uhr|*Turnier.*", frage: "Absagen?|Nein.", schreib: "Schreib es|deinem Coach.", genuegt: "Eine Nachricht|genügt.", antwort: "Er plant um.", neu: "60 statt 90|Minuten.", dann: "Morgens|auf die Rolle.", danach: "Um 14 Uhr|aufs Feld." },
+  },
+  jan: {
+    id: "JanHoch", datei: "sniixx-anzeige-D-jan-9x16", schlag: 30, tipp: 346, // das Licht geht aus
+    text: { auftakt: "Heute Abend:|Intervalle.", aber: "Und kaum|*geschlafen.*", frage: "Durchziehen?|Nein.", schreib: "Schreib es|deinem Coach.", genuegt: "Eine Nachricht|genügt.", antwort: "Er schlägt einen|Tausch vor.", neu: "Heute nur|locker.", dann: "Die Intervalle|können warten.", danach: "Und früh|ins Bett." },
+  },
+  hotel: {
+    id: "HotelHoch", datei: "sniixx-anzeige-E-hotel-9x16",
+    text: { auftakt: "Samstag steht|Rad im Plan.", aber: "Und das Velo|*ist zu Hause.*", frage: "Ausfallen|lassen? Nein.", schreib: "Schreib es|deinem Coach.", genuegt: "Eine Nachricht|genügt.", antwort: "Er plant um.", neu: "Laufen|statt Rad.", dann: "Schuhe an|und los.", danach: "Das Velo|hat gewartet." },
+  },
+  mia: {
+    id: "MiaHoch", datei: "sniixx-anzeige-F-mia-9x16",
+    text: { auftakt: "Diese Woche:|volles Programm.", aber: "Und dann|*erkältet.*", frage: "Trotzdem los?|Nein.", schreib: "Schreib es|deinem Coach.", genuegt: "Eine Nachricht|genügt.", antwort: "Er plant um.", neu: "Heute|ist Pause.", dann: "Das Sofa steht|jetzt im Plan.", danach: "Erst gesund,|dann wieder los." },
+  },
+};
 
 export type Cue = { bild: number; art: string; i?: number };
 /** Klänge zum Bild; Zeiten aus derselben Karte. */
@@ -92,8 +104,8 @@ export const cues = (): Cue[] => [
   { bild: T.sport, art: "whoosh" },
 ];
 
-export const cuesLea = (): Cue[] => {
-  const t = LEA.T;
+export const cuesPerson = (folge: Folge): Cue[] => {
+  const t = PERSON.T, { schlag, tipp } = FOLGEN[folge];
   return [
     { bild: t.striche[0], art: "stempel", i: 0 },
     { bild: t.striche[2], art: "stempel", i: 2 },
@@ -103,10 +115,11 @@ export const cuesLea = (): Cue[] => {
     ...Array.from({ length: 11 }, (_, i) => ({ bild: t.dazwischen + 10 + i * 4, art: "tippen" })),
     { bild: t.senden, art: "senden" },
     { bild: t.antwort, art: "empfangen" },
+    ...(tipp ? [{ bild: tipp, art: "senden" }] : []),
     { bild: t.neu, art: "whoosh" },
-    { bild: t.neu + 30, art: "pop", i: 0 },
+    { bild: t.neu + (folge === "lea" ? 30 : WECHSEL), art: "pop", i: 0 },
     { bild: t.morgen, art: "whoosh" },
     { bild: t.feld, art: "whoosh" },
-    { bild: t.feld + 16, art: "stempel", i: 0 }, // der Schuss
+    ...(schlag ? [{ bild: t.feld + schlag, art: "stempel", i: 0 }] : []),
   ];
 };
