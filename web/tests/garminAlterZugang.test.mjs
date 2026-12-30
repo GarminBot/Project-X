@@ -15,7 +15,7 @@ testUmgebung();
 const { eq, inArray } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, coachMessages, connections, users } = await import("../db/schema.ts");
-const { loescheAlteGarminZugaenge } = await import("../lib/repo.ts");
+const { getGarminAutoPush, loescheAlteGarminZugaenge } = await import("../lib/repo.ts");
 const { frischesToken, NichtVerbundenError } = await import("../lib/anbieterZugang.ts");
 const { GARMIN_NEU_VERBINDEN } = await import("../lib/garminWeg.ts");
 const { pruefeQuellenAusfall } = await import("../lib/quellenAusfall.ts");
@@ -106,9 +106,10 @@ test("ein geltender Garmin-Zugang und andere Anbieter bleiben unberuehrt", async
   assert.deepEqual([await lies(garmin), await lies(zwift)], vorher);
 });
 
-test("«verbunden» heisst die alte Zeile nirgends: Karte im Chat, Einrichtung, KI-Apps", async () => {
-  const alt = await konto((id) => alteGarminVerbindung(id));
-  const neu = await konto((id) => garminVerbindung(id));
+test("«verbunden» heisst die alte Zeile nirgends: Karte im Chat, Einrichtung, KI-Apps, Schalter fuer die Uhr", async () => {
+  const alt = await konto((id) => alteGarminVerbindung(id, { meta: { autoPushWorkouts: true } }));
+  const neu = await konto((id) => garminVerbindung(id, { meta: { autoPushWorkouts: true } }));
+  assert.deepEqual([await getGarminAutoPush(alt), await getGarminAutoPush(neu)], [false, true]);
   const beendet = await konto((id) => garminVerbindung(id, { meta: { garminBeendetAm: "2027-02-01T08:00:00.000Z" } }));
   for (const [userId, verbunden] of [[alt, false], [neu, true], [beendet, false]]) {
     const status = await verbindungsStatusFuer(userId);

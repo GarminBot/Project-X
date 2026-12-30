@@ -184,10 +184,11 @@ async function konto(profil = {}) {
 }
 const geplant = (userId, date, mehr = {}) =>
   db.insert(schema.plannedWorkouts).values({ userId, date, day: weekdayShortZurich(date), slot: "ganztags", durationMin: 50, herkunft: "coach", watchEligible: false, ...LAUF, ...mehr });
+// Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
 const gelaufen = (userId, date, mehr = {}) =>
   db.insert(schema.activities).values({
     userId, date, startedAt: `${date} 07:00:00`, source: "Garmin", externalId: `t-${randomUUID()}`, type: "running", title: "Lauf",
-    distanceKm: 9, durationMin: 50, avgHr: 148, avgPaceMinPerKm: 5.55, elevationGainM: 30, ...mehr,
+    distanceKm: 9, durationMin: 50, avgHr: 148, avgPaceMinPerKm: 5.55, elevationGainM: 30, garminDetailAt: new Date(), ...mehr,
   });
 const HEUTE = todayIsoZurich();
 const GESTERN = shiftIsoDate(HEUTE, -1);

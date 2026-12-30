@@ -141,7 +141,7 @@ test("einmal je Rennen, und nur tagsueber", async (t) => {
 
 test("zwei Rennen: zuerst nach dem naechsten, dann nach dem anderen, auch mit verbundener Uhr", async (t) => {
   const { id, lauf, chat } = await konto(t, {}, [{ date: inTagen(4), name: "Silvesterlauf 10 km" }, { date: inTagen(3), name: "Chlauslauf 5 km" }, { date: inTagen(9), name: "Neujahrslauf" }]);
-  await db.insert(schema.connections).values({ userId: id, provider: "garmin" });
+  await db.insert(schema.connections).values({ userId: id, provider: "garmin", meta: { weg: "offiziell" } });
   assert.match(await lauf(), /Chlauslauf/);
   assert.match((await chat())[0], /das Rennen mit deiner Zielpace/);
   assert.equal(await lauf(), null, "heute nicht noch eine Frage");

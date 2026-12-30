@@ -587,7 +587,8 @@ test("nach dem Training: der Schreiber bekommt keine Trinkmenge vorgerechnet und
     const zone = zoneAmNachmittag();
     const id = await konto({ timezone: zone, essenHinweise: "zaehlt", ...profil });
     const los = new Date(Date.now() - 150 * 60_000).toLocaleTimeString("de-CH", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
-    await db.insert(activities).values({ userId: id, source: "Garmin", externalId: `g-${randomUUID()}`, type: "Lauf", title: "Langer Lauf", date: HEUTE, startedAt: `${HEUTE}T${los}:00`, distanceKm: 20, durationMin: 120, avgHr: 148 });
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    await db.insert(activities).values({ userId: id, source: "Garmin", externalId: `g-${randomUUID()}`, type: "Lauf", title: "Langer Lauf", date: HEUTE, startedAt: `${HEUTE}T${los}:00`, distanceKm: 20, durationMin: 120, avgHr: 148, garminDetailAt: new Date() });
     anfragen = [];
     telegram.length = 0;
     modell = ["Starker langer Lauf, 20 km ruhig durchgezogen. Trink jetzt 600–900 ml und iss etwas Salziges."];

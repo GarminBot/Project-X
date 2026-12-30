@@ -37,7 +37,7 @@ const { dispatchCoachTool } = await import("../lib/coachTools.ts");
 const vorTagen = (n) => new Date(Date.now() - n * 86_400_000);
 const BESTAND_REGISTRIERT = new Date("2026-10-01T08:00:00Z");
 
-async function konto(setupVorTagen, extra = {}) {
+async function konto(setupVorTagen, extra = {}, garmin = { weg: "offiziell" }) {
   const [u] = await db
     .insert(users)
     .values({ email: `uhrruht-${randomUUID()}@test.local`, name: "Uhr", createdAt: BESTAND_REGISTRIERT })
@@ -52,7 +52,7 @@ async function konto(setupVorTagen, extra = {}) {
     ...extra,
   });
   // Garmin mit Auto-Push: ohne die Sperre ginge jede Aenderung von selbst auf die Uhr.
-  await db.insert(connections).values({ userId: u.id, provider: "garmin", meta: { autoPushWorkouts: true } });
+  await db.insert(connections).values({ userId: u.id, provider: "garmin", meta: { ...garmin, autoPushWorkouts: true } });
   return u.id;
 }
 
@@ -81,7 +81,9 @@ test("coachRuhtFuer: nur mit Schalter, und nur, solange der Coach pausiert", asy
 
 test("edit_planned_workouts: ruht der Coach, geht die Einheit nicht von selbst auf die Uhr", async (t) => {
   const vorbei = await konto(60);
-  const mitAbo = await konto(60, { aboStatus: "active", aboBis: vorTagen(-20), aboPlan: "monat" });
+  const abo = { aboStatus: "active", aboBis: vorTagen(-20), aboPlan: "monat" };
+  const mitAbo = await konto(60, abo);
+  const alterZugang = await konto(60, abo, {});
   const echtesFetch = globalThis.fetch;
   const anstoesse = [];
   globalThis.fetch = async (url, init) => {
@@ -93,7 +95,7 @@ test("edit_planned_workouts: ruht der Coach, geht die Einheit nicht von selbst a
   };
   t.after(async () => {
     globalThis.fetch = echtesFetch;
-    for (const uid of [vorbei, mitAbo]) await db.delete(users).where(eq(users.id, uid));
+    for (const uid of [vorbei, mitAbo, alterZugang]) await db.delete(users).where(eq(users.id, uid));
     delete process.env.COACH_PROBEZEIT_AKTIV;
     probezeitCacheLeeren();
   });
@@ -125,6 +127,12 @@ test("edit_planned_workouts: ruht der Coach, geht die Einheit nicht von selbst a
     ["watch"],
     "mit Coach-Abo stoesst die Aenderung den Abgleich an — wie bisher",
   );
+
+  // Garmin noch mit dem Passwort von frueher (lib/garminWeg.ts): darueber geht nichts mehr auf die Uhr.
+  const ohneZugang = await setze(alterZugang);
+  assert.match(ohneZugang, /"Lockerer Dauerlauf" gesetzt/);
+  assert.doesNotMatch(ohneZugang, /Auto-Push aktiv|im Hintergrund auf die Uhr/);
+  assert.equal(anstoesse.filter((a) => a.userId === alterZugang).length, 0, "ohne geltenden Zugang kein Anstoss");
 });
 
 test("der proaktive Lauf fragt dieselbe Regel, bevor er auf Uhr und Fern-Ziele schiebt; das Werkzeug auch fuer Kalender und Fern-Ziele", () => {

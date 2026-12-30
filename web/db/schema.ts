@@ -2658,7 +2658,7 @@ export type GarminActivityDetail = {
   anstrengungGeschaetzt?: number;
   /**
    * Zähler erfolgloser Abrufversuche aus der Zeit, als wir die Details selbst
-   * bei Garmin holten (bis 2027). Kein inhaltliches Feld, steht nur noch an
+   * bei Garmin holten (bis Ende 2026). Kein inhaltliches Feld, steht nur noch an
    * alten Zeilen; lib/garminPush.ts nimmt ihn beim Überschreiben heraus.
    */
   versuche?: number;

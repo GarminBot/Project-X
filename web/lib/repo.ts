@@ -6852,10 +6852,15 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
     );
 }
 
+/**
+ * Gehen geplante Einheiten von selbst auf die Uhr? Nur mit einem Zugang, der noch gilt: an
+ * einer Zeile aus der Zeit des Passworts steht der Schalter weiter auf an, und der Coach
+ * sagte nach jeder Aenderung, sie gehe jetzt auf die Uhr (lib/planEditTool.ts).
+ */
 export async function getGarminAutoPush(userId: string): Promise<boolean> {
   const conn = await getConnectionOhneToken(userId, "garmin");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
-  return meta?.autoPushWorkouts === true;
+  return istOffiziell(conn) && meta?.autoPushWorkouts === true;
 }
 
 /**
@@ -8930,8 +8935,8 @@ export async function raeumeScheduledMessages(): Promise<number> {
 //
 // Sagt ein Anbieter 429, hilft es nichts, gleich wieder anzuklopfen — im
 // schlimmsten Fall sperrt er das KONTO, und das kann kein Code zurueckstellen
-// (Zwift und MyWhoosh sind inoffiziell angebunden, Garmin war es bis Januar
-// 2027). Genau diese Asymmetrie ist der Grund fuer diese Sperre: die
+// (Zwift und MyWhoosh sind inoffiziell angebunden, Garmin war es bis Ende
+// 2026). Genau diese Asymmetrie ist der Grund fuer diese Sperre: die
 // tatsaechliche Ueberlast ist klein, aber der Schaden im seltenen Fall ist
 // nicht reparierbar.
 //

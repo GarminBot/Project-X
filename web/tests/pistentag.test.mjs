@@ -157,7 +157,8 @@ test("Nachricht nach dem Training: das Modell liest die Abfahrt und was der Lift
     await db.insert(users).values({ id, email: `piste-${id}@test.invalid`, name: "Piste" });
     await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur", coachIntroCompleted: true, timezone: zone });
     await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(chatId) });
-    await db.insert(activities).values({ ...e, id: undefined, startedAt: undefined, userId: id, externalId: `piste-${randomUUID()}`, date: todayIsoIn(zone) });
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    await db.insert(activities).values({ ...e, id: undefined, startedAt: undefined, userId: id, externalId: `piste-${randomUUID()}`, date: todayIsoIn(zone), garminDetailAt: new Date() });
     anfragen.length = 0;
     await sendPostWorkoutFeedback(id);
     assert.ok(anfragen.length >= 1, "das Modell wurde nicht gefragt");

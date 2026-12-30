@@ -179,8 +179,8 @@ test("der Coach sieht nach dem Training alles, was gemessen wurde (Fynn, 24.12.2
   const uid = await konto(["garmin", "apple_health"]);
   // Vier fruehere Laeufe aus je zwei Quellen: im Vergleich zaehlt jeder einmal.
   await verlaufAus(uid, ["Garmin", "Apple Health"], { garminDetail: { trittfrequenz: 166, bodenkontaktMs: 251 } });
-  // Garmin fuehrt, und die Aufzeichnung liegt nur bei der zweiten Quelle.
-  await lauf(uid, "Garmin");
+  // Garmin fuehrt, seine Aufzeichnung ist da und gibt nichts her: die Werte liegen nur bei der zweiten Quelle.
+  await lauf(uid, "Garmin", { garminDetailAt: new Date() });
   await lauf(uid, "Apple Health", {
     avgWatts: 281,
     garminDetail: { trittfrequenz: 171, frequenzMax: 184, bodenkontaktMs: 240, schrittlaengeM: 1.03, atmungAvg: 34, bewegtSek: 3480, gesamtSek: 3720 },
