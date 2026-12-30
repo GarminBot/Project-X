@@ -6333,3 +6333,17 @@ Um 00:01 Uhr lief die erste echte Umplanung, seit eine bestätigte Woche bestät
 **Lehre**
 
 - Eine Ausnahme beruht auf einer Annahme, hier: «Kein Tag dauert so lange wie eine Woche.» Wer eine Ausnahme schreibt, sucht den echten Fall, in dem die Annahme nicht stimmt.
+
+## 30.12.2026 — Beide Reels sind eingeplant, ohne KI-Zeichen
+
+Fynn: «Einplanen ohne ki zeichen».
+
+- **In Buffer geplant,** je um 19:00 auf Instagram und TikTok von sniixx_coach, mit den Texten aus `video/clips/texte.json`:
+  - «15. Januar. Du fehlst.» am Freitag, 01.01.2027 (Instagram `6b34e08183506ddadd37a0ce`, TikTok `6b34e086f4fbbd13cc426a11`)
+  - «Velo oder Laufen?» am Montag, 04.01.2027 (Instagram `6b34e089ea7c68aecb144e27`, TikTok `6b34e08eea7c68aecb145120`)
+- **Zurückgelesen:** Film, Text, Titelbild, Zeit und kein Zeichen stimmen bei allen vier. Unter den 42 früheren Beiträgen ist keiner der beiden Filme.
+- **Was das Weglassen kosten kann:** Instagram verlangt das Zeichen für jede echt klingende Computerstimme. Fehlt es, wird das Reel nicht mehr empfohlen, bei Wiederholung trifft es das ganze Profil. TikTok darf solche Beiträge entfernen oder einschränken. Mit Fynns eigener Stimme fällt das alles weg.
+- **Offen, bei Fynn:**
+  - Wer in «15. Januar» läuft. Im Wald ist das Gesicht klein, aber erkennbar. Ist es nicht Fynn, braucht es das Ja der Person, bevor das Reel am 01.01. von selbst hinausgeht.
+  - TikTok verlangt bei Werbung für die eigene Firma die Angabe «Promotional content» (Buffer: `metadata.tiktok.isBrandOrganic`). Sie ist nicht gesetzt und lässt sich nach dem Posten nicht mehr ändern.
+- **Dazu am 29.12.:** 52 der 221 Sessions von Fynn haben mit Marketing zu tun und tragen jetzt das Schlagwort «Content». Ob die App sie als Gruppe zeigt, ist von hier aus nicht zu sehen.
