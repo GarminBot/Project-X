@@ -6468,6 +6468,7 @@ Fynn am 23.12.: «wen alle gewechselt haben, oder nach der nachricht, können wi
 - **Dazu behoben:** Kam die Nacht erst nach dem Morgenbericht an, nannte das Nachreichen den Schlafscore nie. `getHealthMetricForDate` gab `sleepDetail` nicht zurück.
 - **Testhilfe:** `tests/garminServer.mjs` stellt Garmin nach und führt Buch, was am Ende auf der Uhr liegt. Eine Testeinheit von Garmin braucht `garminDetailAt`, sonst wartet die Rückmeldung bis zu 15 Minuten auf die Aufzeichnung.
 - **Gesehen, nicht geändert:** `hasPendingWatchWorkouts` schaut sieben Tage voraus, gesendet wird nur bis Sonntag. Sobald die Vorschau-Woche in die sieben Tage fällt, stösst deshalb jeder Hintergrundlauf einen Durchgang an, der auf der Uhr nichts tut. Er schreibt aber auch den Kalender neu und holt so einen gescheiterten Kalender-Abgleich nach. Wer das Fenster enger macht, gibt dem Kalender zuerst ein eigenes Nachholen.
+- **Geprüft am 30.12.:** volle Testreihe (11'802 Tests, davon einer rot wegen Testdaten ohne `weg`, berichtigt und einzeln nachgeprüft), Website (242), Typprüfung, Gegenproben, Vorschau-Build bei Vercel. Im Browser: der ganze Verbindungsweg mit nachgestelltem Garmin (14 Punkte) und Verbindungen, Startseite, Plan, Analyse, Coach, Ernährung, Einrichtung und Technik mit offiziellem, altem, beendetem und ohne Zugang. Nicht geprüft: das echte Garmin, die Schlüssel werden nicht von diesem Rechner aus benutzt.
 
 **Lehren**
 
