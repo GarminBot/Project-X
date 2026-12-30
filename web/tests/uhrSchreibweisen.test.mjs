@@ -54,6 +54,29 @@ test("Scheitert die Kontrolle an einem Text, gilt nur diese Einheit als ungeprü
   assert.equal(gemeldet.mock.callCount(), 2);
 });
 
+test("Zusammengewürfelte Sätze bringen niemanden zu Fall", (t) => {
+  // «80 Min locker als Negative Split» rief den Zusammenbau bis zum 30.12.2026 endlos selbst auf. Der Fehler fiel nicht auf,
+  // denn dann baut das Modell. Gemischte Sätze finden so etwas, ohne dass jemand die Schreibweise kennen muss.
+  const gemeldet = t.mock.method(console, "error", () => {});
+  const texte = Object.values(GEBAUT).flat().map(([, detail]) => detail);
+  const teile = [...new Set(texte.flatMap((d) => d.split(/\s*[,;:.–()]\s+|\s+(?:dann|danach|und)\s+/)))].filter((x) => x.length > 3 && x.length < 90);
+  const dazu = ["als Negative Split", "die zweite Hälfte zügiger", "in der ersten Hälfte 10 Min zügig", "bis 60 Min voll sind", "danach Lauf-ABC", "das Ganze zweimal", "Danach 5 Min gehen"];
+  const trenner = [", ", ". ", "; ", ": ", " + ", " und ", ", danach ", " → "];
+  let same = 20261230;
+  const zufall = (n) => Math.floor(((same = (same * 48271) % 2147483647) / 2147483647) * n);
+  for (let i = 0; i < 500; i++) {
+    let detail = "";
+    for (let k = 1 + zufall(5); k > 0; k--) detail += (detail ? trenner[zufall(trenner.length)] : "") + (zufall(5) ? teile[zufall(teile.length)] : dazu[zufall(dazu.length)]);
+    const e = { title: "Einheit", detail, sport: zufall(3) ? "running" : "cycling", durationMin: [null, 30, 45, 60, 80][zufall(5)] };
+    assert.doesNotThrow(() => bauePlan({ ...e, schwellen: SCHWELLEN }), detail);
+    const geraten = [{ kind: "single", stepType: "interval", durationMinutes: 45, target: { type: "heart_rate", min: 130, max: 140 } }];
+    zweiteLesung({ ...e, steps: geraten, schwellen: SCHWELLEN });
+    // Die Dauerregel liest denselben Text noch einmal, mit der Summe seiner Teile als Dauer.
+    mitStimmigerDauer({ ...e, durationMin: 5, watchSport: e.sport });
+    assert.equal(gemeldet.mock.callCount(), 0, detail);
+  }
+});
+
 test("Seltene Wörter und Zeichen werden zu den gewöhnlichen, die dasselbe heissen", () => {
   for (const [vorher, nachher] of [
     ["15 Min einlaufen; 5×3 Min hart; 2 Min Trab; 10 Min auslaufen.", "15 Min einlaufen; 5×3 Min hart, 2 Min Trab, 10 Min auslaufen."],

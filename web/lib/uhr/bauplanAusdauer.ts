@@ -1010,7 +1010,7 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     // die 20 in den 40 stecken. Geplant waren 70, also stehen sie daneben.
     const nebeneinander = fest(auf) + fest(aus) + summe(teile) + summe(haelften);
     const naeher = !!dauer && Math.abs(nebeneinander - dauer) < Math.abs(nebeneinander - summe(haelften) - dauer) - 2 && nah(nebeneinander, dauer, 0.1, 5);
-    if (dauer && !lang.length && teile.length && haelften.every((h) => h.mass) && (nah(nebeneinander, dauer, 0.05, 2) || naeher)) {
+    if (dauer && !lang.length && teile.length && haelften.length && haelften.every((h) => h.mass) && (nah(nebeneinander, dauer, 0.05, 2) || naeher)) {
       return setzeZusammen({ ...k, s: { ...s, stuecke: st.map((x) => (x.art === "haelfte" ? { ...x, art: "teil" } : x)) } });
     }
     // «In der ersten Hälfte 10 Min zügig»: ein Teil darin, nicht die Haelfte selbst.
