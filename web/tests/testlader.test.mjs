@@ -1,7 +1,7 @@
 // Der Testlader (hook.mjs, register.mjs) und der Start (lauf.mjs, spuren.mjs).
 //
 // Daran haengt, was alle uebrigen Dateien pruefen. Greift ein Ersatz nicht mehr, trifft ein Test still die
-// echte Datenbank oder das echte Garmin. Startet npm test die falschen Dateien, prueft niemand etwas.
+// echte Datenbank oder die echte Anmeldung. Startet npm test die falschen Dateien, prueft niemand etwas.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -47,9 +47,6 @@ test("eigene Module mit Ersatz: jeder Importweg trifft ihn", async () => {
   const { supabaseServer } = await import("@/lib/supabase/server");
   const { data } = await (await supabaseServer()).auth.getClaims();
   assert.deepEqual(data.claims, { sub: "konto" });
-
-  const { restoreGarminSession } = await import("@/lib/garminConnect");
-  assert.deepEqual(await restoreGarminSession("konto"), { error: "stub" });
 });
 
 test("Next-Module: der Ersatz fuer eigenen Code, das Original fuer Pakete", async () => {

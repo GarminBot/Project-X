@@ -23,11 +23,9 @@
 // Detail-Abrufe ist gedeckelt. Wer hier etwas "schneller" macht, erhoeht ein
 // Risiko, das jemand anderes traegt.
 //
-// ── WARUM ZWIFT IN ZugangProvider GEHOERT UND NICHT DEN GARMIN-WEG NIMMT ───
+// ── WARUM ZWIFT IN ZugangProvider GEHOERT ──────────────────────────────────
 //
-// Garmin steht ausserhalb von ZugangProvider, weil es kein OAuth-Erneuerungs-
-// Token hat — daher DbTokenStorage und restoreGarminSession. Zwift hat den
-// Standard-Refresh-Grant (Keycloak), die Token-Antwort ist byte-genau die
+// Zwift hat den Standard-Refresh-Grant (Keycloak), die Token-Antwort ist byte-genau die
 // Form, die ERNEUERN.whoop bereits verarbeitet. Damit erbt Zwift
 // frischesToken(), die Erneuerungssperre und die Fehleruebersetzung, ohne eine
 // Zeile Sonderweg. Passwort ist nur der LOGIN.
@@ -252,7 +250,7 @@ export function leseEinheit(roh: unknown): ZwiftEinheit | null {
 async function zwiftGet<T>(userId: string, pfad: string): Promise<T> {
   // Die Sperre wird HIER geprueft und nicht beim Aufrufer: alle Datenabrufe
   // gehen durch diese eine Funktion, ein Aufrufer kann sie also nicht
-  // vergessen. Dieselbe Stelle wie bei Garmin (restoreGarminSession).
+  // vergessen.
   const { leseAnbieterSperre, merkeAnbieterSperre, RATE_LIMIT_PAUSE_MS } = await import("./repo");
   const gesperrtBis = await leseAnbieterSperre(userId, "zwift");
   if (gesperrtBis) {

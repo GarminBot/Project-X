@@ -3,15 +3,15 @@
 // Alles hier liest tolerant: ein fehlendes Feld heisst "kein Wert", nie ein
 // Fehler. Welche Felder kommen, haengt von Uhr und Freigabe ab.
 //
-// Dieselben Werte, dieselben Einheiten und dieselbe Kennung ("garmin-<id>") wie
-// beim alten Weg (lib/garminConnect.ts): ein Konto, das wechselt, behaelt seine
-// Reihe ohne Bruch und ohne doppelte Einheiten.
+// Kennung und Einheiten sind dieselben wie in der Zeit des Passwort-Logins
+// ("garmin-<id>"): ein Konto, das neu verbindet, behaelt seine Reihe ohne Bruch
+// und ohne doppelte Einheiten.
 
 import type { GarminActivityDetail, TagesDetail } from "@/db/schema";
-import { MORGEN_BIS_STUNDE } from "./garminBodyBattery";
 import type { SchlafDetail } from "./garminSleep";
 import type { GarminTag, GarminTagVerlauf } from "./garminTag";
 import { RHR_DEVICE } from "./restingHrMethod";
+import { zonenTeile } from "./time";
 
 export type Eintrag = Record<string, unknown>;
 
@@ -36,6 +36,21 @@ export function ortszeit(sek: unknown, versatzSek: unknown): string | null {
   const s = positiv(sek);
   if (s == null) return null;
   return new Date((s + (zahl(versatzSek) ?? 0)) * 1000).toISOString().slice(0, 19).replace("T", " ");
+}
+
+const versatzZuerich = (sek: number): number => (((zonenTeile(sek * 1000, "Europe/Zurich").minuten - Math.floor(sek / 60)) % 1440) + 1440) % 1440 * 60;
+
+/**
+ * Der Versatz zu jedem Zeitpunkt einer Meldung, die nur den an ihrem Beginn
+ * nennt. An den beiden Tagen der Zeitumstellung gilt ab 01:00 Weltzeit der
+ * andere; ohne das laege alles danach eine Stunde daneben. Nur fuer unsere
+ * Zeitzone: sonst bleibt es beim genannten Versatz.
+ */
+export function versatzAb(startSek: number, versatzSek: number): (sek: number) => number {
+  const wechsel = Math.ceil((startSek - 3600) / 86_400) * 86_400 + 3600;
+  const danach = versatzZuerich(wechsel);
+  if (danach === versatzSek || versatzZuerich(startSek) !== versatzSek) return () => versatzSek;
+  return (sek) => (sek >= wechsel ? danach : versatzSek);
 }
 
 // ── Aktivitaeten ────────────────────────────────────────────────────────────
@@ -115,8 +130,8 @@ export function aktivitaetAus(e: Eintrag): AktivitaetsZeile | null {
     durationMin: sek ? Math.round(sek / 60) : 0,
     avgHr: hf != null && hf > 30 && hf < 260 ? Math.round(hf) : null,
     avgPaceMinPerKm: paceAus(meter, sek),
-    // Dieselbe Zahl, die spaeter in der Aufzeichnung steht und die der alte Weg
-    // ablegte: die ganzen Kalorien der Einheit (lib/tdee.ts kcalOhneGrundumsatz).
+    // Dieselbe Zahl, die spaeter in der Aufzeichnung steht: die ganzen Kalorien
+    // der Einheit (lib/tdee.ts kcalOhneGrundumsatz).
     ...(kcal != null ? { calories: Math.round(kcal) } : {}),
     ...(rauf != null && rauf >= 0 && rauf <= 9000 ? { elevationGainM: Math.round(rauf) } : {}),
     ...(runter != null && runter >= 0 && runter <= 9000 ? { elevationLossM: Math.round(runter) } : {}),
@@ -281,21 +296,26 @@ export function ruhepulsAus(e: Eintrag): GesundheitsZeile | null {
   return date && rhr != null ? { date, restingHr: rhr, restingHrMethod: RHR_DEVICE } : null;
 }
 
+/** Bis zu dieser Ortszeit (Stunde, ausschliesslich) gilt ein Wert als "nach der Nacht". */
+const MORGEN_BIS_STUNDE = 12;
+
 /**
- * Body Battery als Hoechstwert des Morgens — dieselbe Regel wie
- * lib/garminBodyBattery.ts: so voll ist sie nach der Nacht.
+ * Der HOECHSTE Wert des Morgens: so voll ist die Batterie nach der Nacht. Die
+ * Tagesform (lib/readiness.ts) meint genau das. Der letzte Wert des Tages waere am
+ * Abend der leerste, der hoechste des ganzen Tages enthielte das Aufladen der
+ * naechsten Nacht vor Mitternacht (Pruefer, 16.11.2026).
  */
 export function bodyBatteryAus(e: Eintrag): GesundheitsZeile | null {
   const date = kalendertag(e);
   const start = positiv(e.startTimeInSeconds);
   if (!date || start == null || !istObj(e.timeOffsetBodyBatteryValues)) return null;
-  const versatz = zahl(e.startTimeOffsetInSeconds) ?? 0;
+  const versatz = versatzAb(start, zahl(e.startTimeOffsetInSeconds) ?? 0);
   let hoechster: number | null = null;
   for (const [sek, wert] of Object.entries(e.timeOffsetBodyBatteryValues)) {
     if (typeof wert !== "number" || wert < 0 || wert > 100) continue;
     const s = Number(sek);
     if (!Number.isFinite(s)) continue;
-    const ort = new Date((start + s + versatz) * 1000);
+    const ort = new Date((start + s + versatz(start + s)) * 1000);
     if (ort.toISOString().slice(0, 10) !== date || ort.getUTCHours() >= MORGEN_BIS_STUNDE) continue;
     if (hoechster == null || wert > hoechster) hoechster = wert;
   }

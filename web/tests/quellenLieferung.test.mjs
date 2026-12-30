@@ -15,7 +15,7 @@
 // Diese Pruefung haelt die Unterscheidung fest, an der das haengt: ein Lauf
 // OHNE Daten darf den Lieferzeitstempel NICHT auffrischen. Sonst zeigt er
 // dasselbe wie lastSyncedAt, naemlich den Versuch, und ist wertlos.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -35,6 +35,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { db } = await import("../db/index.ts");
+after(() => db.$client.end?.());
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { merkeSyncSpur, leseSyncSpur, leseLieferung, getConnection, upsertConnection } =
@@ -160,8 +161,8 @@ test("alle Syncer melden zurueck, wieviel sie gespeichert haben", () => {
     "die SYNCERS-Tabelle muss Zahlen führen, sonst ist die Anzeige wieder blind",
   );
 
-  const garmin = readFileSync(new URL("../lib/garminConnect.ts", import.meta.url), "utf8");
-  assert.match(garmin, /export async function syncGarminForUser\(userId: string\): Promise<number>/);
+  const garmin = readFileSync(new URL("../lib/garminOffiziell.ts", import.meta.url), "utf8");
+  assert.match(garmin, /export async function syncGarminOffiziell\(userId: string\): Promise<number>/);
   const kalender = readFileSync(new URL("../lib/calendar/sync.ts", import.meta.url), "utf8");
   assert.match(kalender, /export async function syncCalendarForUser\([^)]*\): Promise<number>/);
 });

@@ -11,8 +11,7 @@
 //
 // Das deckt auch Garmin-Trainings ab, solange Garmin automatisch zu Strava
 // hochlädt (bei diesem Athleten nachweislich der Fall — jede Einheit liegt
-// doppelt vor). Für Garmin selbst gibt es über die inoffizielle Anbindung
-// keinen Push-Kanal.
+// doppelt vor). Garmin selbst meldet sich ebenso (lib/garminPush.ts).
 //
 // WICHTIG — eine Subscription gilt für die ANWENDUNG, nicht pro Athlet:
 // Strava schickt Events für alle Athleten, die die App autorisiert haben. Die

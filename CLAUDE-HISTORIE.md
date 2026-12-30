@@ -6456,3 +6456,20 @@ Fynn: «Ja, Lea nehmen», kurz darauf «auch andere personen verwenden, abweches
 - Zuerst fragen, dann texten: Bei Jan schlug der Coach einen Tausch vor und liess ihn bestätigen. Das ist die bessere Geschichte als die geplante, und sie stimmt.
 - Demo-Daten müssen zur Geschichte passen. Mit drei schlechten Nächten in Folge kürzte der Coach nur die Intervalle, mit einer einzigen schlug er den Tausch vor.
 - Eine Prüfung des fertigen Films fand, was am Einzelbild nicht auffiel: Der Plan lief zuerst durch fremde Tage, das Ergebnis stand nur eine Sekunde, und der Tipp auf «Ja, tauschen» ging unter. Im Einzelbild sieht man die Lesezeit nicht.
+
+## 31.12.2026 — Garmin: der Weg über das Passwort ist gelöscht (Zweig `garmin-abbau`)
+
+Fynn am 23.12.: «wen alle gewechselt haben, oder nach der nachricht, können wir die alte schnittstelle komplett raus löschen.» Gebaut in der Nacht auf den 24.12., am 30.12. mit dem neuen Stand zusammengeführt («Ja, vorbereiten»). Die Bedingung war am 30.12. um 11:01 erfüllt: Alle Aktiven sind umgestellt. Live erst nach Fynns Rennen am 31.12., weil Garmin eine Aufzeichnung nur einmal schickt.
+
+- **Weg sind** `garmin-connect-sdk`, `lib/garminConnect.ts`, `lib/garminAuth.ts`, `lib/garminCatalog.ts`, `lib/garminSportTypes.ts`, `lib/garminTageswerte.ts`, `lib/garminBodyBattery.ts`, `lib/garminAntwort.ts`, `components/GarminKatalog.tsx` und alle Weichen dazwischen, zusammen rund 11'000 Zeilen. Was gespeichert ist, bleibt lesbar.
+- **Alte Zeilen** verhalten sich wie eine abgelaufene Verbindung: Der Grund steht in der Sync-Spur, nach einem Tag kommt eine Meldung, der Stundenlauf leert den Zugang (`loescheAlteGarminZugaenge`), Zeile und Daten bleiben. «Verbunden» heissen sie nirgends mehr (`garminNeuVerbinden`, lib/garminWeg.ts): Startseite, Karte im Chat, Einrichtung, KI-Apps und der Kontext des Coachs. Der Kontext fehlte in der ersten Fassung, gefunden beim Zusammenführen.
+- **Der Schalter «Trainings automatisch auf die Uhr» legt keine Zeile mehr an**, wenn Garmin nicht verbunden ist. Vorher entstand so eine leere Zeile, und nach einem Tag hätte jemand ohne Garmin eine Ausfallmeldung bekommen.
+- **Beim Umstellen der Tests gefunden:** Nach einem harten Abbruch zwischen Einplanen und Speichern blieb ein Termin im Garmin-Kalender liegen (`terminVon`). An Tagen mit Zeitumstellung lagen Body Battery, Puls- und Stressverlauf und das Schlafende eine Stunde daneben (`versatzAb`). Bei Kraftblöcken mit einer Runde blieb die überzählige Schlusspause stehen.
+- **Dazu behoben:** Kam die Nacht erst nach dem Morgenbericht an, nannte das Nachreichen den Schlafscore nie. `getHealthMetricForDate` gab `sleepDetail` nicht zurück.
+- **Testhilfe:** `tests/garminServer.mjs` stellt Garmin nach und führt Buch, was am Ende auf der Uhr liegt. Eine Testeinheit von Garmin braucht `garminDetailAt`, sonst wartet die Rückmeldung bis zu 15 Minuten auf die Aufzeichnung.
+- **Gesehen, nicht geändert:** `hasPendingWatchWorkouts` schaut sieben Tage voraus, gesendet wird nur bis Sonntag. Sobald die Vorschau-Woche in die sieben Tage fällt, stösst deshalb jeder Hintergrundlauf einen Durchgang an, der auf der Uhr nichts tut. Er schreibt aber auch den Kalender neu und holt so einen gescheiterten Kalender-Abgleich nach. Wer das Fenster enger macht, gibt dem Kalender zuerst ein eigenes Nachholen.
+
+**Lehren**
+
+- Wer einen Weg löscht, vergleicht am Ende die Namen der Tests mit dem alten Stand. Von 150 weggefallenen Namen gehörten fast alle zum alten Weg, zwei Zusagen (Name mit Hinweis im Ausdauer-Block, Body Battery bei den Tageswerten nur auf Frage) hielt danach kein Test mehr.
+- Ein fertiger Zweig altert schnell: Sechs Tage nach dem Bau gab es 28 Konflikte. Die Notiz, was je Datei gilt, sparte den grössten Teil der Arbeit.

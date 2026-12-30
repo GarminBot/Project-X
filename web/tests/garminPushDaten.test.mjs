@@ -113,6 +113,22 @@ test("Body Battery: der Hoechstwert des Morgens, nicht der des Abends", () => {
   });
   assert.deepEqual(z, { date: "2026-12-20", bodyBattery: 81 });
   assert.equal(bodyBatteryAus({ calendarDate: "2026-12-20", startTimeInSeconds: mitternacht }), null);
+  // Uhr erst mittags angezogen: kein Morgenwert, auch nicht der vom Abend.
+  assert.equal(bodyBatteryAus({ calendarDate: "2026-12-20", startTimeInSeconds: mitternacht, startTimeOffsetInSeconds: 3600, timeOffsetBodyBatteryValues: { [13 * 3600]: 55, [23 * 3600]: 40 } }), null);
+});
+
+test("Body Battery: an den Tagen der Zeitumstellung liegt die 12-Uhr-Grenze richtig", () => {
+  const amTag = (date, beginn, versatz, werte) => {
+    const start = Date.parse(beginn) / 1000;
+    const karte = Object.fromEntries(werte.map(([wann, wert]) => [Date.parse(wann) / 1000 - start, wert]));
+    return bodyBatteryAus({ calendarDate: date, startTimeInSeconds: start, startTimeOffsetInSeconds: versatz, timeOffsetBodyBatteryValues: karte })?.bodyBattery;
+  };
+  // Sommerzeit ab So 28.03.2027: 34 um 07:00, Nickerchen auf 47 um 12:50.
+  assert.equal(amTag("2027-03-28", "2027-03-27T23:00:00Z", 3600, [["2027-03-28T05:00:00Z", 34], ["2027-03-28T10:50:00Z", 47]]), 34);
+  // Winterzeit ab So 25.10.2026: ausgeschlafen bis 11:30 mit 70, um 10:59 erst 64.
+  assert.equal(amTag("2026-10-25", "2026-10-24T22:00:00Z", 7200, [["2026-10-25T09:59:00Z", 64], ["2026-10-25T10:30:00Z", 70]]), 70);
+  // Wer in einer anderen Zeitzone ist, stellt nicht mit uns um.
+  assert.equal(amTag("2027-03-28", "2027-03-28T00:00:00Z", 0, [["2027-03-28T07:00:00Z", 34], ["2027-03-28T11:50:00Z", 47]]), 47);
 });
 
 test("Tageswerte: Intensitaetspunkte wie bei Garmin, 'zu wenig gemessen' ist kein Stress", () => {

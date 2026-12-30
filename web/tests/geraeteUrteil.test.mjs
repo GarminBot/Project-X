@@ -224,14 +224,14 @@ async function guteErholungTiefeUhr() {
   const wach = (tage) => new Date(Date.now() - 2 * 3_600_000 - tage * 86_400_000);
   await db.insert(healthMetrics).values([
     ...Array.from({ length: 20 }, (_, i) => ({ ...basis, date: shiftIsoDate(heute, -(i + 1)), sleepHours: 7.8, restingHr: 49, hrv: 68, sleepEndAt: wach(i + 1) })),
-    { ...basis, date: heute, sleepHours: 8.2, restingHr: 46, hrv: 76, sleepEndAt: wach(0) },
+    { ...basis, date: heute, sleepHours: 8.2, restingHr: 46, hrv: 76, bodyBattery: 22, sleepEndAt: wach(0) },
   ]);
-  await db.insert(garminMetrics).values({ userId: id, date: heute, payload: { date: heute, readinessScore: 10, readinessLevel: "LOW", recoveryTimeHours: 50, trainingStatus: "UNPRODUCTIVE_1", vo2maxRunning: 52 } });
+  await db.insert(garminMetrics).values({ userId: id, date: heute, payload: { date: heute, readinessScore: 10, readinessLevel: "LOW", recoveryTimeHours: 50, trainingStatus: "UNPRODUCTIVE_1", vo2maxRunning: 52, steps: 4321, tag: { batterieJetzt: { wert: 22, um: "08:40" } } } });
   await db.insert(plannedWorkouts).values({ userId: id, date: heute, day: "Mo", title: "Intervalle 5x3 Min", detail: "Fünfmal drei Minuten zügig.", herkunft: "coach", sessionTyp: "hit", durationMin: 60, arbeitMin: 15 });
   return { id, zone, heute };
 }
 const plan = (id) => db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id)).orderBy(asc(plannedWorkouts.date));
-const UHRWERT = /Readiness|Bereitschaft 10|50 h|Erholungsbedarf|UNPRODUCTIVE|unproduktiv/i;
+const UHRWERT = /Readiness|Bereitschaft 10|50 h|Erholungsbedarf|UNPRODUCTIVE|unproduktiv|(?:Körper-Akku|Body Battery) nach|\b22\/100/i;
 
 test("F-09: Kontext, Morgenbericht, /status und Startseite nennen denselben eigenen Stand, keiner den der Uhr", async () => {
   const { id, zone, heute } = await guteErholungTiefeUhr();
@@ -281,9 +281,20 @@ test("F-09: kein Werkzeug aendert daraus den Plan, und die Live-Werkzeuge geben 
   assert.match(abgelehnt, /^Abgelehnt, es wurde nichts geändert: «readiness 10» ist ein Wert seines Geräts/);
   assert.deepEqual(await plan(id), vorher);
 
-  await db.insert(connections).values({ userId: id, provider: "garmin" });
-  for (const category of ["readiness", "body_battery"]) assert.equal(await ruf("get_live_garmin_data", { category }, "Was steht heute an?"), NUR_AUF_FRAGE, category);
-  const aufFrage = await ruf("get_live_garmin_data", { category: "readiness" }, "Wie ist meine Readiness?");
-  assert.notEqual(aufFrage, NUR_AUF_FRAGE, "auf seine Frage schon");
-  assert.equal(await ruf("get_live_garmin_data", { category: "readiness" }, undefined), aufFrage, "in der KI-App sieht er seine Daten selbst an");
+  await db.insert(connections).values({ userId: id, provider: "garmin", meta: { weg: "offiziell" } });
+  const garmin = (category, text) => ruf("get_live_garmin_data", { category }, text);
+  assert.equal(await garmin("body_battery", "Was steht heute an?"), NUR_AUF_FRAGE);
+  const aufFrage = await garmin("body_battery", "Wie ist meine Body Battery?");
+  assert.match(aufFrage, /nach der Nacht: 22\/100/, "auf seine Frage schon");
+  assert.equal(await garmin("body_battery", undefined), aufFrage, "in der KI-App sieht er seine Daten selbst an");
+  // Bei den Werten des Tages faellt nur sie weg.
+  const tageswerte = await garmin("day_detail", "Was steht heute an?");
+  assert.match(tageswerte, /4321 Schritte/);
+  assert.doesNotMatch(tageswerte, UHRWERT);
+  assert.match(await garmin("day_detail", "Wie ist meine Body Battery?"), /Body Battery: zuletzt 22\/100 um 08:40/);
+  // Readiness und Trainingsstatus schickt Garmin nicht mehr. In Tagen von frueher stehen sie noch.
+  const kennzahlen = await garmin("all", "Was steht heute an?");
+  assert.match(kennzahlen, /VO2max Lauf 52/);
+  assert.doesNotMatch(kennzahlen, UHRWERT);
+  assert.match(await garmin("all", "Wie ist meine Readiness?"), /Training Readiness 10\/100/);
 });

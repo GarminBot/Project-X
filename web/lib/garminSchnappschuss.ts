@@ -1,7 +1,6 @@
 // Der Tages-Schnappschuss (garmin_metrics) aus Garmins Pushes.
 //
-// Der alte Weg fragt alles auf einmal ab und schreibt die Zeile ganz. Die Pushes
-// bringen dieselben Werte einzeln und zu verschiedenen Zeiten: Schritte und
+// Die Pushes bringen die Werte einzeln und zu verschiedenen Zeiten: Schritte und
 // Stress mehrmals am Tag, VO2max nur, wenn er sich aendert. Deshalb wird hier
 // ergaenzt statt ersetzt. `tag` und `verlauf` setzen sich selbst aus vielen
 // Meldungen zusammen, ihre Regel steht in lib/garminTag.ts.

@@ -10,8 +10,8 @@
 // zeigte etwas anderes, und gemeldet wurde es erst nach dem Lauf.
 //
 // ── WARUM ES NIEMAND GEMERKT HAT ───────────────────────────────────────────
-// istBrauchbareSchritte (lib/watchStepGen.ts) prueft, was das Garmin-SDK
-// spaeter prueft: genau eine Massangabe je Schritt, keine leeren
+// istBrauchbareSchritte (lib/watchStepGen.ts) prueft, was die Uhr
+// verlangt: genau eine Massangabe je Schritt, keine leeren
 // Wiederholungsbloecke. Ein Workout aus warmup/interval/cooldown ist danach
 // einwandfrei — es fehlt nur die halbe Einheit. Die Pruefung mass, ob Garmin
 // die Schritte ANNIMMT, nicht ob die Einheit DRIN ist.

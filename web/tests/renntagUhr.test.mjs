@@ -35,18 +35,18 @@ const EINLAUFEN = plan();
 const NUR_RENNEN = plan({ uhr: "zielpace", zielPace: PACE });
 const ALLES = plan({ uhr: "ganz", zielPace: PACE });
 const HYROX = plan({ uhr: "ganz" }, { name: "HYROX Zürich", sport: "hyrox" }, { sex: "male", hyroxDivision: "open" });
-const OFFIZIELL = { ...GARMIN, offeneSchritte: true };
+const OHNE_OFFENE = { ...GARMIN, offeneSchritte: false };
 const schritte = (t) => t.segments[0].steps;
 
 // ── Was die Geraete bekommen ────────────────────────────────────────────────
 
 test("offener Schritt: wo das Geraet es kann, bleibt er offen, sonst gilt das Ersatzmass, und das steht dabei", () => {
-  const kann = bildeAb(ALLES, OFFIZIELL, null);
+  const kann = bildeAb(ALLES, GARMIN, null);
   assert.equal(kann.unmoeglich, null);
   assert.deepEqual(kann.verluste, []);
   for (const s of kann.plan.steps.slice(2)) assert.deepEqual([s.offen, s.durationMinutes, s.distanceMeters], [true, undefined, undefined]);
 
-  const kannNicht = bildeAb(ALLES, GARMIN, null);
+  const kannNicht = bildeAb(ALLES, OHNE_OFFENE, null);
   assert.equal(kannNicht.unmoeglich, null);
   assert.deepEqual(kannNicht.plan.steps.slice(2).map((s) => [s.offen, s.durationMinutes, s.distanceMeters]), [[undefined, 30, undefined], [undefined, undefined, 8000]]);
   assert.deepEqual(kannNicht.verluste.map((v) => v.art), ["offener-schritt", "offener-schritt"]);
@@ -58,17 +58,16 @@ test("offener Schritt: wo das Geraet es kann, bleibt er offen, sonst gilt das Er
   assert.deepEqual(Object.keys(gewoehnlich), ["sport", "steps"]);
 });
 
-test("HYROX-Liste: ohne offene Schritte geht sie nicht, und die Meldung sagt, was stattdessen geht", async () => {
-  for (const geraet of [GARMIN, WAHOO]) {
+test("HYROX-Liste: ohne offene Schritte geht sie nicht, und die Meldung sagt, was stattdessen geht", () => {
+  for (const geraet of [OHNE_OFFENE, WAHOO]) {
     const ab = bildeAb(HYROX, geraet, null);
     assert.match(ab.unmoeglich, /Lap-Taste.*nur das Einlaufen/, geraet.label);
   }
-  await assert.rejects(gw.buildCreateWorkoutInput({}, "x", bildeAb(HYROX, GARMIN, null).plan, ID), /Lap-Taste/, "der alte Weg sagt dasselbe");
-  assert.equal(bildeAb(HYROX, OFFIZIELL, null).unmoeglich, null);
+  assert.equal(bildeAb(HYROX, GARMIN, null).unmoeglich, null);
 });
 
 test("Garmin: das Einlaufen ist ein kurzes Training, das Rennen steht nicht darin", () => {
-  const t = baueTraining(EINLAUFEN.titel, bildeAb(EINLAUFEN, OFFIZIELL, null).plan, ID, { text: TEXT });
+  const t = baueTraining(EINLAUFEN.titel, bildeAb(EINLAUFEN, GARMIN, null).plan, ID, { text: TEXT });
   assert.equal(t.workoutName, `Einlaufen: ${NAME}`);
   const [warm, block] = schritte(t);
   assert.equal(schritte(t).length, 2);
@@ -82,7 +81,7 @@ test("Garmin: das Einlaufen ist ein kurzes Training, das Rennen steht nicht dari
 });
 
 test("Garmin: Zielpace ist ein offener Schritt mit Band, «alles in einem» endet mit dem Rennen", () => {
-  const nur = schritte(baueTraining(NUR_RENNEN.titel, bildeAb(NUR_RENNEN, OFFIZIELL, null).plan, ID));
+  const nur = schritte(baueTraining(NUR_RENNEN.titel, bildeAb(NUR_RENNEN, GARMIN, null).plan, ID));
   assert.equal(nur.length, 1);
   assert.equal(nur[0].durationType, "OPEN");
   assert.equal(nur[0].durationValue ?? null, null, "keine Distanz: sonst waere das Training vor dem Ziel zu Ende");
@@ -90,7 +89,7 @@ test("Garmin: Zielpace ist ein offener Schritt mit Band, «alles in einem» ende
   // 4:05 und 3:55 je Kilometer in Metern je Sekunde.
   assert.ok(Math.abs(nur[0].targetValueLow - 1000 / 245) < 0.01 && Math.abs(nur[0].targetValueHigh - 1000 / 235) < 0.01, JSON.stringify(nur[0]));
 
-  const t = baueTraining(ALLES.titel, bildeAb(ALLES, OFFIZIELL, null).plan, ID);
+  const t = baueTraining(ALLES.titel, bildeAb(ALLES, GARMIN, null).plan, ID);
   const alle = schritte(t);
   assert.deepEqual(alle.map((s) => s.durationType ?? s.type), ["TIME", "WorkoutRepeatStep", "OPEN", "OPEN"]);
   assert.match(alle[2].description, /Lap-Taste beim Startschuss/);
@@ -99,7 +98,7 @@ test("Garmin: Zielpace ist ein offener Schritt mit Band, «alles in einem» ende
 });
 
 test("Garmin: die HYROX-Liste hat 16 Schritte, und ihre Beschreibung passt mit Marker hinein", () => {
-  const t = baueTraining(HYROX.titel, bildeAb(HYROX, OFFIZIELL, null).plan, ID, { text: TEXT });
+  const t = baueTraining(HYROX.titel, bildeAb(HYROX, GARMIN, null).plan, ID, { text: TEXT });
   assert.equal(schritte(t).length, 16);
   assert.ok(schritte(t).every((s) => s.durationType === "OPEN" && s.targetType === "OPEN"));
   assert.deepEqual(schritte(t).slice(0, 4).map((s) => s.description), ["Lauf 1 von 8: 1 km", "SkiErg 1000 m", "Lauf 2 von 8: 1 km", "Sled Push 50 m, 152 kg"]);

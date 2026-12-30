@@ -371,8 +371,7 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
       </div>
       {nichts ? (
         <p className="text-sm text-muted">
-          Garmin hat für diesen Tag keine eigenen Kennzahlen geliefert
-          {s.fehlgeschlagen.length > 0 ? ` (${s.fehlgeschlagen.length} Abfragen fehlgeschlagen)` : ""}.
+          Garmin hat für diesen Tag keine eigenen Kennzahlen geliefert.
         </p>
       ) : (
         <div className="space-y-3">

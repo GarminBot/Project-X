@@ -1,15 +1,14 @@
-// Das Live-Werkzeug des Coachs (get_live_garmin_data) fuer Athleten, die ueber
-// Garmins offizielle Schnittstelle verbunden sind.
+// Die Antworten des Garmin-Werkzeugs (get_live_garmin_data, lib/liveGarminTool.ts).
 //
 // ── WARUM HIER NICHTS LIVE IST ─────────────────────────────────────────────
-// Offiziell fragen wir Garmin nicht ab: Garmin schickt neue Werte von selbst,
-// kurz nachdem die Uhr synchronisiert hat (lib/garminPush.ts). Was gespeichert
-// ist, IST der neueste Stand. Dasselbe Werkzeug antwortet deshalb aus der
-// Datenbank — nur der Kalender der Uhr wird wirklich nachgesehen.
+// Wir fragen Garmin nicht ab: es schickt neue Werte von selbst, kurz nachdem
+// die Uhr synchronisiert hat (lib/garminPush.ts). Was gespeichert ist, IST der
+// neueste Stand. Das Werkzeug antwortet deshalb aus der Datenbank — nur der
+// Kalender der Uhr wird wirklich nachgesehen.
 //
-// Was Garmin offiziell nicht weitergibt, wird beim Namen genannt. Sonst liest
-// der Coach aus einer leeren Antwort "heute nicht gemessen" und fragt morgen
-// wieder, oder er schickt den Athleten auf Fehlersuche.
+// Was Garmin nicht weitergibt, wird beim Namen genannt. Sonst liest der Coach
+// aus einer leeren Antwort "heute nicht gemessen" und fragt morgen wieder, oder
+// er schickt den Athleten auf Fehlersuche.
 //
 // Laden nur per `await import()` (lib/liveGarminTool.ts): das Repo darf nicht in
 // den Importkreis der Werkzeuge (tests/werkzeugImportKreis.test.mjs).
@@ -30,20 +29,6 @@ import { LAST_ZEILEN } from "./trainingLoad";
 const QUELLE = "Garmin";
 const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const r1 = (v: number) => Math.round(v * 10) / 10;
-
-const NICHT_OFFIZIELL: Partial<Record<LiveGarminToolInput["category"], string>> = {
-  readiness: "Training Readiness und Erholungszeit",
-  race_predictions: "Wettkampfprognosen",
-  records: "Bestleistungen",
-  profile_settings: "Profileinstellungen",
-};
-
-/** Eine Kategorie, die es offiziell nicht gibt, mit dem Rat, was stattdessen gilt. */
-export function nichtOffiziell(category: LiveGarminToolInput["category"]): string | null {
-  const was = NICHT_OFFIZIELL[category];
-  if (!was) return null;
-  return `Garmin gibt ${was} über die offizielle Verbindung nicht weiter. Das ist kein Fehler und kommt auch später nicht. Nimm, was im Kontext steht (seine Erholung, Belastung, Schwellen, Einheiten), und schick den Athleten nicht auf Fehlersuche.`;
-}
 
 /**
  * Der gespeicherte Schnappschuss: der neueste, oder der eines Tages. Fuer die
@@ -134,13 +119,8 @@ async function vorbehalt(userId: string, date: string): Promise<string> {
   return stand === "unvollstaendig" ? " ACHTUNG: Die Nacht ist noch nicht vollständig übertragen. Das ist ein Zwischenstand: sag das dazu und schliess nichts daraus." : "";
 }
 
-/**
- * Alles ausser den Kennzahlen (die rendert lib/liveGarminTool.ts aus dem
- * Schnappschuss, fuer beide Wege gleich).
- */
-export async function liesOffiziell(userId: string, input: LiveGarminToolInput, urteil = true): Promise<string> {
-  const ohne = nichtOffiziell(input.category);
-  if (ohne) return ohne;
+/** Alles ausser den Kennzahlen (die rendert lib/liveGarminTool.ts aus dem Schnappschuss). */
+export async function liesGarmin(userId: string, input: LiveGarminToolInput, urteil = true): Promise<string> {
   const date = input.date ?? todayIsoZurich();
   const fehlt = (was: string) => `Für ${date} hat deine Uhr noch ${was} geschickt. Neue Werte kommen von selbst, kurz nachdem sie synchronisiert hat.`;
   const schnappschuss = () => gespeicherterSchnappschuss(userId, date);
@@ -281,11 +261,13 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput, 
       try {
         return beschreibeKalenderTag(input.date, await holeKalenderTag(userId, input.date));
       } catch (err) {
-        console.error(`liesOffiziell: Kalender ${input.date} nicht lesbar:`, err instanceof Error ? err.message : err);
+        console.error(`liesGarmin: Kalender ${input.date} nicht lesbar:`, err instanceof Error ? err.message : err);
         return `Garmins Kalender für ${input.date} ist gerade nicht abrufbar.`;
       }
     }
     default:
-      return `Unbekannte Kategorie "${input.category}".`;
+      // Was es frueher gab und Garmin nicht weitergibt (readiness, records, ...):
+      // Modelle rufen Kategorien auch dann auf, wenn sie nicht mehr in der Liste stehen.
+      return `Die Kategorie "${input.category}" gibt es nicht. Trainingsstatus, Training Readiness, Erholungszeit, Wettkampfprognosen, Bestleistungen und Ausrüstung gibt Garmin nicht weiter; das ist kein Fehler und kommt auch später nicht. Nimm, was im Kontext steht (seine Erholung, Belastung, Schwellen, Einheiten), und schick den Athleten nicht auf Fehlersuche.`;
   }
 }

@@ -9,12 +9,12 @@ import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 import { getAthleteProfile } from "@/lib/repo";
 
 export const runtime = "nodejs";
-// Beim Wechsel vom Passwort-Weg wird hier noch die Uhr geraeumt (bis 20 s),
-// danach der Verlauf angefordert.
+// Beim Wechsel auf ein anderes Garmin-Konto wird hier noch die bisherige Uhr
+// geraeumt (bis 20 s), danach der Verlauf angefordert.
 export const maxDuration = 120;
 
 // «Kam nicht zustande» stimmt immer. «Ist nicht verbunden» waere falsch, wenn eine
-// frueher eingerichtete Verbindung (alter Weg oder schon offiziell) weiterlaeuft.
+// frueher eingerichtete Verbindung weiterlaeuft.
 const ABGEBROCHEN = {
   unlesbar: "Die Antwort von Garmin liess sich nicht prüfen, die Verbindung kam nicht zustande. Bitte versuch es noch einmal.",
   "anderes Konto":

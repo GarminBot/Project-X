@@ -14,7 +14,6 @@ for (const k of ["ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "RESEND_API_KEY"]) d
 const echtLaden = Module._load;
 const anstoesse = [];
 Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
   if (anfrage === "server-only") return {};
   if (anfrage === "next/cache") return { ...echtLaden.call(this, anfrage, ...rest), revalidatePath: () => {} };
   if (anfrage === "./auth") return { ...echtLaden.call(this, anfrage, ...rest), requireUser: async () => ({ sub: userId, name: "Test Person" }) };

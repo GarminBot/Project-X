@@ -10,14 +10,9 @@
 // der Fehler, den sie verhindern soll.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  PACE_MAX_MIN_PRO_KM,
-  PACE_MIN_MIN_PRO_KM,
-  SCHWELLEN_GRENZEN,
-  paceIstPlausibel,
-  schwelleIstPlausibel,
-  sichtbareSchwellen,
-} from "../lib/thresholds.ts";
+import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, sichtbareSchwellen } from "../lib/thresholds.ts";
+
+const paceIstPlausibel = (pace) => schwelleIstPlausibel("thresholdPaceMinPerKm", pace);
 
 test("echte Werte kommen durch (Regression)", async (t) => {
   await t.test("die zwei gesunden Produktionskonten", () => {
@@ -74,8 +69,7 @@ test("Unsinn wird abgefangen", async (t) => {
   });
 
   await t.test("die Grenzen selbst sind eingeschlossen", () => {
-    assert.ok(paceIstPlausibel(PACE_MIN_MIN_PRO_KM));
-    assert.ok(paceIstPlausibel(PACE_MAX_MIN_PRO_KM));
+    assert.deepEqual([2.49, 2.5, 12, 12.01].map(paceIstPlausibel), [false, true, true, false]);
     for (const [feld, [min, max]] of Object.entries(SCHWELLEN_GRENZEN)) {
       assert.ok(schwelleIstPlausibel(feld, min), `${feld} untere Grenze`);
       assert.ok(schwelleIstPlausibel(feld, max), `${feld} obere Grenze`);

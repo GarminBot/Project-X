@@ -11,8 +11,7 @@
 // auch keine Abweichung behauptet: Garmin darf die Form seiner Antwort aendern,
 // ohne dass der Coach jedem Athleten einen Fehler meldet.
 //
-// Gelesen wird die Form der Training API (lib/uhr/garminTraining.ts). Der alte
-// Weg mit Passwort kennt kein Zuruecklesen, er faellt im Januar 2027 weg.
+// Gelesen wird die Form der Training API (lib/uhr/garminTraining.ts).
 //
 // REINE FUNKTIONEN: kein Netz, keine Datenbank.
 

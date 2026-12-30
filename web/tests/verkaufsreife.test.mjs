@@ -116,7 +116,8 @@ test("datenschutz.md: Kalender-Fenster, Cookies, Passwort-Quellen und Rechenanbi
   assert.match(t, /400 Tage/, "der 400-Tage-Abruf mit Titeln fehlt im Text");
   assert.ok(!/genau ein Cookie/.test(t), "'genau ein Cookie' — es sind ueber ein Dutzend");
   assert.match(t, /Zwift, MyWhoosh/, "Zwift und MyWhoosh fehlen in der Quellenliste");
-  assert.match(t, /Ausnahme Garmin, Zwift und MyWhoosh/, "die Passwort-Ausnahme nennt nur Garmin");
+  // Garmin meldet den Athleten auf der eigenen Seite an, Sniixx sieht kein Passwort.
+  assert.match(t, /Ausnahme Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg/, "die Passwort-Ausnahme nennt andere Anbieter, als es gibt");
   assert.ok(!/über die Sniixx-Sync-App auf dem iPhone oder einen Kurzbefehl/.test(t), "Kurzbefehl-Weg steht noch im Text");
   // Jeder Anbieter aus den Ausweichlisten steht im Text — und kein "(alle USA)" ohne Beleg.
   const modelle = lies("../lib/llm/modelle.ts");

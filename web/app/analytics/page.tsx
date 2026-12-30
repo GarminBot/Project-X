@@ -26,7 +26,6 @@ import {
   getActivities,
   getActivitySources,
   getAthleteProfile,
-  getConnectionOhneToken,
   getConnections,
   getStravaEinheitenFuerAnzeige,
   getGarminPrognosen,
@@ -75,7 +74,7 @@ import { ladeSportSchnitte } from "@/lib/wochenvertragNetz";
 import { mitFertigerNacht } from "@/lib/nachtLage";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import { statusText } from "@/lib/garminStatus";
-import { bauePrognoseVerlauf, lesePrognoseVerlaufStand, PROGNOSE_MAX_TAGE, prognoseKennzahlen, prognoseLeerGrund } from "@/lib/prognoseVerlauf";
+import { bauePrognoseVerlauf, PROGNOSE_LEER_GRUND, PROGNOSE_MAX_TAGE, prognoseKennzahlen } from "@/lib/prognoseVerlauf";
 import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 
 import GarminPanel from "@/components/GarminPanel";
@@ -153,7 +152,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
-  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung, eigene, verbindungen, stravaAlle] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, eigene, verbindungen, stravaAlle] = await Promise.all([
     // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
     // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
     // eine Grundlage haben.
@@ -166,9 +165,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     // Fenster der Ansicht (die kuerzeren sind Ausschnitte im Browser) —
     // unabhaengig vom Zeitraum-Schalter der Seite.
     getGarminPrognosen(user.sub, shiftIsoDate(todayIso, -(PROGNOSE_MAX_TAGE - 1)), bisSicht),
-    // Fuer den Grund, wenn die Ansicht leer bleibt: ist Garmin ueberhaupt
-    // verbunden, und was hat das Nachladen ergeben (connections.meta)?
-    getConnectionOhneToken(user.sub, "garmin"),
     // Die eigene Prognose samt Verlauf — derselbe Lader wie im Coach-Kontext
     // (lib/eigenePrognoseLaden.ts), damit beide fuer heute dieselbe Zahl sehen.
     ladeEigenePrognose(user.sub, { heute: todayIso, geburtsjahr: profile.birthYear ?? null, verlaufTage: PROGNOSE_MAX_TAGE, sicht: bisSicht }),
@@ -553,14 +549,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const eigeneVerlauf = bauePrognoseVerlauf(eigene.verlauf, todayIso);
   const eigeneZellen = zellenAus(mitSpannen(prognoseKennzahlen(eigene.verlauf, todayIso), eigene.lage));
   const eigeneGrundlage = eigene.lage.ok ? eigenePrognoseGrundlage(eigene.lage.prognose) : [];
-  const prognoseGrund = prognose.hatWerte
-    ? null
-    : prognoseLeerGrund({
-        garminVerbunden: Boolean(garminVerbindung),
-        stand: lesePrognoseVerlaufStand((garminVerbindung?.meta as Record<string, unknown> | null) ?? null),
-        // Damit "geprueft am" den Kalendertag des Athleten nennt, nicht den in UTC.
-        zone: profile.timezone,
-      });
+  const prognoseGrund = prognose.hatWerte ? null : PROGNOSE_LEER_GRUND;
 
   // ── Dein Ziel (R-134) ────────────────────────────────────────────────────
   // Aus den Daten dieser Seite, also bis zu ihrer Sichtgrenze; dieselbe Rechnung wie im Chat.

@@ -1,21 +1,15 @@
 // Modul-Aufloeser fuer die Tests.
 //
 // Node kann TypeScript inzwischen selbst (--experimental-strip-types), aber es
-// braucht vollstaendige Dateiendungen und kennt den "@/"-Alias nicht. Und ein
-// Paket im Anhang benutzt TypeScript-Parameter-Properties, die der eingebaute
-// Stripper nicht kann — deshalb werden die drei Module, die es mitziehen, hier
-// durch das Noetigste ersetzt. Geprueft wird dadurch immer noch der ECHTE Code
-// der Provider-Schicht, nur ohne Datenbank und ohne Garmin-SDK.
+// braucht vollstaendige Dateiendungen und kennt den "@/"-Alias nicht. Ersetzt wird
+// nur, was ausserhalb eines Requests nicht laeuft oder echtes Geld verbucht. Garmin
+// stellt garminServer.mjs hinter `fetch` nach: geprueft wird der ECHTE Weg.
 import { statSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { dirname, extname, resolve as pfad } from "node:path";
 
 const WURZEL = pfad(dirname(fileURLToPath(import.meta.url)), "..");
 const ERSATZ = {
-  // Wer angemeldet ist, liest lib/auth.ts aus der Supabase-Sitzung, und die braucht Cookies einer echten
-  // Anfrage. Setzt ein Test globalThis.__angemeldet auf {sub, email}, gilt dieses Konto als angemeldet, und
-  // eine Route laeuft wie im Betrieb (tests/webChat.test.mjs). Ohne: niemand, wie bisher. Einen zweiten
-  // Faktor hat das Konto nicht (aal1/aal1, lib/supabase/mfa.ts).
   // usage.ts spricht die Datenbank an. Der Ersatz liefert genau das, was
   // lib/budget.ts daraus importiert — damit laedt budget.ts selbst ECHT.
   // protokolliereFestbetrag (WhatsApp-Kosten, lib/whatsappKosten.ts) legt
@@ -29,42 +23,13 @@ const ERSATZ = {
     "export async function leseKostenlage(id){return globalThis.__kostenlage?globalThis.__kostenlage(id):{monatUsd:0,tagUsd:0,chatHeute:0}}" +
     "export async function leseGesamtkosten(){return 0}" +
     "export async function leseKontenUeberGrenze(){return []}",
-  // garminConnect nutzt TypeScript-Parameter-Properties (DbTokenStorage), die
-  // der eingebaute Stripper nicht kann — und zieht ausserdem next/headers,
-  // das Garmin-SDK und die Datenbank mit. Die Render-Funktionen in
-  // garminMetrics.ts sind reine Textformatierung und rufen nichts davon auf.
-  // syncGarminForUser gehoert dazu, seit lib/sync.ts es importiert: ohne den
-  // Export scheitert schon der IMPORT von sync.ts (und damit alles, was den
-  // Hintergrund-Takt prueft) mit einem SyntaxError, lange bevor ein Test
-  // laeuft. Ein Stub muss vollstaendig sein, sonst verschiebt er den Fehler
-  // nur an eine unverstaendlichere Stelle.
-  // restoreGarminSession ist STEUERBAR: setzt ein Test
-  // globalThis.__garminSitzung auf eine Funktion, bekommt der Uhr-Pfad deren
-  // Ergebnis (z.B. eine aufzeichnende SDK-Attrappe). Ohne die Funktion bleibt
-  // es beim bisherigen Fehler-Stub. So laesst sich lib/garminWorkouts.ts bis
-  // zum SDK-Aufruf hinunter pruefen, ohne ein echtes Garmin-Konto — die
-  // Vorher/Nachher-Belege fuer den Uhr-Umbau haengen daran.
-  //
-  // garminRawGetAny ist aus DEMSELBEN Grund steuerbar
-  // (globalThis.__garminRohAny): die Funktionen in lib/garminMetrics.ts, die
-  // Garmins Antworten lesen und daraus einen Stand schreiben, waren sonst nur
-  // per Regex im Quelltext pruefbar — und ein Waechter, der Text liest, haelt
-  // weder die Verzweigungen noch das fest, was am Ende in der Datenbank
-  // steht. Ohne die Funktion bleibt es bei `null`, also dem bisherigen
-  // Verhalten aller uebrigen Tests. garminRawGet ebenso
-  // (globalThis.__garminRoh) — das Live-Werkzeug liest Garmins
-  // Profileinstellungen darueber (tests/garminVo2max.test.mjs).
+  // Wer angemeldet ist, liest lib/auth.ts aus der Supabase-Sitzung, und die braucht Cookies einer echten
+  // Anfrage. Setzt ein Test globalThis.__angemeldet auf {sub, email}, gilt dieses Konto als angemeldet, und
+  // eine Route laeuft wie im Betrieb (tests/webChat.test.mjs). Ohne: niemand, wie bisher. Einen zweiten
+  // Faktor hat das Konto nicht (aal1/aal1, lib/supabase/mfa.ts).
   "/lib/supabase/server.ts":
     "export async function supabaseServer(){return {auth:{getClaims:async()=>({data:{claims:globalThis.__angemeldet??null}})," +
     "mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal1',nextLevel:'aal1'}}),listFactors:async()=>({data:{all:[],totp:[]}})}}}}",
-  "/lib/garminConnect.ts":
-    "export async function garminRawGetAny(userId,pfad,query){const f=globalThis.__garminRohAny;return f?f(userId,pfad,query):null} export async function garminRawGet(userId,pfad,query){const f=globalThis.__garminRoh;return f?f(userId,pfad,query):null} export async function restoreGarminSession(userId){const f=globalThis.__garminSitzung;return f?f(userId):{error:'stub'}} export async function syncGarminForUser(){}" +
-    // Die MFA- und Verbindungs-Funktionen kamen dazu, weil lib/actions.ts sie
-    // importiert. Ohne sie scheitert JEDER Test, der actions.ts laedt, an
-    // einem SyntaxError beim Instanziieren des Moduls — und zwar mit einer
-    // Meldung, die nach einem Fehler im eigenen Code aussieht.
-    "export async function clearPendingGarminMfa(){} export async function getPendingGarminMfa(){return null} export async function setPendingGarminMfa(){}" +
-    "export async function connectGarminForUser(){return {error:'stub'}} export async function confirmGarminMfaForUser(){return {error:'stub'}}",
 };
 
 // Next.js-Laufzeitmodule, die es ausserhalb eines Requests nicht gibt. Der

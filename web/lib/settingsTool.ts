@@ -703,7 +703,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       // ── TRENNEN, ABER NIE VERBINDEN ──────────────────────────────────────
       //
       // Das Verbinden braucht einen OAuth-Weiterleitungsablauf oder ein
-      // Passwort (Garmin) und bleibt deshalb im Browser. Das Trennen hat
+      // Passwort (Zwift, iCloud) und bleibt deshalb im Browser. Das Trennen hat
       // diesen Grund nicht — "trenn Strava, das doppelt meine Garmin-Einheiten"
       // war trotzdem nur ueber /verbindungen moeglich.
       verbindungTrennen: {
@@ -1768,8 +1768,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       }
     }
     if (input.garminAutoPush != null) {
-      await setGarminAutoPush(userId, input.garminAutoPush);
-      changed.push(`Watch-Auto-Push → ${input.garminAutoPush ? "an" : "aus"}`);
+      if (await setGarminAutoPush(userId, input.garminAutoPush)) changed.push(`Watch-Auto-Push → ${input.garminAutoPush ? "an" : "aus"}`);
+      else abgelehnt.push("Watch-Auto-Push: Garmin ist nicht verbunden — NICHT gespeichert. Zuerst unter Verbindungen mit Garmin verbinden.");
     }
   } catch (err) {
     console.error(`executeSettingsTool: fehlgeschlagen für User ${userId}:`, err);

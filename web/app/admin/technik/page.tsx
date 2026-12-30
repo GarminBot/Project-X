@@ -75,7 +75,6 @@ import {
 import {
   getBackendUeberblick,
   getCoachTurn,
-  getConnectionOhneToken,
   getHealthMetricForDate,
   getLatestGarminSnapshot,
   getProactiveRun,
@@ -84,8 +83,7 @@ import {
 } from "@/lib/repo";
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
-import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
-import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
+import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich } from "@/lib/time";
 import { ladeMessgroessen } from "@/lib/messgroessenLaden";
 import { ladeBetrieb, vergleichAus } from "@/lib/messgroessenBetriebLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
@@ -106,8 +104,6 @@ import SubmitButton from "@/components/SubmitButton";
 import AlleAufklappen from "@/components/admin/AlleAufklappen";
 import Messgroessen from "@/components/admin/Messgroessen";
 import Betriebswerte from "@/components/admin/Betriebswerte";
-import GarminKatalog from "@/components/GarminKatalog";
-import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
 import type { EngineSettings } from "@/db/schema";
 
@@ -574,11 +570,6 @@ export default async function AdminTechnikPage({
   const letzterLauf = await getProactiveRun(gewaehlt.userId);
   const laufAlterMin = alterInMinuten(letzterLauf?.at);
   const garminSnap = ((await getLatestGarminSnapshot(gewaehlt.userId))?.payload ?? null) as GarminSnapshot | null;
-  // Stand des einmaligen Prognose-Nachladens (lib/prognoseVerlauf.ts) — liegt
-  // an der Garmin-Verbindung, nicht im Schnappschuss.
-  const prognoseStand = lesePrognoseVerlaufStand(
-    ((await getConnectionOhneToken(gewaehlt.userId, "garmin"))?.meta as Record<string, unknown> | null) ?? null,
-  );
 
   // ── EXAKT dieselben Parameter wie der echte Sender ───────────────────────
   //
@@ -1317,10 +1308,9 @@ export default async function AdminTechnikPage({
         )}
       </Karte>
 
-      {/* Garmins eigene Werte — und vor allem, welche Abfragen geklappt haben.
-          Die Diagnose-Felder des Schnappschusses waren bisher nirgends
-          sichtbar; ein Geraet ohne Hill Score sah damit genauso aus wie ein
-          kaputtes Feld-Mapping. */}
+      {/* Garmins eigene Werte. Trainingsstatus, Training Readiness und akute
+          Last stehen nur in Zeilen aus der Zeit des Passwort-Logins: offiziell
+          gibt Garmin sie nicht weiter. */}
       <Karte titel="Garmin-Kennzahlen" unter="Direkt von der Uhr gemessen — getrennt von unserer eigenen Rechnung.">
         {!garminSnap ? (
           <p className="text-[13.5px] text-muted">Kein Garmin-Schnappschuss vorhanden (nicht verbunden oder noch nie synchronisiert).</p>
@@ -1341,119 +1331,12 @@ export default async function AdminTechnikPage({
               v={`${garminSnap.lactateThresholdHr ?? "—"} / ${garminSnap.lactateThresholdPace ?? "—"} / ${garminSnap.ftpWatts ?? "—"}`}
             />
             <Zeile k="Gewicht" v={garminSnap.weightKg != null ? `${garminSnap.weightKg} kg` : "—"} />
-            {/* NUR hier, nicht im Coach-Kontext und nicht auf /analytics: der
-                Endpunkt ist undokumentiert, die Feldnamen sind geraten und die
-                Einheit damit unbelegt. Deshalb stehen die tatsächlichen
-                Schlüssel der Antwort daneben — daraus lässt sich der richtige
-                Feldname belegen, statt ihn zu raten. Danach darf die Zeile
-                zurück in die Anzeige. */}
-            <Zeile
-              k="Belastungsverträglichkeit (unbelegt)"
-              v={
-                garminSnap.runningToleranceKm != null || garminSnap.runningToleranceAktuellKm != null
-                  ? `${garminSnap.runningToleranceAktuellKm ?? "?"} von ${garminSnap.runningToleranceKm ?? "?"} (Einheit unbestätigt)`
-                  : "—"
-              }
-            />
-            <Zeile
-              k="↳ Rohschlüssel der Antwort"
-              v={garminSnap.runningToleranceRoh ?? "—"}
-            />
-            {/* Die Rohwerte der Bestenliste: typeId, Sportart und Wert
-                nebeneinander. Genau daraus lässt sich belegen, welche typeId
-                eine ZEIT, eine DISTANZ oder eine LEISTUNG bezeichnet — solange
-                das offen ist, führt der Snapshot jeden Rekord als "Einheit
-                unbestätigt". Steht bewusst hier und nicht in der ohneWert-Liste:
-                die schlägt nur an, wenn gar nichts gelesen wurde. */}
-            <Zeile
-              k="Bestleistungen roh (typeId=Wert)"
-              v={garminSnap.bestleistungenRoh ?? "—"}
-            />
             <Zeile
               k="Trinkmenge"
               v={garminSnap.hydrationMl != null ? `${Math.round(garminSnap.hydrationMl)} von ${garminSnap.hydrationZielMl != null ? Math.round(garminSnap.hydrationZielMl) : "?"} ml` : "—"}
             />
-            <Zeile k="Abfragen mit Wert" v={`${garminSnap.erfolgreich.length}: ${garminSnap.erfolgreich.join(", ") || "keine"}`} />
-            {/* Leer heisst: Garmin hat geantwortet, rechnet diese Kennzahl fuer
-                dieses Geraet aber nicht — normal, kein Fehler. Vorher zaehlte
-                das faelschlich als Erfolg (`[]` ist in JS truthy). */}
-            <Zeile
-              k="Abfragen ohne Daten"
-              v={(garminSnap.leer ?? []).length ? (garminSnap.leer ?? []).join(", ") : "keine"}
-            />
-            {/* Das hier ist der Fall, der uns interessiert: Antwort mit Inhalt,
-                aber kein Feld lesbar — also treffen unsere Feldnamen nicht.
-                Die Schluessel daneben sagen, wie das Feld richtig heisst. */}
-            <Zeile
-              k="Antwort da, Feld nicht lesbar"
-              v={(garminSnap.ohneWert ?? []).length ? (garminSnap.ohneWert ?? []).join(" | ") : "keine"}
-              ton={(garminSnap.ohneWert ?? []).length ? "schlecht" : "gut"}
-            />
-            <Zeile
-              k="Abfragen fehlgeschlagen"
-              v={garminSnap.fehlgeschlagen.length ? garminSnap.fehlgeschlagen.join(" | ") : "keine"}
-              ton={garminSnap.fehlgeschlagen.length ? "schlecht" : "gut"}
-            />
-            {/* Das einmalige Nachladen der Wettkampfprognose (Jahres-Endpunkt).
-                "leer" ist bei aelteren Uhren normal: sie rechnen die Prognose
-                nur auf der Uhr, Garmin Connect hat keine. "unlesbar" nennt
-                die Form der Antwort, damit der Feldname belegt werden kann. */}
-            <Zeile
-              k="Prognose-Verlauf nachgeladen"
-              v={
-                prognoseStand
-                  ? `${prognoseStand.ergebnis}${prognoseStand.tage != null ? ` (${prognoseStand.tage} Tage)` : ""} am ${zonenTeile(Date.parse(prognoseStand.am), athletenZone).iso}${prognoseStand.hattePrognose != null ? ` · Schnappschuss hatte ${prognoseStand.hattePrognose ? "eine" : "keine"} Prognose` : ""}${prognoseStand.form ? ` — ${prognoseStand.form}` : ""}${prognoseStand.fehler ? ` — ${prognoseStand.fehler}` : ""}`
-                  : "noch nie versucht"
-              }
-              ton={prognoseStand?.ergebnis === "ok" ? "gut" : prognoseStand?.ergebnis === "leer" || !prognoseStand ? undefined : "schlecht"}
-            />
-
-            {/* Der Wochenblock laeuft in einem eigenen Takt (hoechstens einmal
-                pro Tag) und hat deshalb eine EIGENE Diagnose. Ohne sie waere
-                nicht unterscheidbar, ob z.B. die Schuhliste leer ist, weil der
-                Athlet keine Ausruestung gepflegt hat, oder weil der Abruf
-                fehlschlaegt. */}
-            {garminSnap.wochenblock ? (
-              <>
-                <Zeile
-                  k="Wochenblock geholt"
-                  v={new Date(garminSnap.wochenblock.geholtAm).toLocaleString("de-CH")}
-                />
-                <Zeile
-                  k="Schuhe / Geräte / Kalender"
-                  v={`${garminSnap.wochenblock.schuhe.length} / ${garminSnap.wochenblock.geraete.length} / ${garminSnap.wochenblock.geplanteWorkouts.length}`}
-                />
-                <Zeile
-                  k="Gewichtstrend / Schritte / Stress-Wochen"
-                  v={`${garminSnap.wochenblock.gewichtsTrend.length} / ${garminSnap.wochenblock.schritte.length} / ${garminSnap.wochenblock.stressWochen.length} Datenpunkte`}
-                />
-                <Zeile
-                  k="Garmin-Pläne / Ziele / Workouts"
-                  v={`${garminSnap.wochenblock.plaene.length} / ${garminSnap.wochenblock.ziele.length} / ${garminSnap.wochenblock.workoutBestand.length}`}
-                />
-                <Zeile
-                  k="Wochenblock fehlgeschlagen"
-                  v={garminSnap.wochenblock.fehlgeschlagen.length ? garminSnap.wochenblock.fehlgeschlagen.join(" | ") : "keine"}
-                  ton={garminSnap.wochenblock.fehlgeschlagen.length ? "schlecht" : "gut"}
-                />
-              </>
-            ) : (
-              <Zeile k="Wochenblock" v="noch nie geholt" ton="warn" />
-            )}
           </>
         )}
-      </Karte>
-
-      {/* Alles, was Garmins Schnittstelle hergibt — nicht nur das, was wir
-          bisher holen. Bis hierher liess sich nicht unterscheiden, ob ein Feld
-          leer ist, weil Garmin nichts hat, oder weil wir an der falschen Stelle
-          suchen. Hier steht beides nebeneinander: was der Wert bedeutet, ob wir
-          ihn schon nutzen, und auf Klick die rohe Antwort von Garmin. */}
-      <Karte
-        titel="Garmin-Katalog"
-        unter="Alle bekannten Abfragen mit Bedeutung und Status. Ein Abruf pro Klick — jeder geht live an Garmin."
-      >
-        <GarminKatalog katalog={GARMIN_KATALOG} userId={gewaehlt.userId} />
       </Karte>
 
       {/* Was EINE Athletennachricht tatsächlich ausgelöst hat. Ohne diese

@@ -1,25 +1,19 @@
 // Die Rad-Bestwerte (lib/leistungskurve.ts) aus dem Planlauf (app/api/cron/plan-review): je Lauf
 // und Konto hoechstens zwei Fahrten mit Leistung der letzten 90 Tage, deren Kurve noch fehlt. Der
-// Watt-Verlauf kommt von dort, wo die Fahrt herkommt: Garmin (details, verdichtet auf
-// GARMIN_PUNKTE), Apple Health und Health Connect aus der Datenbank (activities.workout_series).
-// Der Verlauf wird nicht gespeichert, nur die Bestwerte (siehe lib/einheitVerlauf.ts, warum).
-// Strava-Fahrten zaehlen nicht (lib/stravaGrenze.ts).
+// Watt-Verlauf liegt bei Garmin, Apple Health und Health Connect in der Datenbank
+// (activities.workout_series). Strava-Fahrten zaehlen nicht (lib/stravaGrenze.ts).
 //
-// Ohne brauchbaren Verlauf steht eine leere Kurve da: die Fahrt gilt als geholt und kostet keinen
-// Abruf mehr. Scheitert der Abruf, bleibt sie offen fuer den naechsten Lauf. Ohne Modell, wirft nie.
+// Ohne brauchbaren Verlauf steht eine leere Kurve da: die Fahrt gilt als gerechnet. Scheitert das
+// Lesen, bleibt sie offen fuer den naechsten Lauf. Ohne Modell, wirft nie.
 
 import type { Leistungskurve, WorkoutVerlauf } from "@/db/schema";
-import { istOffiziell } from "./garminWeg";
-import { getBildDetails, getConnectionOhneToken, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
+import { getBildDetails, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
 import { classifySport } from "./trainingLoad";
 import { BESTWERTE_TAGE, leistungskurveAus } from "./leistungskurve";
-import { verlaufAusApple, verlaufAusGarmin, type Verlauf } from "./einheitVerlauf";
+import { verlaufAusReihen, type Verlauf } from "./einheitVerlauf";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export const KURVEN_JE_LAUF = 2;
-/** Garmin verdichtet den Verlauf: 2000 Punkte sind bei drei Stunden rund alle 5 Sekunden einer. */
-export const GARMIN_PUNKTE = 2000;
-const ABRUF_FRIST_MS = 8000;
 
 type Einheit = Awaited<ReturnType<typeof getEinheitenMitLeistung>>[number];
 
@@ -36,37 +30,13 @@ export function kandidatenFuerKurve(einheiten: readonly Einheit[]): Einheit[] {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function mitFrist<T>(versprechen: Promise<T>): Promise<T | undefined> {
-  let uhr: ReturnType<typeof setTimeout> | undefined;
-  const frist = new Promise<undefined>((fertig) => {
-    uhr = setTimeout(() => fertig(undefined), ABRUF_FRIST_MS);
-  });
-  return Promise.race([versprechen, frist]).finally(() => clearTimeout(uhr));
-}
-
-/** Der Verlauf — null ohne Daten, undefined, wenn der Abruf scheiterte (dann spaeter nochmal). */
-async function holeVerlauf(userId: string, e: Einheit): Promise<Verlauf | null | undefined> {
+/** Der Verlauf — null ohne Daten, undefined, wenn das Lesen scheiterte (dann spaeter nochmal). */
+async function leseVerlauf(userId: string, e: Einheit): Promise<Verlauf | null | undefined> {
   try {
-    if (e.source === "Apple Health" || e.source === "Health Connect") {
-      const serie: WorkoutVerlauf | null = (await getBildDetails(userId, [e.id])).get(e.id)?.workoutSeries ?? null;
-      return verlaufAusApple(serie);
-    }
-    if (e.source === "Garmin") {
-      const serie: WorkoutVerlauf | null = (await getBildDetails(userId, [e.id])).get(e.id)?.workoutSeries ?? null;
-      if (serie) return verlaufAusApple(serie);
-      if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return null;
-      const { garminAktivitaetsId } = await import("./garminActivityDetail");
-      const id = garminAktivitaetsId(e.externalId);
-      if (!id) return null;
-      const { garminRawGetAny } = await import("./garminConnect");
-      const antwort = await mitFrist(
-        garminRawGetAny(userId, `/activity-service/activity/${id}/details`, { maxChartSize: String(GARMIN_PUNKTE), maxPolylineSize: "0" }),
-      );
-      return antwort === undefined ? undefined : verlaufAusGarmin(antwort, (e.durationMin ?? 0) * 60);
-    }
-    return null;
+    const serie: WorkoutVerlauf | null = (await getBildDetails(userId, [e.id])).get(e.id)?.workoutSeries ?? null;
+    return verlaufAusReihen(serie);
   } catch (err) {
-    console.warn(`[leistungskurve] ${e.source} ${e.id}: Verlauf nicht geholt: ${err instanceof Error ? err.message : String(err)}`);
+    console.warn(`[leistungskurve] ${e.source} ${e.id}: Verlauf nicht gelesen: ${err instanceof Error ? err.message : String(err)}`);
     return undefined;
   }
 }
@@ -81,7 +51,7 @@ export async function pflegeLeistungskurven(userId: string, opt: { heute?: strin
     let offen = 0;
     for (const e of kandidaten.slice(0, opt.max ?? KURVEN_JE_LAUF)) {
       if (opt.bisMs != null && Date.now() > opt.bisMs) break;
-      const verlauf = await holeVerlauf(userId, e);
+      const verlauf = await leseVerlauf(userId, e);
       if (verlauf === undefined) {
         offen++;
         continue;
@@ -92,7 +62,7 @@ export async function pflegeLeistungskurven(userId: string, opt: { heute?: strin
       else ohne++;
     }
     const rest = kandidaten.length - mit - ohne;
-    return `Leistungskurven: ${mit} gerechnet, ${ohne} ohne brauchbaren Verlauf${offen ? `, ${offen} Abruf gescheitert` : ""}, ${rest} offen`;
+    return `Leistungskurven: ${mit} gerechnet, ${ohne} ohne brauchbaren Verlauf${offen ? `, ${offen} nicht gelesen` : ""}, ${rest} offen`;
   } catch (err) {
     console.error(`Leistungskurve ${userId}:`, err);
     return null;

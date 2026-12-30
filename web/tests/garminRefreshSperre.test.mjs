@@ -1,42 +1,23 @@
-// Garmin war der einzige Anbieter ohne Sperre um den Token-Refresh.
+// Die Sperre um die Token-Erneuerung, bei Garmin.
 //
-// Strava, Whoop, Oura und Suunto benutzen alle beanspruecheTokenRefresh.
-// Garmin laeuft ueber das SDK, und dessen TokenStorage-Interface fuehrt die
-// Sperre als OPTIONAL — mit einem Kommentar, der genau unsere Lage beschreibt:
-//
-//   "AuthService will fall back to an in-process lock, which protects one SDK
-//    instance but cannot coordinate separate SDK instances or processes that
-//    share token state."
-//
-// Jede Vercel-Invocation baut ihre eigene SDK-Instanz, und Garmin wird aus
-// mehreren Richtungen gleichzeitig angefasst (10-Minuten-Cron, Nachhol-Lauf
-// beim App-Besuch, Strava-Webhook, Knoepfe auf /verbindungen). Die eingebaute
-// Sperre schuetzt zwischen diesen nichts.
-//
-// Der Schaden waere nicht bloss ein doppelter Aufruf: AuthService #refreshTokens
-// benutzt das Refresh-Token aus dem Arbeitsspeicher SEINER Instanz. Loest ein
-// zweiter Lauf ein bereits verbrauchtes Token ein, antwortet Garmin mit 401 —
-// und das SDK ruft daraufhin logout(). Die Verbindung waere dauerhaft tot.
-import { test } from "node:test";
+// Garmin wird aus mehreren Richtungen gleichzeitig angefasst: der
+// 10-Minuten-Takt, der Nachhol-Lauf beim App-Besuch, der Weg auf die Uhr, die
+// Knoepfe auf /verbindungen, und jede Anfrage laeuft in ihrem eigenen Prozess.
+// Loesen zwei davon dasselbe Erneuerungs-Token ein, lehnt Garmin das zweite ab
+// — und ein abgelehntes Token sieht aus wie ein beendeter Zugang.
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// Lokale Datenbank, und zwar nachweislich — siehe tests/batchFreigabe.test.mjs.
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split(String.fromCharCode(10))) {
-  if (zeile.startsWith("DATABASE_URL=")) {
-    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-  }
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
+const { garminVerbindung, testUmgebung } = await import("./garminServer.mjs");
+testUmgebung();
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { connections, users } = await import("../db/schema.ts");
 const { beanspruecheTokenRefresh, gibTokenRefreshFrei } = await import("../lib/repo.ts");
+const { frischesToken } = await import("../lib/anbieterZugang.ts");
+after(() => db.$client.end?.());
 
 async function testkonto() {
   const [u] = await db
@@ -85,28 +66,32 @@ test("Garmin-Refresh-Sperre", async (t) => {
   });
 });
 
+test("fuenf Laeufe mit abgelaufenem Zugang: Garmin wird EINMAL gefragt, alle bekommen dasselbe Token", async (t) => {
+  const userId = await testkonto();
+  await db.delete(connections).where(eq(connections.userId, userId));
+  await db.insert(connections).values(await garminVerbindung(userId, { expiresAt: new Date(Date.now() - 60_000) }));
+  const echt = globalThis.fetch;
+  t.after(async () => {
+    globalThis.fetch = echt;
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  let rufe = 0;
+  globalThis.fetch = async () => {
+    rufe++;
+    await new Promise((r) => setTimeout(r, 200));
+    return Response.json({ access_token: "erneuert", refresh_token: "naechstes", expires_in: 86_400 });
+  };
+  const token = await Promise.all(Array.from({ length: 5 }, () => frischesToken(userId, "garmin")));
+  assert.equal(rufe, 1);
+  assert.deepEqual(new Set(token), new Set(["erneuert"]));
+});
+
 test("die Verdrahtung stimmt", async (t) => {
   const ohneKommentare = (p) =>
     readFileSync(new URL(p, import.meta.url), "utf8")
       .split("\n")
       .filter((l) => !l.trimStart().startsWith("//") && !l.trimStart().startsWith("*"))
       .join("\n");
-
-  await t.test("DbTokenStorage bietet withRefreshLock an", () => {
-    const code = ohneKommentare("../lib/garminConnect.ts");
-    assert.ok(/async withRefreshLock<T>/.test(code), "der SDK-Haken fehlt — dann greift nur die In-Prozess-Sperre");
-    assert.ok(/beanspruecheTokenRefresh\(this\.userId, "garmin"\)/.test(code), "die Reservierung wird nicht benutzt");
-    assert.ok(/gibTokenRefreshFrei\(this\.userId, "garmin"\)/.test(code), "die Reservierung wird nie freigegeben");
-  });
-
-  await t.test("freigegeben wird nur, wer sie auch bekommen hat", () => {
-    // Sonst gaebe ein Wartender die Reservierung des Gewinners frei.
-    const code = ohneKommentare("../lib/garminConnect.ts");
-    const ab = code.indexOf("async withRefreshLock");
-    const abschnitt = code.slice(ab, ab + 900);
-    assert.ok(/if \(selbst\) await gibTokenRefreshFrei/.test(abschnitt), "die Freigabe ist nicht an den Gewinn gebunden");
-    assert.ok(/finally/.test(abschnitt), "die Freigabe steht nicht im finally");
-  });
 
   await t.test("das Warten auf einen fremden Refresh pollt, statt einmal fest zu warten", () => {
     // Die Wartelogik liegt seit dem Zusammenlegen in lib/anbieterZugang.ts.

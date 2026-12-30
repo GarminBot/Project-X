@@ -9,13 +9,11 @@
 // kommen, der Athlet soll sie nur noch ANPASSEN können — und es soll immer
 // etwas drinstehen.
 //
-// Zwei Quellen, in dieser Reihenfolge:
-//  1. Garmin selbst (`/userprofile-service/userprofile/user-settings`). Das ist
-//     die Wahrheit — dort steht, was der Athlet auf der Uhr eingestellt hat.
-//     Der Pfad ist NICHT vom SDK abgedeckt und deshalb tolerant behandelt:
-//     schlägt er fehl oder liefert unerwartete Felder, gilt einfach Quelle 2.
-//  2. Schätzung aus den eigenen Aktivitäten. Kein Ratespiel, sondern die
-//     üblichen Feld-Näherungen (siehe Kommentare an den Funktionen).
+// Was die Uhr selbst kennt (Garmin, Apple Health), kommt mit ihren Daten und
+// wird dort übernommen (uebernehmeSchwellenwerte, lib/garminMetrics.ts). Hier
+// steht, was dann noch fehlt: die Schätzung aus den eigenen Aktivitäten. Kein
+// Ratespiel, sondern die üblichen Feld-Näherungen (siehe Kommentare an den
+// Funktionen).
 //
 // Alles, was von hier kommt, ist als Schätzung gekennzeichnet und wird NIE
 // über einen Wert geschrieben, den der Athlet selbst gesetzt hat.
@@ -29,16 +27,10 @@ import { classifySport } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { TEST_KATALOG, type TestKennung } from "./sportProfil";
 
-export type ThresholdSource = "garmin" | "geschaetzt";
-
 export type ThresholdEstimate = {
   lthrRun?: number;
   lthrRide?: number;
   thresholdPaceMinPerKm?: number;
-  ftpWatts?: number;
-  source: ThresholdSource;
-  // Kurze, ehrliche Herleitung für die Anzeige unter dem Formular.
-  begruendung: string[];
 };
 
 type ActivityForEstimate = {
@@ -96,67 +88,16 @@ function schaetzeSchwellenpace(activities: ActivityForEstimate[]): number | unde
   return Math.round(schnellste * 1.03 * 100) / 100;
 }
 
-/** Nur die Felder, die Garmin selbst sicher liefert — alles andere bleibt leer. */
-function ausGarminUserSettings(payload: Record<string, unknown> | null): Partial<ThresholdEstimate> | null {
-  if (!payload) return null;
-  const daten = (payload.userData ?? payload) as Record<string, unknown>;
-  const zahl = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
-
-  const lthr = zahl(daten.lactateThresholdHeartRate);
-  // Garmin liefert die Schwellengeschwindigkeit in m/s; min/km = 1000 / (v * 60).
-  const speed = zahl(daten.lactateThresholdSpeed);
-  const ftp = zahl(daten.ftpAutoDetected) ?? zahl(daten.functionalThresholdPower);
-
-  if (lthr === undefined && speed === undefined && ftp === undefined) return null;
-  return {
-    lthrRun: lthr,
-    thresholdPaceMinPerKm: paceAusGeschwindigkeit(speed),
-    ftpWatts: ftp ? Math.round(ftp) : undefined,
-  };
-}
-
-/**
- * Bestimmt Schwellenwerte — erst bei Garmin fragen, sonst aus den eigenen
- * Trainings schätzen. `holeGarmin` wird injiziert, damit diese Datei testbar
- * bleibt und keine Garmin-Abhängigkeit mitschleppt.
- */
-export async function bestimmeSchwellen(
-  activities: ActivityForEstimate[],
-  holeGarmin?: () => Promise<Record<string, unknown> | null>,
-): Promise<ThresholdEstimate | null> {
-  if (holeGarmin) {
-    try {
-      const ausGarmin = ausGarminUserSettings(await holeGarmin());
-      if (ausGarmin) {
-        const begruendung: string[] = [];
-        if (ausGarmin.lthrRun) begruendung.push(`Schwellenpuls ${ausGarmin.lthrRun} bpm — direkt aus deinem Garmin-Profil.`);
-        if (ausGarmin.thresholdPaceMinPerKm) begruendung.push(`Schwellenpace aus deinem Garmin-Profil.`);
-        if (ausGarmin.ftpWatts) begruendung.push(`FTP ${ausGarmin.ftpWatts} W — aus deinem Garmin-Profil.`);
-        return { ...ausGarmin, source: "garmin", begruendung };
-      }
-    } catch {
-      // Der Pfad ist nicht Teil des SDK und darf jederzeit wegfallen — dann
-      // gilt einfach die Schätzung unten.
-    }
-  }
-
+/** Schätzt Schwellenwerte aus den eigenen Trainings — null, wenn die Daten zu dünn sind. */
+export function bestimmeSchwellen(activities: ActivityForEstimate[]): ThresholdEstimate | null {
   const lthrRun = schaetzeLthr(activities, "run");
   const lthrRide = schaetzeLthr(activities, "ride");
   const pace = schaetzeSchwellenpace(activities);
   if (lthrRun === undefined && lthrRide === undefined && pace === undefined) return null;
 
-  const begruendung: string[] = [];
-  if (lthrRun) begruendung.push(`Schwellenpuls Laufen ~${lthrRun} bpm, geschätzt aus deiner härtesten längeren Laufeinheit.`);
-  if (lthrRide) begruendung.push(`Schwellenpuls Rad ~${lthrRide} bpm, geschätzt aus deiner härtesten längeren Ausfahrt.`);
-  if (pace) begruendung.push(`Schwellenpace ~${pace} min/km, geschätzt aus deiner schnellsten Einheit ab 20 Minuten.`);
-  begruendung.push("Schätzwerte aus deinen eigenen Trainings — überschreib sie, sobald du echte Testwerte hast.");
-  return { lthrRun, lthrRide, thresholdPaceMinPerKm: pace, source: "geschaetzt", begruendung };
+  return { lthrRun, lthrRide, thresholdPaceMinPerKm: pace };
 }
 
-/**
- * Füllt NUR Lücken. Ein Wert, den der Athlet selbst eingetragen hat, wird nie
- * überschrieben — die Schätzung ist ein Startpunkt, keine Bevormundung.
- */
 /**
  * Eine LAUF-Schwellenpace liegt zwischen 2:30 und 12:00 min/km.
  *
@@ -166,18 +107,9 @@ export async function bestimmeSchwellen(
  * Beide Werte standen in Produktion (50.01 und 49.59) und gingen als
  * "Schwellenpace 50.01 min/km" in JEDEN Coach-Kontext und in den Prompt fuer
  * die Uhr-Trainings.
- *
- * lib/garminMetrics.ts hatte diese Pruefung seit dem 09.08. — dieser zweite
- * Schreibpfad nicht. Deshalb steht sie jetzt HIER und wird von dort importiert:
- * zwei Pfade in dieselbe Spalte muessen dieselbe Pruefung haben, sonst ist der
- * ungeschuetzte der, der am Ende drinsteht.
  */
-export const PACE_MIN_MIN_PRO_KM = 2.5;
-export const PACE_MAX_MIN_PRO_KM = 12;
-
-export function paceIstPlausibel(pace: number): boolean {
-  return Number.isFinite(pace) && pace >= PACE_MIN_MIN_PRO_KM && pace <= PACE_MAX_MIN_PRO_KM;
-}
+const PACE_MIN_MIN_PRO_KM = 2.5;
+const PACE_MAX_MIN_PRO_KM = 12;
 
 /**
  * Grenzen, ausserhalb derer ein Wert KEIN Schwellenwert mehr sein kann.
@@ -190,7 +122,7 @@ export function paceIstPlausibel(pace: number): boolean {
  * - Puls: ein Schwellenpuls unter 90 oder ueber 230 bpm existiert nicht; die
  *   hoechsten je gemessenen Maximalpulse liegen um 220.
  * - Watt: 700 W Dauerleistung liegt weit ueber jeder Elite-FTP, 40 W darunter.
- * - Pace: siehe paceIstPlausibel — 12 min/km ist Gehtempo, 2.5 min/km ist
+ * - Pace: siehe oben — 12 min/km ist Gehtempo, 2.5 min/km ist
  *   schneller als jeder Weltrekord ueber die Distanz.
  *
  * Es gibt VIER Schreibwege in dieses Feld (Garmin-Schnappschuss, Schaetzung
@@ -494,17 +426,6 @@ export function sichtbareSchwellen(
   return entfernt ? sauber : s;
 }
 
-/** Garmins Schwellengeschwindigkeit (m/s) in min/km — oder undefined, wenn unplausibel. */
-export function paceAusGeschwindigkeit(speed: number | undefined): number | undefined {
-  if (!speed) return undefined;
-  const pace = Math.round((1000 / (speed * 60)) * 100) / 100;
-  if (!paceIstPlausibel(pace)) {
-    console.warn(`thresholds: Garmin-Schwellengeschwindigkeit ${speed} m/s ergibt ${pace} min/km — ausserhalb ${PACE_MIN_MIN_PRO_KM}-${PACE_MAX_MIN_PRO_KM}, verworfen.`);
-    return undefined;
-  }
-  return pace;
-}
-
 export function ergaenzeSchwellen(
   vorhanden: PerformanceSettings | null,
   schaetzung: ThresholdEstimate | null,
@@ -522,6 +443,5 @@ export function ergaenzeSchwellen(
   setze("lthrRun", schaetzung.lthrRun);
   setze("lthrRide", schaetzung.lthrRide);
   setze("thresholdPaceMinPerKm", schaetzung.thresholdPaceMinPerKm);
-  setze("ftpWatts", schaetzung.ftpWatts);
   return { settings, veraendert };
 }

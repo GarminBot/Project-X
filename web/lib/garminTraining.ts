@@ -115,14 +115,14 @@ export async function lies(res: Response): Promise<unknown> {
 
 type Termin = { scheduleId: string; workoutId: string; datum: string };
 
-async function termineAm(ruf: Aufruf, datum: string): Promise<Termin[]> {
-  const j = await lies(await ruf("GET", `${TERMIN}?startDate=${datum}&endDate=${datum}`));
+async function termineAm(ruf: Aufruf, datum: string, bis = datum): Promise<Termin[]> {
+  const j = await lies(await ruf("GET", `${TERMIN}?startDate=${datum}&endDate=${bis}`));
   const liste = Array.isArray(j) ? j : istObj(j) ? (Object.values(j).find(Array.isArray) ?? [j]) : [];
   return (liste as unknown[]).filter(istObj).flatMap((t) => {
     const scheduleId = kennung(t.scheduleId ?? t.workoutScheduleId);
     const workoutId = kennung(t.workoutId);
     const am = String(t.date ?? "").slice(0, 10);
-    return scheduleId && workoutId && am === datum ? [{ scheduleId, workoutId, datum: am }] : [];
+    return scheduleId && workoutId && am >= datum && am <= bis ? [{ scheduleId, workoutId, datum: am }] : [];
   });
 }
 
@@ -167,7 +167,6 @@ function zugang(userId: string): UhrZugang {
     baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false, text: opts?.text }),
     verluste: trainingVerluste,
     einfacher: einfacherVerlust,
-    offeneSchritte: true,
     mehrsport: async (plan) => nimmtMehrsport(await getGarminGeraeteSeit(userId, shiftIsoDate(todayIsoZurich(), -GERAETE_TAGE)), plan),
     anlegen: async (nutzlast) => {
       const j = await lies(await mitGeduld(() => ruf("POST", ANLEGEN, nutzlast)));
@@ -189,6 +188,11 @@ function zugang(userId: string): UhrZugang {
       // Eingeplant ist es. Nennt Garmin die Termin-Kennung nicht, wird
       // nachgesehen; ohne sie loescht das naechste Raeumen eben das Training.
       return id || (await steht().catch(() => null));
+    },
+    terminVon: async (workoutId) => {
+      const heute = todayIsoZurich();
+      const termine = await mitGeduld(() => termineAm(ruf, shiftIsoDate(heute, -1), shiftIsoDate(heute, 14)));
+      return termine.find((t) => t.workoutId === workoutId)?.scheduleId ?? null;
     },
     ausplanen: (id) => entferne(ruf, `${TERMIN}/${encodeURIComponent(id)}`),
     loeschen: (id) => entferne(ruf, `${TRAINING}/${encodeURIComponent(id)}`),
@@ -230,9 +234,9 @@ export async function oeffneTrainingApi(userId: string): Promise<{ uhr: UhrZugan
 }
 
 /**
- * Was an einem Tag auf der Uhr liegt, in der Form, die lib/garminKalender.ts
- * vom alten Weg kennt. Titel und Beschreibung stehen nicht am Termin, deshalb
- * wird jedes Training einzeln gelesen — hoechstens `MAX_TITEL`.
+ * Was an einem Tag auf der Uhr liegt, fuer lib/garminKalender.ts. Titel und
+ * Beschreibung stehen nicht am Termin, deshalb wird jedes Training einzeln
+ * gelesen — hoechstens `MAX_TITEL`.
  */
 const MAX_TITEL = 10;
 export async function leseUhrTag(userId: string, datum: string): Promise<Record<string, unknown>[]> {

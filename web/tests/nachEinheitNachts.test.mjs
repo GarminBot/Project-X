@@ -208,6 +208,8 @@ async function einheit(userId, datum, startMinute, dauer) {
     distanceKm: Math.round((dauer / 6) * 10) / 10,
     durationMin: dauer,
     avgHr: 142,
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    garminDetailAt: new Date(),
   });
 }
 

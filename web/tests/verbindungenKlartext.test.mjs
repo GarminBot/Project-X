@@ -45,6 +45,13 @@ test("Rangfolge: Pause vor Fehler vor Stille vor Frische", () => {
   assert.equal(verbindungenSchlagzeile([{ name: "Garmin Connect", lieferung: frisch }, { name: "Strava", lieferung: { ...frisch, wann: "vor 9 Min", at: "2026-09-05T14:55:00Z" } }], []).rest, "liefern deine Daten — zuletzt vor 4 Min.");
 });
 
+test("gilt ein Zugang nicht mehr, steht das zuerst — egal, was frueher kam", () => {
+  const garmin = { name: "Garmin Connect", lieferung: frisch, neuVerbinden: true, abrufFehler: true };
+  assert.equal(verbindungenSchlagzeile([garmin], []).rest, "liefert keine Daten — verbinde es unten einmal neu.");
+  const mitPause = [{ name: "Polar Flow", lieferung: frisch, pauseBis: "17:40" }, garmin];
+  assert.equal(verbindungenSchlagzeile(mitPause, []).rest, "liefern deine Daten — Garmin Connect musst du einmal neu verbinden.");
+});
+
 test("frisch verbunden, noch kein Abruf: das Versprechen ist hier richtig", () => {
   assert.equal(verbindungenSchlagzeile([{ name: "Whoop", lieferung: null }], []).rest, "liefert deine Daten — die ersten kommen mit dem nächsten Abruf.");
   // Garmins offizieller Weg: Garmin schickt, hier ruft niemand ab.

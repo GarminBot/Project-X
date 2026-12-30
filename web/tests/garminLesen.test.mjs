@@ -1,27 +1,18 @@
-// Das Live-Werkzeug des Coachs bei einer offiziellen Garmin-Verbindung
-// (lib/garminLesen.ts): Antworten aus dem, was Garmin geschickt hat — ohne
-// einen einzigen Abruf, und mit klaren Worten fuer das, was es dort nicht gibt.
+// Das Garmin-Werkzeug des Coachs (lib/liveGarminTool.ts, lib/garminLesen.ts):
+// Antworten aus dem, was Garmin geschickt hat — ohne einen einzigen Abruf, und
+// mit klaren Worten fuer das, was es dort nicht gibt.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { alteGarminVerbindung, garminVerbindung, testUmgebung } from "./garminServer.mjs";
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split("\n")) {
-  const i = zeile.indexOf("=");
-  if (i < 0) continue;
-  const name = zeile.slice(0, i).trim();
-  if (name === "DATABASE_URL" || name === "ENCRYPTION_KEY") process.env[name] = zeile.slice(i + 1).trim().replace(/^"|"$/g, "");
-}
-if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
+testUmgebung();
 
 const { and, eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, connections, garminMetrics, healthMetrics, users } = await import("../db/schema.ts");
-const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { leererSnapshot } = await import("../lib/garminMetrics.ts");
+const { GARMIN_NEU_VERBINDEN } = await import("../lib/garminWeg.ts");
 const { LIVE_GARMIN_TOOL, executeLiveGarminTool } = await import("../lib/liveGarminTool.ts");
 const { getConnectionOhneToken, leseLieferung } = await import("../lib/repo.ts");
 const { nimmPushAn, verarbeiteEingang } = await import("../lib/garminPush.ts");
@@ -42,20 +33,16 @@ const TAG = {
 const stunde14 = (werte) => Object.assign(new Array(96).fill(null), { 56: werte[0], 57: werte[1], 58: werte[2], 59: werte[3] });
 const VERLAUF = { stress: stunde14([60, 70, 80, 90]), puls: stunde14([70, 72, 74, 76]), bodyBattery: stunde14([50, 48, 46, 44]), schritte: stunde14([100, 200, 0, 50]) };
 
-async function konto(t, { leer = false } = {}) {
+async function konto(t, { leer = false, verbindung = garminVerbindung } = {}) {
   const [u] = await db.insert(users).values({ email: `gle-${Date.now()}-${process.pid}-${++nr}@example.invalid`, name: "L" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
-  await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: encrypt("zugang"), externalId: `gle-${process.pid}-${nr}`, meta: { weg: "offiziell" }, expiresAt: new Date(Date.now() + 86_400_000) });
-  // Kein Abruf, weder alt noch neu: was hier hinausgeht, ist ein Fehler.
+  if (verbindung) await db.insert(connections).values(await verbindung(u.id));
+  // Kein Abruf: was hier hinausgeht, ist ein Fehler.
   globalThis.fetch = async (url) => {
     throw new Error(`unerwarteter Abruf: ${url}`);
   };
-  globalThis.__garminSitzung = async () => {
-    throw new Error("alter Weg benutzt");
-  };
   t.after(async () => {
     globalThis.fetch = echtesFetch;
-    delete globalThis.__garminSitzung;
     await db.delete(users).where(eq(users.id, u.id));
   });
   if (leer) return u.id;
@@ -80,19 +67,17 @@ async function konto(t, { leer = false } = {}) {
   return u.id;
 }
 
-test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => {
+const GIBT_ES_NICHT = /Trainingsstatus, Readiness, Prognosen und Bestleistungen gibt Garmin nicht weiter\.$/;
+
+test("jede Kategorie antwortet ohne Abruf", async (t) => {
   const userId = await konto(t);
   const frage = (category, mehr = {}) => executeLiveGarminTool(userId, { category, ...mehr });
   const erwartet = {
-    training_status: [/VO2max Lauf 52/, /Trainingsstatus, Readiness, Prognosen und Bestleistungen gibt Garmin .* nicht weiter/],
-    all: [/VO2max Lauf 52/, /FTP 260 W/, /8123 Schritte/],
+    training_status: [/VO2max Lauf 52/, GIBT_ES_NICHT],
+    all: [/VO2max Lauf 52/, /FTP 260 W/, /8123 Schritte/, GIBT_ES_NICHT],
     thresholds: [/Schwellenpuls Lauf 171 bpm/, /FTP 260 W/],
-    readiness: [/Training Readiness .* nicht weiter/, /kein Fehler/],
-    race_predictions: [/Wettkampfprognosen .* nicht weiter/],
-    records: [/Bestleistungen .* nicht weiter/],
     nutrition_log: [/2.140 kcal, 260 g Kohlenhydrate, 118 g Protein, 61 g Fett/, /07:00 620 kcal \(31 g Protein\)/, /nicht dazuzählen/],
     blood_pressure: [new RegExp(`${heute}: 07:10 118/76 mmHg \\(Puls 52\\), 20:30 121/78 mmHg\\n${gestern}: 124/79 mmHg`)],
-    profile_settings: [/nicht weiter/],
     sleep: [/Schlaf .*: 7\.4 h/, /80/, /Von 22:41 bis 06:12, wach um 03:10 \(8 Min\)/, /Hauttemperatur \+0\.4 °C/],
     hrv: [/61 ms, im besten 5-Minuten-Abschnitt 92 ms/],
     resting_heart_rate: [/47 bpm/],
@@ -118,6 +103,29 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
   assert.match(await frage("resting_heart_rate", { days: 7 }), /\(2 Tage\): Ø 48 bpm, tiefster 47, höchster 49/);
   assert.match(await frage("activity_splits", { activityId: 7000 }), /"Dauerlauf"[^]*Aufzeichnung dazu ist noch nicht da/);
   assert.match(await frage("activity_splits", { activityId: 1 }), /Keine passende/);
+  // Modelle rufen auch auf, was nicht in der Liste steht: dann das, was gilt, statt einer Fehlersuche.
+  const readiness = await frage("readiness");
+  assert.match(readiness, /^Die Kategorie "readiness" gibt es nicht\. .*Training Readiness, .* gibt Garmin nicht weiter; das ist kein Fehler/);
+  assert.match(readiness, /schick den Athleten nicht auf Fehlersuche/);
+});
+
+test("ein Tag von frueher: was damals gespeichert wurde, bleibt lesbar", async (t) => {
+  const userId = await konto(t);
+  await db.insert(garminMetrics).values({ userId, date: gestern, payload: { ...leererSnapshot(gestern), vo2maxRunning: 51, readinessScore: 61, race5kSec: 1260 } });
+  const text = await executeLiveGarminTool(userId, { category: "all", date: gestern });
+  assert.match(text, /VO2max Lauf 51 \| Training Readiness 61\/100 \| Garmin-Prognose \(Laufen\): 5 km 21:00/);
+  assert.doesNotMatch(text, /gibt Garmin nicht weiter/, "neben einer Readiness waere der Satz falsch");
+});
+
+test("ohne Verbindung, oder nur mit der alten: der Weg zu neuen Werten statt «kommt von selbst»", async (t) => {
+  const ohne = await konto(t, { leer: true, verbindung: null });
+  assert.equal(await executeLiveGarminTool(ohne, { category: "sleep" }), "Garmin ist nicht verbunden. Verbinden geht unter Verbindungen.");
+  const alt = await konto(t, { verbindung: alteGarminVerbindung });
+  for (const category of ["sleep", "all", "garmin_plan"]) {
+    const text = await executeLiveGarminTool(alt, { category, date: heute });
+    assert.ok(text.startsWith(GARMIN_NEU_VERBINDEN), category);
+    assert.doesNotMatch(text, /von selbst/, category);
+  }
 });
 
 test("die Frage nach den Runden bekommt jede, auch bei 60", async (t) => {

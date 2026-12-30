@@ -116,10 +116,8 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
 
     const entfernt: string[] = [];
     const fehler: string[] = [];
-    // SEQUENZIELL, nicht Promise.all: jeder Aufruf baut eine Garmin-Sitzung
-    // auf, und parallele Requests sind genau das Muster, auf das die
-    // Anti-Bot-Erkennung anspringt — in diesem Projekt schon einmal nach zwei
-    // Versuchen.
+    // SEQUENZIELL, nicht Promise.all: Garmin begrenzt, wie schnell Anfragen
+    // aufeinander folgen duerfen (lib/garminTraining.ts mitGeduld).
     for (const e of altlasten) {
       const result = await entferneAusKalender(userId, e.scheduleId!);
       if (result.ok) {
@@ -127,7 +125,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
         continue;
       }
       fehler.push(`"${e.titel}": ${result.error}`);
-      // Beim ersten Fehler abbrechen: laeuft die Sitzung nicht mehr oder
+      // Beim ersten Fehler abbrechen: gilt der Zugang nicht mehr oder
       // greift das Rate-Limit, scheitern die folgenden genauso.
       break;
     }
@@ -215,7 +213,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
         garminScheduleId: workout.garminScheduleId,
       });
       antworten.push(result.ok ? `${wer(workout)} wurde von der Uhr entfernt.` : `${wer(workout)}: Entfernen von der Uhr fehlgeschlagen: ${result.error}`);
-      // Laeuft die Sitzung nicht mehr oder greift das Rate-Limit, scheitert
+      // Gilt der Zugang nicht mehr oder greift das Rate-Limit, scheitert
       // die zweite genauso — und jeder weitere Versuch reizt Garmins Sperre.
       if (!result.ok && result.rateLimited) break;
     }

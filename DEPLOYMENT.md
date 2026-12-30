@@ -275,8 +275,7 @@ Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 Gebaut am 22.12.2026, live seit dem 22.12.2026. **Am echten Garmin bestätigt** (Fynns Konto): verbinden, die
 Nacht, die Tageswerte, Trainings nach Garmin Connect. **Noch nicht bestätigt**, nur an nachgebauten Lieferungen
 geprüft: Runden, Zonen, Strecke und Sätze aus der Originaldatei, die Arten vom 23.12.2026 (unten «neu») und
-Strecken auf die Uhr. Ohne die Schlüssel unten gibt es nur den alten Weg mit Benutzername und Passwort. Die
-Reihenfolge zählt.
+Strecken auf die Uhr. Ohne die Schlüssel unten lässt sich Garmin nicht verbinden. Die Reihenfolge zählt.
 
 1. **Migration `0127_garmin_push_eingang` in Produktion**, vorher `scripts/db-sicherung.ts`. Erst danach der Code.
 2. **App im Garmin-Portal anlegen.** Rückadresse (Redirect URI): `<APP_URL>/api/connections/garmin/callback`.
@@ -368,7 +367,7 @@ Reihenfolge zählt.
 ## 10d. Zwift und MyWhoosh (Indoor-Plattformen)
 
 **Keine Vercel-Konfiguration nötig** — kein API-Schlüssel, kein Partnerprogramm. Beide
-laufen über E-Mail und Passwort, wie Garmin. Der Athlet trägt sie auf `/verbindungen`
+laufen über E-Mail und Passwort. Der Athlet trägt sie auf `/verbindungen`
 selbst ein; das Passwort wird **nicht gespeichert**, nur das zurückkommende Token
 (verschlüsselt im Vault).
 

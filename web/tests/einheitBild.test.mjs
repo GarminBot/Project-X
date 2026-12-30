@@ -7,7 +7,7 @@
 //      Rueckmeldung des Coachs; stuende dort "Ø 154 bpm" und im Bild "Ø 156",
 //      waere eines davon falsch, ohne dass ein Fehler auftritt.
 //   2. Ein Verlauf, der falsch gelesen wird: Pace verkehrt herum, eine
-//      Ampelpause als Sprint, Garmins Zeitstempel statt der Stoppuhr.
+//      Ampelpause als Sprint.
 //   3. Fremde Abrufe beim Rendern: Satori holt fuer fehlende Zeichen selbst
 //      nach (Emoji von einem CDN, Schriften von Google). Der Name einer Einheit
 //      geht niemanden etwas an.
@@ -19,7 +19,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-const { verlaufAusGarmin, verlaufAusApple, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
+const { verlaufAusReihen, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
 const { bildDaten, hatBildInhalt, zeileText, nurSchrift, sportName, MAX_RUNDEN } = await import("../lib/einheitBildDaten.ts");
 const { belastungDerEinheit, activityLoad } = await import("../lib/trainingLoad.ts");
 const { baueRoute } = await import("../lib/route.ts");
@@ -64,40 +64,26 @@ const EINSTELLUNGEN = { lthrRun: 183, lthrRide: 149 };
 // Dieselbe synthetische Runde bei Kuenten wie in kartenHintergrund.test.mjs.
 const ROUTE = baueRoute(Array.from({ length: 12 }, (_, i) => ({ lat: 47.42 + i * 0.0009, lon: 8.28 + i * 0.0004 })), "garmin");
 
-/** Eine Garmin-Detailantwort in der Form, die das Live-Werkzeug liest. */
-function garminAntwort(punkte, { mitDauer = true, mitStempel = true } = {}) {
-  const schluessel = [
-    ...(mitStempel ? ["directTimestamp"] : []),
-    ...(mitDauer ? ["sumDuration"] : []),
-    "directHeartRate",
-    "directSpeed",
-    "directPower",
-    "directElevation",
-  ];
-  return {
-    metricDescriptors: schluessel.map((key, metricsIndex) => ({ key, metricsIndex, unit: { key: "x" } })),
-    activityDetailMetrics: punkte.map((p) => ({
-      metrics: [
-        ...(mitStempel ? [p.stempel] : []),
-        ...(mitDauer ? [p.sek] : []),
-        p.puls,
-        p.ms,
-        p.watt,
-        p.hoehe,
-      ],
-    })),
-    geoPolylineDTO: null,
-  };
-}
+const SCHEIBE = 8;
+/** Der Verlauf, wie er in activities.workout_series steht: feste Scheiben, die Strecke je Scheibe. */
+const serie = (punkte) => ({
+  schrittSek: SCHEIBE,
+  startAt: "x",
+  reihen: {
+    heartRate: punkte.map((p) => p.puls),
+    distance: punkte.map((p) => (p.ms == null ? null : p.ms * SCHEIBE)),
+    power: punkte.map((p) => p.watt),
+    altitude: punkte.map((p) => p.hoehe),
+  },
+});
 
 /** Ein Lauf ueber 54 Minuten: 10 min locker, 20 min schnell, Rest locker — mit einer Pause. */
 function laufPunkte() {
   const punkte = [];
-  for (let s = 0; s <= 3253; s += 8) {
+  for (let s = 0; s <= 3253; s += SCHEIBE) {
     const schnell = s >= 850 && s < 2050;
     const pause = s >= 2400 && s < 2480; // Ampel: steht
     punkte.push({
-      stempel: 1792950000000 + s * 1000 + (s > 2400 ? 300_000 : 0), // Uhr laeuft in der Pause weiter
       sek: s,
       puls: schnell ? 170 : 130,
       ms: pause ? 0 : schnell ? 4.1 : 2.6,
@@ -110,26 +96,11 @@ function laufPunkte() {
 
 // ── 1. Der Verlauf ─────────────────────────────────────────────────────────
 
-test("Garmins Verlauf wird gelesen — die Stoppuhr vor dem Zeitstempel", async (t) => {
-  await t.test("sumDuration ist die Zeitachse, Pausen stehen nicht als Luecke darauf", () => {
-    const v = verlaufAusGarmin(garminAntwort(laufPunkte()));
-    assert.ok(v);
-    assert.equal(v.sek[v.sek.length - 1], 3248, "die Zeitachse endet nicht bei der Stoppuhr");
-    assert.equal(v.puls.length, v.sek.length);
-  });
-
-  await t.test("ohne sumDuration der Zeitstempel, relativ zum Start", () => {
-    const v = verlaufAusGarmin(garminAntwort(laufPunkte(), { mitDauer: false }));
-    assert.ok(v);
-    assert.equal(v.sek[0], 0);
-    assert.ok(v.sek[v.sek.length - 1] > 3248 + 200, "die Pause muesste auf der Uhrzeit-Achse stehen");
-  });
-
-  await t.test("ohne jede Zeit gleichmaessig ueber die Dauer der Einheit", () => {
-    const v = verlaufAusGarmin(garminAntwort(laufPunkte(), { mitDauer: false, mitStempel: false }), 3240);
-    assert.ok(v);
-    assert.equal(Math.round(v.sek[v.sek.length - 1]), 3240);
-    assert.equal(verlaufAusGarmin(garminAntwort(laufPunkte(), { mitDauer: false, mitStempel: false })), null);
+test("der gespeicherte Verlauf wird gelesen", async (t) => {
+  await t.test("die Zeitachse ist Scheibe mal Laenge", () => {
+    const v = verlaufAusReihen(serie(laufPunkte()));
+    assert.equal(v.sek[v.sek.length - 1], 3248);
+    for (const r of [v.puls, v.tempo, v.watt, v.hoehe]) assert.equal(r.length, v.sek.length);
   });
 
   await t.test("Messfehler werden Luecken, keine Spitzen", () => {
@@ -137,55 +108,53 @@ test("Garmins Verlauf wird gelesen — die Stoppuhr vor dem Zeitstempel", async 
     p[3].puls = 0;
     p[4].puls = 312;
     p[5].ms = 99;
-    const v = verlaufAusGarmin(garminAntwort(p));
+    const v = verlaufAusReihen(serie(p));
     assert.equal(v.puls[3], null);
     assert.equal(v.puls[4], null);
     assert.equal(v.tempo[5], null);
   });
 
-  await t.test("eine leere oder fremde Antwort ist kein Verlauf", () => {
-    assert.equal(verlaufAusGarmin(null), null);
-    assert.equal(verlaufAusGarmin({ metricDescriptors: [], activityDetailMetrics: [] }), null);
-    assert.equal(verlaufAusGarmin("Fehler"), null);
+  await t.test("eine leere oder fremde Zeile ist kein Verlauf", () => {
+    for (const leer of [null, undefined, "Fehler", {}, { schrittSek: 5, startAt: "x", reihen: {} }]) assert.equal(verlaufAusReihen(leer), null);
   });
 });
 
 test("die Geschwindigkeit wird gegen den Schnitt der Zeile geprueft", async () => {
   const { stimmeTempoAb } = await import("../lib/einheitVerlauf.ts");
-  const v = verlaufAusGarmin(garminAntwort(laufPunkte()));
+  const v = verlaufAusReihen(serie(laufPunkte()));
   // 10.14 km in 54 min sind 3.13 m/s; die Reihe liegt im Mittel bei rund 3.2.
   const soll = 10140 / (54 * 60);
   assert.equal(stimmeTempoAb(v, soll), v, "eine passende Reihe bleibt unangetastet");
-  const zehnfach = { ...v, tempo: v.tempo.map((w) => (w == null ? null : w * 10)) };
-  const geheilt = stimmeTempoAb(zehnfach, soll);
-  assert.ok(Math.abs(geheilt.tempo[200] - v.tempo[200]) < 1e-9, "dm/s statt m/s wird umgerechnet");
-  const unsinn = { ...v, tempo: v.tempo.map((w) => (w == null ? null : w * 3)) };
-  assert.equal(stimmeTempoAb(unsinn, soll).tempo, null, "eine Reihe, die zu keiner Einheit passt, faellt weg");
+  for (const faktor of [0.3, 3, 10]) {
+    const unsinn = { ...v, tempo: v.tempo.map((w) => (w == null ? null : w * faktor)) };
+    const nachher = stimmeTempoAb(unsinn, soll);
+    assert.equal(nachher.tempo, null, `${faktor}-fach: eine Reihe, die nicht zur Einheit passt, faellt weg`);
+    assert.equal(nachher.puls, v.puls, "der Puls bleibt");
+  }
   assert.equal(stimmeTempoAb(v, null), v, "ohne Distanz nichts zu pruefen");
-  assert.match(lies("../lib/einheitBildAblauf.ts"), /stimmeTempoAb\(await holeVerlauf\(/, "der Ablauf prueft den Verlauf nicht mehr");
+  assert.match(lies("../lib/einheitBildAblauf.ts"), /stimmeTempoAb\(waehleVerlauf\(/, "der Ablauf prueft den Verlauf nicht mehr");
 });
 
-test("Apples gespeicherter Verlauf: Strecke je Scheibe wird zur Geschwindigkeit", () => {
-  const v = verlaufAusApple({ schrittSek: 5, startAt: "x", reihen: { heartRate: [120, 121, null, 125], distance: [15, 15, 0, 16], power: [250, 260, 0, 255] } });
+test("Strecke je Scheibe wird zur Geschwindigkeit; ohne Hoehe keine Hoehenkurve", () => {
+  const v = verlaufAusReihen({ schrittSek: 5, startAt: "x", reihen: { heartRate: [120, 121, null, 125], distance: [15, 15, 0, 16], power: [250, 260, 0, 255] } });
   assert.deepEqual(v.sek, [0, 5, 10, 15]);
   assert.equal(v.tempo[0], 3);
   assert.equal(v.puls[2], null);
   assert.equal(v.hoehe, null);
-  assert.equal(verlaufAusApple(null), null);
   // Aus der Datei der Uhr (Garmin, COROS) kommt auch die Hoehe — und damit die Kurve im Bild.
   const n = 600;
-  const mitHoehe = verlaufAusApple({
+  const mitHoehe = verlaufAusReihen({
     schrittSek: 1,
     startAt: "x",
     reihen: { heartRate: Array(n).fill(140), distance: Array(n).fill(3), altitude: Array.from({ length: n }, (_, i) => 440 + i / 10) },
   });
   assert.equal(mitHoehe.hoehe[599], 499.9);
   assert.deepEqual(kurvenAusVerlauf(mitHoehe, "run").kurven.map((k) => k.art), ["pace", "puls", "hoehe"]);
-  assert.equal(verlaufAusApple({ schrittSek: 0, startAt: "x", reihen: { heartRate: [1, 2] } }), null);
+  assert.equal(verlaufAusReihen({ schrittSek: 0, startAt: "x", reihen: { heartRate: [1, 2] } }), null);
 });
 
 test("die Kurven: Reihenfolge, Pace aus der Geschwindigkeit, Stehen ist eine Luecke", async (t) => {
-  const v = verlaufAusGarmin(garminAntwort(laufPunkte()));
+  const v = verlaufAusReihen(serie(laufPunkte()));
 
   await t.test("Lauf: Pace, Puls, Leistung, Hoehe — in dieser Reihenfolge", () => {
     const { kurven, dauerSek } = kurvenAusVerlauf(v, "run");
@@ -215,7 +184,7 @@ test("die Kurven: Reihenfolge, Pace aus der Geschwindigkeit, Stehen ist eine Lue
 
   await t.test("flach heisst keine Hoehenkurve, ohne Watt keine Leistung", () => {
     const p = laufPunkte().map((x) => ({ ...x, hoehe: 400 + (x.sek % 2), watt: null }));
-    const arten = kurvenAusVerlauf(verlaufAusGarmin(garminAntwort(p)), "run").kurven.map((k) => k.art);
+    const arten = kurvenAusVerlauf(verlaufAusReihen(serie(p)), "run").kurven.map((k) => k.art);
     assert.deepEqual(arten, ["pace", "puls"]);
   });
 
@@ -376,7 +345,7 @@ test("Pace steht kopfueber: die schnellere (kleinere) Zahl liegt oben", async ()
 test("das fertige Bild: ohne Kartendienst mit der Spur, ohne einen einzigen fremden Abruf", async () => {
   const { einheitAlsBild, BILD_BREITE } = await import("../lib/einheitBild.ts");
   const { default: sharp } = await import("sharp");
-  const v = verlaufAusGarmin(garminAntwort(laufPunkte()));
+  const v = verlaufAusReihen(serie(laufPunkte()));
   const { kurven, dauerSek } = kurvenAusVerlauf(v, "run");
   const d = bildDaten({ einheit: { ...LAUF, title: "Künten Laufen 🏃" }, detail: DETAIL, route: ROUTE, kurven, dauerSek, belastung: 65 });
 
@@ -415,40 +384,20 @@ test("das fertige Bild: ohne Kartendienst mit der Spur, ohne einen einzigen frem
   assert.ok(info.height - 1 - letzte <= 70, `${info.height - 1 - letzte} px leerer Grund unter dem Fuss — zuschneiden greift nicht`);
 });
 
-test("der Ablauf faellt nie: ohne Inhalt null, Garmin-Verlauf aus der Live-Schnittstelle", async (t) => {
-  const { holeVerlauf } = await import("../lib/einheitBildAblauf.ts");
+test("der Ablauf: der Verlauf der Zeile, sonst der ihres Zwillings", async (t) => {
+  const { waehleVerlauf } = await import("../lib/einheitBildAblauf.ts");
+  const apple = { ...LAUF, id: "apple", source: "Apple Health", externalId: null };
+  const eigene = serie(laufPunkte());
+  const zwilling = { schrittSek: 10, startAt: "x", reihen: { heartRate: Array(40).fill(150), distance: Array(40).fill(30) } };
 
-  await t.test("Garmin: ein Abruf der Detail-Antwort mit Verlauf, ohne Spur", async () => {
-    const pfade = [];
-    globalThis.__garminRohAny = async (_u, pfad, query) => {
-      pfade.push({ pfad, query });
-      return garminAntwort(laufPunkte());
-    };
-    try {
-      const v = await holeVerlauf("u", LAUF, [LAUF], new Map());
-      assert.ok(v?.puls, "kein Verlauf");
-      assert.equal(pfade.length, 1);
-      assert.equal(pfade[0].pfad, "/activity-service/activity/24806497075/details");
-      assert.equal(pfade[0].query.maxPolylineSize, "0", "die Spur liegt schon in der Datenbank");
-    } finally {
-      delete globalThis.__garminRohAny;
-    }
+  await t.test("zuerst die Zeile, deren Zahlen im Bild stehen", () => {
+    const v = waehleVerlauf(LAUF, [apple, LAUF], new Map([["lauf", eigene], ["apple", zwilling]]));
+    assert.equal(v.sek[v.sek.length - 1], 3248);
   });
 
-  await t.test("wirft Garmin, kommt der naechste Zwilling dran — und am Ende null statt eines Fehlers", async () => {
-    globalThis.__garminRohAny = async () => {
-      throw new Error("Garmin gesperrt");
-    };
-    const apple = { ...LAUF, id: "apple", source: "Apple Health", externalId: null };
-    const serie = { schrittSek: 10, startAt: "x", reihen: { heartRate: Array(40).fill(150), distance: Array(40).fill(30) } };
-    try {
-      const v = await holeVerlauf("u", LAUF, [LAUF, apple], new Map([["apple", serie]]));
-      assert.ok(v, "der Apple-Zwilling haette den Verlauf geliefert");
-      assert.equal(v.tempo[0], 3);
-      assert.equal(await holeVerlauf("u", LAUF, [LAUF], new Map()), null);
-    } finally {
-      delete globalThis.__garminRohAny;
-    }
+  await t.test("hat sie keinen, kommt der Zwilling dran — und am Ende null", () => {
+    assert.equal(waehleVerlauf(LAUF, [LAUF, apple], new Map([["lauf", null], ["apple", zwilling]])).tempo[0], 3);
+    assert.equal(waehleVerlauf(LAUF, [LAUF, apple], new Map()), null);
   });
 
   await t.test("die Rueckmeldung ruft den Ablauf, und der Rueckfall ist das Streckenbild", () => {

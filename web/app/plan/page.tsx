@@ -74,7 +74,7 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
-import { streckenMoeglich } from "@/lib/garminWeg";
+import { istOffiziell, streckenMoeglich } from "@/lib/garminWeg";
 import { beschwerdenHinweise } from "@/lib/beschwerden";
 import { torOffen, torText } from "@/lib/aufnahme";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
@@ -347,7 +347,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   // Uhr: Garmin verbunden, Auto-Push aus, Einheiten warten — dann sagt die
   // Seite, dass es dafuer eine Einstellung gibt.
-  const garmin = (await getConnections(user.sub)).find((c) => c.provider === "garmin");
+  // Eine Zeile aus der Zeit des Passwort-Logins zaehlt nicht: dorthin geht nichts mehr.
+  const garmin = (await getConnections(user.sub)).find((c) => c.provider === "garmin" && istOffiziell(c));
   const autoPushOn = Boolean((garmin?.meta as { autoPushWorkouts?: boolean } | null)?.autoPushWorkouts);
   const pendingWatchCount = tage.filter((p) => p.watchStatus === "pending_approval").length;
   const showAutoPushHint = Boolean(garmin) && !autoPushOn && pendingWatchCount > 0;

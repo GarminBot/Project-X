@@ -137,7 +137,7 @@ test("Verdrahtung: Planlauf, beide Chat-Wege, Kontext", () => {
   assert.match(coach, /radBestwerteZeile\(params\.radBestwerte\)/);
 });
 
-test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeufe und Strava bleiben", async (t) => {
+test("Gegen die Datenbank: die Pflege rechnet die Kurven von Garmin und Apple, Laeufe und Strava bleiben", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
   const { users, activities } = await import("../db/schema.ts");
@@ -154,23 +154,30 @@ test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeuf
       .insert(activities)
       .values({ userId: u.id, date: "2026-11-15", title: "Ausfahrt", type: "Radfahren", durationMin: 60, source: "Apple Health", avgWatts: 210, workoutSeries: { schrittSek: 5, startAt: "2026-11-15T08:00:00Z", reihen: { power } } })
       .returning();
+    // Garmin, aus der Aufzeichnung im Sekundentakt: 40 Min 180 W, 20 Min 240 W.
+    const [garmin] = await db
+      .insert(activities)
+      .values({ userId: u.id, date: "2026-11-16", title: "Rolle", type: "cycling", durationMin: 60, source: "Garmin", externalId: `garmin-${u.id}`, avgWatts: 200, workoutSeries: { schrittSek: 1, startAt: "2026-11-16T08:00:00Z", reihen: { power: [...Array(2400).fill(180), ...Array(1200).fill(240)] } } })
+      .returning();
     const [ohneVerlauf] = await db.insert(activities).values({ userId: u.id, date: "2026-11-14", title: "Rolle", type: "Radfahren", durationMin: 45, source: "Apple Health", avgWatts: 180 }).returning();
     const [lauf] = await db.insert(activities).values({ userId: u.id, date: "2026-11-13", title: "Lauf", type: "running", durationMin: 50, source: "Apple Health", avgWatts: 260 }).returning();
     const [strava] = await db.insert(activities).values({ userId: u.id, date: new Date().toISOString().slice(0, 10), title: "Ride", type: "Ride", durationMin: 60, source: "Strava", externalId: "123", avgWatts: 190, deviceWatts: true }).returning();
 
     // Ohne Luft im Zeitbudget holt die Pflege nichts.
-    assert.equal(await pflegeLeistungskurven(u.id, { heute, bisMs: Date.now() - 1 }), "Leistungskurven: 0 gerechnet, 0 ohne brauchbaren Verlauf, 2 offen");
-    const text = await pflegeLeistungskurven(u.id, { heute });
-    assert.equal(text, "Leistungskurven: 1 gerechnet, 1 ohne brauchbaren Verlauf, 0 offen");
+    assert.equal(await pflegeLeistungskurven(u.id, { heute, bisMs: Date.now() - 1 }), "Leistungskurven: 0 gerechnet, 0 ohne brauchbaren Verlauf, 3 offen");
+    assert.equal(await pflegeLeistungskurven(u.id, { heute }), "Leistungskurven: 2 gerechnet, 0 ohne brauchbaren Verlauf, 1 offen", "je Lauf zwei, die neuesten zuerst");
+    assert.equal(await pflegeLeistungskurven(u.id, { heute }), "Leistungskurven: 0 gerechnet, 1 ohne brauchbaren Verlauf, 0 offen");
     const zeile = async (id) => (await db.select().from(activities).where(eq(activities.id, id)))[0];
     assert.deepEqual((await zeile(fahrtA.id)).leistungskurve, { bestwerte: { 300: 320, 1200: 230, 3600: 210 }, quelle: "apple" });
+    assert.deepEqual((await zeile(garmin.id)).leistungskurve, { bestwerte: { 300: 240, 1200: 240, 3600: 200 }, quelle: "garmin" });
     assert.deepEqual((await zeile(ohneVerlauf.id)).leistungskurve, { bestwerte: {}, quelle: "apple" }, "geholt, kein Verlauf: nicht nochmal");
     assert.equal((await zeile(lauf.id)).leistungskurve, null, "ein Lauf mit Laufwatt ist keine Fahrt");
     assert.equal((await zeile(strava.id)).leistungskurve, null, "aus Strava-Daten wird nichts gerechnet, auch nicht mit Leistungsmesser");
     assert.equal(await pflegeLeistungskurven(u.id, { heute }), null, "nichts mehr offen");
     const b = radBestwerte(await getLeistungskurven(u.id, "2026-08-19"), heute);
     assert.equal(b.p5?.watt, 320);
-    assert.equal(b.fahrten, 1);
+    assert.equal(b.p20?.watt, 240);
+    assert.equal(b.fahrten, 2);
   } finally {
     await db.delete(users).where(eq(users.id, u.id));
   }

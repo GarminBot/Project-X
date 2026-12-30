@@ -26,8 +26,7 @@ const { athleteProfiles, connections, users } = await import("../db/schema.ts");
 const { decrypt, encrypt } = await import("../lib/vault.ts");
 const { exchangeGarminCode, garminAuthorizeUrl, VERLAUF_ARTEN } = await import("../lib/garmin.ts");
 const { frischesToken, NichtVerbundenError } = await import("../lib/anbieterZugang.ts");
-const { getConnection, getVerbundeneApps, merkeSyncSpur, setGarminAutoPush, setzeGarminMeta } = await import("../lib/repo.ts");
-const { GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT } = await import("../lib/garminWeg.ts");
+const { einmalJeTag, getConnection, getVerbundeneApps, merkeSyncSpur, setGarminAutoPush, setzeGarminMeta } = await import("../lib/repo.ts");
 const g = await import("../lib/garminOffiziell.ts");
 after(() => db.$client.end?.());
 
@@ -108,7 +107,7 @@ test("nennt Garmin die Freigaben gerade nicht, wird trotzdem verbunden — und n
 });
 
 test("Wechsel vom alten Weg: Einstellung bleibt, Sperre und Fehler nicht", async (t) => {
-  const userId = await konto(t, { meta: { autoPushWorkouts: true, letzteLieferung: { at: "x", anzahl: 3 }, fehlerSeit: "2026-12-01T00:00:00Z", sperreBis: "morgen" } });
+  const userId = await konto(t, { meta: { autoPushWorkouts: true, letzteLieferung: { at: "x", anzahl: 3 }, fehlerSeit: "2026-12-01T00:00:00Z", gesperrtBis: "2099-01-01T00:00:00Z" } });
   await assert.rejects(() => frischesToken(userId, "garmin"), NichtVerbundenError, "das Paket des alten Wegs ist kein Token");
   garmin(t);
   await g.verbindeOffiziell(userId, TOKEN);
@@ -116,20 +115,24 @@ test("Wechsel vom alten Weg: Einstellung bleibt, Sperre und Fehler nicht", async
   assert.equal(meta.autoPushWorkouts, true);
   assert.equal(meta.letzteLieferung.anzahl, 3);
   assert.equal(meta.fehlerSeit, undefined);
-  assert.equal(meta.sperreBis, undefined);
+  assert.equal(meta.gesperrtBis, undefined);
 });
 
-test("ob jemand noch am Passwort haengt, weiss auch der Coach, bis zur Umstellung und nicht laenger", async (t) => {
+test("fuer den Coach ist Garmin nur verbunden, solange der Zugang gilt", async (t) => {
+  // Am 28.12.2026 schrieb ein Athlet «Gemacht», und der Coach bestaetigte: «Gut, dann läuft es ab jetzt
+  // direkt über Garmin». Das Verbinden war gescheitert, der Coach sah nur die alte Zeile.
   const userId = await konto(t, { meta: { autoPushWorkouts: true } });
-  const anderer = await konto(t, { meta: { weg: "offiziell" }, externalId: eindeutig() });
-  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", GARMIN_PER_PASSWORT]);
-  assert.deepEqual([...(await getVerbundeneApps(anderer))].sort(), ["garmin", GARMIN_UMGESTELLT]);
+  await db.insert(connections).values({ userId, provider: "polar", accessTokenEnc: encrypt("x") });
+  assert.deepEqual([...(await getVerbundeneApps(userId))], ["polar"], "eine Zeile aus der Zeit des Passworts");
   garmin(t, { id: eindeutig() });
   await g.verbindeOffiziell(userId, TOKEN);
-  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", GARMIN_UMGESTELLT]);
+  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", "polar"]);
   await setzeGarminMeta(userId, { garminBeendetAm: new Date().toISOString() });
-  assert.deepEqual([...(await getVerbundeneApps(userId))], ["garmin"], "bei Garmin getrennt: dann hat es nicht «geklappt»");
-  assert.deepEqual([...(await getVerbundeneApps(await konto(t)))], [], "ohne Garmin auch kein Passwort");
+  assert.deepEqual([...(await getVerbundeneApps(userId))], ["polar"], "Garmin hat den Zugang beendet");
+  garmin(t, { id: eindeutig() });
+  await g.verbindeOffiziell(userId, TOKEN);
+  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", "polar"], "neu verbunden");
+  assert.deepEqual([...(await getVerbundeneApps(await konto(t)))], []);
 });
 
 test("60 Tage Verlauf: zwei Fenster je Art, lueckenlos, keines laenger als ein Monat", async (t) => {
@@ -217,6 +220,15 @@ test("der regelmaessige Lauf: fragt die Freigaben einmal am Tag, nennt was fehlt
   assert.ok(lastSyncedAt);
   assert.match(JSON.stringify(meta.letzterSync.teile), /ausgeschaltet: Trainings auf die Uhr/);
   assert.equal(meta.fehlerSeit, undefined);
+});
+
+test("einmalJeTag: einmal je Konto, Schluessel und Tag", async (t) => {
+  const userId = await konto(t, { meta: { gesperrtBis: null } });
+  assert.equal(await einmalJeTag(userId, "garmin", "garminRechteAm", "2026-12-01"), true);
+  assert.equal(await einmalJeTag(userId, "garmin", "garminRechteAm", "2026-12-01"), false, "am selben Tag nochmal");
+  assert.equal(await einmalJeTag(userId, "garmin", "andererSchluessel", "2026-12-01"), true);
+  assert.equal(await einmalJeTag(userId, "garmin", "garminRechteAm", "2026-12-02"), true, "am naechsten Tag wieder");
+  assert.equal((await getConnection(userId, "garmin")).meta.gesperrtBis, null, "die anderen Schluessel bleiben stehen");
 });
 
 test("die alten Schreibwege lassen die Marke stehen", async (t) => {

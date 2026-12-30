@@ -1,14 +1,13 @@
 // Selbsteinschaetzung von der Uhr (RPE + Gefuehl) — lib/garminActivityDetail.ts.
 //
 // Der gemeldete Fall (30.08.): "wird das RPE ausgewertet, das nach dem
-// Training auf der Uhr festgelegt wurde?" Antwort war NEIN — die Werte
-// stehen in der Vollansicht, die wir laengst abrufen, wurden aber nie
-// gelesen; activities.rpe kam ausschliesslich aus dem Chat. Dabei ist genau
+// Training auf der Uhr festgelegt wurde?" Antwort war NEIN;
+// activities.rpe kam ausschliesslich aus dem Chat. Dabei ist genau
 // dieser Wert das dritte Injury-Risk-Kriterium (5.3) und speist den
 // RPE-Trend in lib/overload.ts.
 //
-// Diese Tests halten fest: (1) die Skalen-Uebersetzung (directWorkoutRpe
-// 10-100 -> 1-10, directWorkoutFeel 0-100 -> fuenf Stufen) inkl. der
+// Diese Tests halten fest: (1) die Skalen-Uebersetzung (Anstrengung
+// 10-100 -> 1-10, Gefuehl 0-100 -> fuenf Stufen) inkl. der
 // Ablehnung fremder Werte; (2) in der Datenbank gewinnt IMMER die bewusste
 // Chat-Antwort gegen die beilaeufige Uhr-Eingabe — nie umgekehrt.
 import { test } from "node:test";
@@ -33,35 +32,31 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { leseSelbstEinschaetzung } = await import("../lib/garminActivityDetail.ts");
 
-// ── Skalen-Uebersetzung (reine Funktion, echte Antwortform) ────────────────
+// ── Skalen-Uebersetzung (reine Funktion) ───────────────────────────────────
 
-test("Garmins x10-Skala in summaryDTO: RPE 70 -> 7, Feel 75 -> 'stark'", () => {
-  const antwort = {
-    activityId: 123,
-    summaryDTO: { averageHR: 148, directWorkoutRpe: 70, directWorkoutFeel: 75 },
-  };
-  assert.deepEqual(leseSelbstEinschaetzung(antwort), { rpe: 7, gefuehl: "stark" });
+test("Garmins x10-Skala: Anstrengung 70 -> 7, Gefuehl 75 -> 'stark'", () => {
+  assert.deepEqual(leseSelbstEinschaetzung({ rpe: 70, gefuehl: 75 }), { rpe: 7, gefuehl: "stark" });
 });
 
 test("eine bereits unskalierte 1-9-Angabe wird unveraendert uebernommen", () => {
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 7 }).rpe, 7);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 7 }).rpe, 7);
 });
 
 test("Garmins Rohwert 10 ist RPE 1, nicht RPE 10 — und 100 ist RPE 10", () => {
   // 15.11.2026: acht lockere Einheiten (Puls 95–142) standen mit RPE 10 in der
   // Datenbank, weil die Zeile erst UEBER 10 teilte. Der Athlet hatte "1" getippt.
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 10 }).rpe, 1);
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 20 }).rpe, 2);
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 100 }).rpe, 10);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 10 }).rpe, 1);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 20 }).rpe, 2);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 100 }).rpe, 10);
 });
 
 test("0 heisst 'keine Angabe', und ein fremder Wert (150) wird verworfen statt geraten", () => {
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 0 }).rpe, null);
-  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 150 }).rpe, null);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 0 }).rpe, null);
+  assert.equal(leseSelbstEinschaetzung({ rpe: 150 }).rpe, null);
 });
 
 test("alle fuenf Gefuehls-Stufen, und ausserhalb 0-100 kein Wert", () => {
-  const stufe = (v) => leseSelbstEinschaetzung({ directWorkoutFeel: v }).gefuehl;
+  const stufe = (v) => leseSelbstEinschaetzung({ gefuehl: v }).gefuehl;
   assert.equal(stufe(0), "sehr schwach");
   assert.equal(stufe(25), "schwach");
   assert.equal(stufe(50), "normal");
@@ -70,12 +65,9 @@ test("alle fuenf Gefuehls-Stufen, und ausserhalb 0-100 kein Wert", () => {
   assert.equal(stufe(150), null);
 });
 
-test("ohne Eingabe beide null — und die gefuehlte Temperatur verwirrt nichts", () => {
-  // apparentTemp/feelsLikeTemperature sind andere Schluessel; die
-  // Kandidatenliste trifft nur exakte Feldnamen.
-  const r = leseSelbstEinschaetzung({ summaryDTO: { averageHR: 140 }, apparentTemp: 31, feelsLikeTemperature: 31 });
-  assert.deepEqual(r, { rpe: null, gefuehl: null });
-  assert.deepEqual(leseSelbstEinschaetzung(null), { rpe: null, gefuehl: null });
+test("ohne Eingabe beide null", () => {
+  assert.deepEqual(leseSelbstEinschaetzung({}), { rpe: null, gefuehl: null });
+  assert.deepEqual(leseSelbstEinschaetzung({ rpe: null, gefuehl: null }), { rpe: null, gefuehl: null });
 });
 
 // ── Datenbank: die Chat-Antwort gewinnt gegen die Uhr ──────────────────────

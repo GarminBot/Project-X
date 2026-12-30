@@ -296,9 +296,9 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
       (u) => gedaechtnisText(u),
     ),
     ausDemCoach("get_live_garmin_data", {
-      title: "Garmin live",
+      title: "Garmin im Detail",
       description:
-        "Live von Garmin lesen, was der Sync nicht ablegt: Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlafdetails, HRV, Stress, Body Battery, Zonen und Runden einer Einheit, ältere Historie, Ausrüstung, Garmins eigene Pläne. Erst die anderen Werkzeuge, dann live.",
+        "Was Garmin über die Tageswerte hinaus geschickt hat: VO2max, Schwellen, Schlafdetails, Stress und Body Battery Stunde für Stunde, Blutdruck, Essen aus Garmin Connect, Zonen, Runden und Verlauf einer Einheit, und was an einem Tag auf der Uhr liegt. Trainingsstatus, Readiness, Prognosen und Rekorde gibt Garmin nicht weiter. Erst die anderen Werkzeuge, dann dieses.",
       scope: LESEN,
       destructive: false,
       idempotent: true,

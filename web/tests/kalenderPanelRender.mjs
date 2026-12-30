@@ -6,17 +6,8 @@
 //
 // Kein Netz: die Server-Aktionen werden nur importiert, nie aufgerufen. Ihre
 // Module ziehen die Datenbank-Verbindung mit — nur die lokale, wie in jedem
-// DB-Test, und sie wird hier nie benutzt. Das Garmin-SDK laesst sich unter tsx
-// nicht laden (siehe garminPanelRender.mjs); kommt es ueber einen Import mit,
-// liefert das Laden eine Attrappe.
+// DB-Test, und sie wird hier nie benutzt.
 import { readFileSync } from "node:fs";
-import Module from "node:module";
-
-const echtLaden = Module._load;
-Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
-  return echtLaden.call(this, anfrage, ...rest);
-};
 
 for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
   if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");

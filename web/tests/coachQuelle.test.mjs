@@ -161,8 +161,9 @@ const naechte = (userId, source, heute = {}) =>
   db.insert(healthMetrics).values(
     Array.from({ length: 21 }, (_, i) => ({ userId, date: shiftIsoDate(HEUTE, -i), source, sleepHours: 7.5, restingHr: 48, hrv: 60 + (i % 3), ...(i === 0 ? heute : {}) })),
   );
+// Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
 const einheit = (userId, werte) =>
-  db.insert(activities).values({ userId, externalId: `quelle-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf", date: HEUTE, distanceKm: 8, durationMin: 45, avgHr: 142, ...werte });
+  db.insert(activities).values({ userId, externalId: `quelle-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf", date: HEUTE, distanceKm: 8, durationMin: 45, avgHr: 142, garminDetailAt: new Date(), ...werte });
 const verlauf = async (userId) =>
   (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, userId), eq(coachMessages.role, "assistant"))).orderBy(asc(coachMessages.createdAt))).map((m) => m.content);
 

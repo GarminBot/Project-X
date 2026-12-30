@@ -97,7 +97,7 @@ async function lauf(userId, mehr = {}) {
     .insert(activities)
     .values({
       userId, source: "Garmin", externalId: `h-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf", date: HEUTE,
-      distanceKm: 8, durationMin: 45, avgHr: 140, garminDetail: { maxHr: 155 }, ...mehr,
+      distanceKm: 8, durationMin: 45, avgHr: 140, garminDetail: { maxHr: 155 }, garminDetailAt: new Date(), ...mehr,
     })
     .returning({ id: activities.id });
   return a.id;
@@ -202,7 +202,7 @@ test("ein «du hast gesagt» belegen nur Werte, die von ihm stammen: weder ein g
 
 test("F-17: das Gerät liefert 10, die niedrigste Stufe → gespeichert wird 1, und die Nachricht kennt keine höchste Anstrengung", async () => {
   // Garmin zaehlt in Zehnerschritten: 10 ist Stufe 1.
-  const { rpe } = leseSelbstEinschaetzung({ directWorkoutRpe: 10, directWorkoutFeel: 75 });
+  const { rpe } = leseSelbstEinschaetzung({ rpe: 10, gefuehl: 75 });
   assert.equal(rpe, 1);
   const { id } = await athlet();
   const a = await lauf(id);

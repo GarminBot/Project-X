@@ -21,11 +21,13 @@ import type { Geschlecht } from "./geschlecht";
 const ZUM_KONTEXT: readonly { block: RegExp; regel: string }[] = [
   {
     block: /^## Kennzahlen deiner Uhr/m,
-    regel: "- VO2max, Wettkampfprognosen und Schwellenwerte unter \"## Kennzahlen deiner Uhr\" sind gemessen: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.",
+    // Trainingsstatus, Trainingsbereitschaft und Prognosen gibt Garmin nicht weiter; was davon
+    // noch dasteht, ist ein alter Stand und kein Urteil ueber heute.
+    regel: "- VO2max und Schwellenwerte unter \"## Kennzahlen deiner Uhr\" hat die Uhr gemessen: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.",
   },
   {
     block: /^## Wettkampfprognose/m,
-    regel: "- Wettkampfprognosen: Unter \"## Wettkampfprognose (unsere Rechnung aus den Läufen)\" steht unsere eigene Rechnung samt Grundlage, unter \"## Kennzahlen deiner Uhr\" gegebenenfalls die der Uhr. Das sind ZWEI Rechnungen: nenn sie getrennt (\"deine Uhr sagt …, unsere Rechnung aus deinen Läufen …\"), mittle sie nie, und erklär eine Abweichung aus der Grundlage — unsere Rechnung zieht bei wenig Umfang Halbmarathon und Marathon deutlich stärker ab. Bei unserer Rechnung nennst du die Spanne, nicht nur die eine Zeit. Rechne keine eigenen Zeiten dazu; alle gelten für eine flache Strecke. Die Grundlage sagt dir, was fehlt (Tempo, Wochenkilometer oder langer Lauf) — das ist der Hebel, wenn er schneller werden will.",
+    regel: "- Wettkampfprognosen: Unter \"## Wettkampfprognose (unsere Rechnung aus den Läufen)\" steht unsere eigene Rechnung samt Grundlage. Nennt er dir die Prognose seiner Uhr, sind das ZWEI Rechnungen: nenn sie getrennt (\"deine Uhr sagt …, unsere Rechnung aus deinen Läufen …\"), mittle sie nie, und erklär eine Abweichung aus der Grundlage — unsere Rechnung zieht bei wenig Umfang Halbmarathon und Marathon deutlich stärker ab. Bei unserer Rechnung nennst du die Spanne, nicht nur die eine Zeit. Rechne keine eigenen Zeiten dazu; alle gelten für eine flache Strecke. Die Grundlage sagt dir, was fehlt (Tempo, Wochenkilometer oder langer Lauf) — das ist der Hebel, wenn er schneller werden will.",
   },
   {
     block: /^## Renneinteilung/m,

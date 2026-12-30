@@ -1,36 +1,31 @@
-// Ohne Garmin-Verbindung gibt es keinen Garmin-Push — und keine Einheit, die
-// "Garmin-Sitzung abgelaufen" traegt. Mit einer abgelaufenen Sitzung dagegen
-// schon: dort stimmt die Meldung.
+// Ohne Garmin-Verbindung gibt es keinen Garmin-Push — und keine Einheit, an der
+// steht, der Zugang sei weg. Hat der Athlet den Zugang bei Garmin beendet, stimmt
+// die Meldung dagegen und bleibt.
 //
 // Am 29.10.2026 gefunden: Sabrina hat nur Apple Health verbunden. Der
 // Sammel-Push lief trotzdem (nach einem Neuaufbau mit forcePush), fand kein
-// Token und schrieb an sieben Einheiten "Garmin-Sitzung abgelaufen — bitte auf
-// /verbindungen neu mit Benutzername/Passwort verbinden". /plan zeigte das rot
-// mit "Erneut versuchen", ihr Tippen darauf kostete zwei Modellaufrufe fuer
-// die Uhr-Schritte, und der Morgengruss bat sie, eine Verbindung neu
-// anzumelden, die es nie gab.
+// Token und schrieb an sieben Einheiten "Garmin-Sitzung abgelaufen — bitte neu
+// verbinden". /plan zeigte das rot mit "Erneut versuchen", ihr Tippen darauf
+// kostete zwei Modellaufrufe fuer die Uhr-Schritte, und der Morgengruss bat sie,
+// eine Verbindung neu anzumelden, die es nie gab.
 //
-// Die Garmin-Sitzung ist eine Attrappe (globalThis.__garminSitzung, siehe
-// tests/hook.mjs), die hier mitzaehlt: ohne Verbindung darf sie nie gefragt werden.
+// Eine Zeile aus der Zeit des Passwort-Logins gilt ebenso als "nicht verbunden"
+// (lib/garminWeg.ts). Dass der Athlet neu verbinden muss, sagt ihm die
+// Ausfallmeldung einmal, nicht jede Einheit der Woche.
+//
+// Das Netz ist gesperrt und wird mitgezaehlt.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { alteGarminVerbindung, garminVerbindung, testUmgebung } from "./garminServer.mjs";
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split(String.fromCharCode(10))) {
-  if (zeile.startsWith("DATABASE_URL=")) {
-    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-  }
-}
-if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
-
-const { eq, inArray } = await import("drizzle-orm");
+testUmgebung();
+const { and, eq, inArray } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+const { GARMIN_NEU_VERBINDEN } = await import("../lib/garminWeg.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 const { hatGarminVerbindung } = await import("../lib/repo.ts");
 
@@ -40,27 +35,22 @@ globalThis.fetch = async (url) => {
   netz.push(String(url));
   throw new Error(`Netz ist in diesem Test gesperrt: ${url}`);
 };
-let sitzungen = 0;
-globalThis.__garminSitzung = async () => {
-  sitzungen++;
-  return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };
-};
 
 const konten = [];
 after(async () => {
   globalThis.fetch = echtesFetch;
-  delete globalThis.__garminSitzung;
   if (konten.length) await db.delete(users).where(inArray(users.id, konten));
+  await db.$client.end?.();
 });
 
 const heute = todayIsoZurich();
 // Der Sammel-Push schreibt nur den genauen Teil des Plans auf die Uhr, und der endet am
-// Sonntag (lib/planFenster.ts): "morgen" lag sonntags ausserhalb, und der Test mit der
-// abgelaufenen Sitzung war rot. Der Anker sagt, die naechste Woche sei geplant — der
-// Zustand jedes Kontos ab Sonntagabend —, dann liegt morgen an jedem Wochentag im Fenster.
+// Sonntag (lib/planFenster.ts): "morgen" lag sonntags ausserhalb. Der Anker sagt, die
+// naechste Woche sei geplant — der Zustand jedes Kontos ab Sonntagabend —, dann liegt
+// morgen an jedem Wochentag im Fenster.
 const { sonntagDerWoche, wochenplanungAb } = await import("../lib/planFenster.ts");
 const NAECHSTE_WOCHE_GEPLANT = wochenplanungAb(shiftIsoDate(sonntagDerWoche(heute), 1));
-const ABGELAUFEN = "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.";
+const BEENDET = "Garmin hat den Zugang beendet — bitte unter Verbindungen neu mit Garmin verbinden.";
 
 async function konto({ garmin = null } = {}) {
   const id = randomUUID();
@@ -68,9 +58,11 @@ async function konto({ garmin = null } = {}) {
   await db.insert(users).values({ id, email: `ohnegarmin-${id}@example.invalid`, name: "Sabrina" });
   await db.insert(athleteProfiles).values({ userId: id, timezone: "Europe/Zurich", planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
   await db.insert(connections).values({ userId: id, provider: "apple_health" });
-  if (garmin === "zugang") await db.insert(connections).values({ userId: id, provider: "garmin", accessTokenEnc: "test-zugang" });
-  // So legt setGarminAutoPush eine Zeile an, wenn es noch keine gibt: ohne Token.
-  if (garmin === "ohne-token") await db.insert(connections).values({ userId: id, provider: "garmin", meta: { autoPushWorkouts: true } });
+  if (garmin === "verbunden") await db.insert(connections).values(await garminVerbindung(id));
+  if (garmin === "beendet") await db.insert(connections).values(await garminVerbindung(id, { meta: { garminBeendetAm: "2026-12-20T08:00:00.000Z" } }));
+  if (garmin === "passwort") await db.insert(connections).values(await alteGarminVerbindung(id));
+  // So legte der Schalter fuer die Uhr frueher eine Zeile an, wenn es noch keine gab: ohne Token.
+  if (garmin === "nur-schalter") await db.insert(connections).values({ userId: id, provider: "garmin", meta: { autoPushWorkouts: true } });
   return id;
 }
 
@@ -92,73 +84,76 @@ async function zeile(userId, werte) {
 }
 const lies = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)))[0];
 
-test("verbunden heisst: es gibt eine Garmin-Zeile — auch ohne Token (abgelaufene Sitzung)", async () => {
-  assert.equal(await hatGarminVerbindung(await konto()), false);
-  // Das SDK loescht beim Abmelden nach einem 401 das Token, die Zeile bleibt.
-  assert.equal(await hatGarminVerbindung(await konto({ garmin: "ohne-token" })), true);
-  assert.equal(await hatGarminVerbindung(await konto({ garmin: "zugang" })), true);
+test("verbunden heisst: ueber Garmin freigegeben — auch wenn Garmin den Zugang beendet hat", async () => {
+  for (const [garmin, soll] of [[null, false], ["nur-schalter", false], ["passwort", false], ["verbunden", true], ["beendet", true]]) {
+    assert.equal(await hatGarminVerbindung(await konto({ garmin })), soll, String(garmin));
+  }
 });
 
-test("Sammel-Push ohne Garmin: keine Sitzung, kein Fehlschlag — alte Fehlschlaege zurueck auf 'bereit'", async () => {
-  sitzungen = 0;
-  netz = [];
-  const uid = await konto();
-  const bereit = await zeile(uid, {});
-  const falsch = await zeile(uid, { date: shiftIsoDate(heute, 1), watchStatus: "push_failed", watchPushError: ABGELAUFEN, watchPushAttempts: 1 });
+test("Sammel-Push ohne Garmin: keine Anfrage, kein Fehlschlag — alte Fehlschlaege zurueck auf 'bereit'", async () => {
+  for (const garmin of [null, "nur-schalter", "passwort"]) {
+    netz = [];
+    const uid = await konto({ garmin });
+    const bereit = await zeile(uid, {});
+    const falsch = await zeile(uid, { date: shiftIsoDate(heute, 1), watchStatus: "push_failed", watchPushError: BEENDET, watchPushAttempts: 1 });
 
-  await gw.pushEligibleWorkoutsToWatch(uid);
+    await gw.pushEligibleWorkoutsToWatch(uid);
 
-  assert.equal(sitzungen, 0, "Garmin darf nicht gefragt werden");
-  assert.deepEqual(netz, []);
-  const b = await lies(bereit.id);
-  assert.equal(b.watchStatus, "pending_approval");
-  assert.equal(b.watchPushAttempts, 0);
-  const f = await lies(falsch.id);
-  assert.equal(f.watchStatus, "pending_approval", "der Fehlschlag muss weg");
-  assert.equal(f.watchPushError, null);
-  assert.equal(f.watchPushAttempts, 0, "verbindet sie spaeter Garmin, zaehlen die Versuche von vorn");
+    assert.deepEqual(netz, [], "Garmin darf nicht gefragt werden");
+    const b = await lies(bereit.id);
+    assert.deepEqual([b.watchStatus, b.watchPushAttempts], ["pending_approval", 0], String(garmin));
+    const f = await lies(falsch.id);
+    assert.deepEqual([f.watchStatus, f.watchPushError], ["pending_approval", null], "der Fehlschlag muss weg");
+    assert.equal(f.watchPushAttempts, 0, "verbindet der Athlet spaeter Garmin, zaehlen die Versuche von vorn");
+  }
 });
 
-test("abgelaufene Sitzung (Zeile ohne Token): der Push wird versucht, und die Meldung bleibt stehen — sie stimmt dort", async () => {
-  sitzungen = 0;
-  const uid = await konto({ garmin: "ohne-token" });
-  const alt = await zeile(uid, { date: shiftIsoDate(heute, 1), watchStatus: "push_failed", watchPushError: ABGELAUFEN, watchPushAttempts: 1 });
+test("Zugang bei Garmin beendet: der Push wird versucht, und die Meldung bleibt stehen — sie stimmt dort", async () => {
+  const uid = await konto({ garmin: "beendet" });
+  const neu = await zeile(uid, {});
+  const alt = await zeile(uid, { date: shiftIsoDate(heute, 1), watchStatus: "push_failed", watchPushError: BEENDET, watchPushAttempts: 1 });
   // Das Aufraeumen des proaktiven Laufs laesst sie in Ruhe ...
   assert.equal(await gw.ohneGarminVerbindung(uid), false);
   assert.equal((await lies(alt.id)).watchStatus, "push_failed");
   // ... und der Sammel-Push versucht es weiter, bis die Versuche aufgebraucht sind.
   await gw.pushEligibleWorkoutsToWatch(uid);
-  assert.equal(sitzungen, 1, "mit Verbindung wird Garmin gefragt");
-  const n = await lies(alt.id);
-  assert.equal(n.watchStatus, "push_failed");
-  assert.equal(n.watchPushError, ABGELAUFEN);
-  assert.equal(n.watchPushAttempts, 2, "der Zaehler laeuft weiter, damit das Aufhol-Netz zur Ruhe kommt");
+  for (const [id, versuche] of [[neu.id, 1], [alt.id, 2]]) {
+    const n = await lies(id);
+    assert.deepEqual([n.watchStatus, n.watchPushError, n.watchPushAttempts], ["push_failed", BEENDET, versuche], "der Zaehler laeuft weiter, damit das Aufhol-Netz zur Ruhe kommt");
+  }
 });
 
 test("Einzel-Push ohne Garmin: ehrliche Absage, die Zeile bleibt, kein Modellaufruf fuer Uhr-Schritte", async () => {
-  sitzungen = 0;
-  netz = [];
-  const uid = await konto();
-  const z = await zeile(uid, {});
-  const r = await gw.pushWorkoutToWatch(uid, { ...z, watchPlan: null });
-  assert.deepEqual(r, { ok: false, error: gw.OHNE_GARMIN });
-  assert.equal(sitzungen, 0);
-  assert.deepEqual(netz, [], "ohne Garmin keine Uhr-Schritte vom Modell");
-  const n = await lies(z.id);
-  assert.equal(n.watchStatus, "pending_approval", "kein Fehlschlag an der Zeile");
-  assert.equal(n.watchPushError, null);
-  assert.doesNotMatch(gw.OHNE_GARMIN, /abgelaufen|neu .*verbinden/);
+  for (const [garmin, absage] of [[null, gw.OHNE_GARMIN], ["nur-schalter", gw.OHNE_GARMIN], ["passwort", GARMIN_NEU_VERBINDEN]]) {
+    netz = [];
+    const uid = await konto({ garmin });
+    const z = await zeile(uid, {});
+    const r = await gw.pushWorkoutToWatch(uid, { ...z, watchPlan: null });
+    assert.deepEqual(r, { ok: false, error: absage }, String(garmin));
+    assert.deepEqual(netz, [], "ohne Garmin keine Uhr-Schritte vom Modell");
+    const n = await lies(z.id);
+    assert.deepEqual([n.watchStatus, n.watchPushError], ["pending_approval", null], "kein Fehlschlag an der Zeile");
+  }
+  assert.doesNotMatch(gw.OHNE_GARMIN, /beendet|neu .*verbinden/);
 });
 
-test("mit Garmin-Verbindung bleibt alles wie bisher: eine tote Sitzung steht an der Zeile", async () => {
-  sitzungen = 0;
-  const uid = await konto({ garmin: "zugang" });
-  const z = await zeile(uid, {});
-  await gw.pushEligibleWorkoutsToWatch(uid);
-  assert.equal(sitzungen, 1);
-  const n = await lies(z.id);
-  assert.equal(n.watchStatus, "push_failed");
-  assert.equal(n.watchPushError, ABGELAUFEN);
+test("Schalter fuer die Uhr: nur mit Garmin — sonst sagt es der Coach, und es entsteht keine Zeile", async () => {
+  const { executeSettingsTool } = await import("../lib/settingsTool.ts");
+  const garminZeile = async (uid) => (await db.select().from(connections).where(and(eq(connections.userId, uid), eq(connections.provider, "garmin"))))[0];
+  for (const garmin of [null, "passwort", "verbunden"]) {
+    const uid = await konto({ garmin });
+    const vorher = await garminZeile(uid);
+    const antwort = await executeSettingsTool(uid, { garminAutoPush: true });
+    const nachher = await garminZeile(uid);
+    if (garmin === "verbunden") {
+      assert.match(antwort, /Watch-Auto-Push → an/);
+      assert.deepEqual(nachher.meta, { ...vorher.meta, autoPushWorkouts: true });
+    } else {
+      assert.match(antwort, /ABGELEHNT: Watch-Auto-Push: Garmin ist nicht verbunden/, String(garmin));
+      assert.doesNotMatch(antwort, /→ an/);
+      assert.deepEqual(nachher, vorher, "eine leere Zeile saehe aus wie eine verlorene Verbindung");
+    }
+  }
 });
 
 test("der proaktive Lauf raeumt auf, BEVOR er Nachrichten schreibt", () => {

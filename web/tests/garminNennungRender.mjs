@@ -2,15 +2,13 @@
 //
 // Rendert die Bausteine, die Garmin als Quelle nennen, je einmal mit und einmal
 // ohne Garmin-Werte und gibt das HTML als JSON aus. Laeuft unter tsx (JSX und
-// "@/"-Pfade), mit derselben Attrappe fuer das Garmin-SDK wie
-// tests/garminPanelRender.mjs — dort steht, warum. `server-only` loest nur Next
+// "@/"-Pfade, wie tests/garminPanelRender.mjs). `server-only` loest nur Next
 // auf; ActivitiesPanel holt es ueber lib/actions. Alle Daten sind erfunden.
 import { readFileSync } from "node:fs";
 import Module from "node:module";
 
 const echtLaden = Module._load;
 Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
   if (anfrage === "server-only") return {};
   return echtLaden.call(this, anfrage, ...rest);
 };

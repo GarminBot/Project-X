@@ -226,6 +226,8 @@ async function nachTrainingPrompt(durationMin) {
   await db.insert(activities).values({
     userId: uid, source: "Garmin", externalId: `essen-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf",
     date: new Date().toISOString().slice(0, 10), distanceKm: durationMin / 6, durationMin, avgHr: 142, rpe: 3,
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    garminDetailAt: new Date(),
   });
   anfragen = [];
   await sendPostWorkoutFeedback(uid);

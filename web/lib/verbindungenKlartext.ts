@@ -5,14 +5,13 @@
  * Sie sagt in EINEM Satz, woran der Athlet ist: welche Quellen liefern,
  * und falls etwas klemmt, was. Rangfolge der Urteile, vom Dringendsten:
  *
- *   1. eine laufende Rate-Limit-Pause (endet von selbst, aber jetzt kommt
+ *   1. ein Zugang, der nicht mehr gilt: nur der Athlet kann ihn erneuern,
+ *   2. eine laufende Rate-Limit-Pause (endet von selbst, aber jetzt kommt
  *      nichts),
- *   2. ein fehlgeschlagener letzter Abruf OHNE frische Lieferung (die
- *      abgelaufene Garmin-Sitzung — der haeufigste echte Defekt, und der
- *      Athlet muss etwas tun),
- *   3. eine seit Tagen stille Quelle,
- *   4. sonst die frischeste Lieferung,
- *   5. und ganz ohne Lieferung: "die ersten kommen mit dem naechsten Abruf"
+ *   3. ein fehlgeschlagener letzter Abruf OHNE frische Lieferung,
+ *   4. eine seit Tagen stille Quelle,
+ *   5. sonst die frischeste Lieferung,
+ *   6. und ganz ohne Lieferung: "die ersten kommen mit dem naechsten Abruf"
  *      (schickt der Dienst von sich aus: "sobald deine Uhr synchronisiert")
  *      — nur, wenn auch kein Abruf gescheitert ist. Vorher stand dieser Satz
  *      auch ueber einer Verbindung, deren Sitzung seit einer Stunde
@@ -21,6 +20,8 @@
 
 export type QuellenLage = {
   name: string;
+  /** Der Zugang gilt nicht mehr, es kommt nichts, bis er neu verbindet. */
+  neuVerbinden?: boolean;
   /** Rate-Limit-Pause: Uhrzeit, bis zu der gewartet wird. */
   pauseBis?: string | null;
   /** Der letzte Abruf hatte mindestens einen fehlgeschlagenen Teil. */
@@ -48,6 +49,11 @@ export function verbindungenSchlagzeile(geraete: QuellenLage[], kanaele: string[
   }
   const kopf = geraete.length > 3 ? `${geraete.length} Quellen` : aufzaehlung(geraete.map((g) => g.name));
   const verb = geraete.length === 1 ? "liefert" : "liefern";
+
+  const neu = geraete.find((g) => g.neuVerbinden);
+  if (neu) {
+    return { kopf, rest: geraete.length === 1 ? "liefert keine Daten — verbinde es unten einmal neu." : `${verb} deine Daten — ${neu.name} musst du einmal neu verbinden.` };
+  }
 
   const pause = geraete.find((g) => g.pauseBis);
   if (pause) return { kopf, rest: `${verb} deine Daten — ${pause.name} pausiert bis ${pause.pauseBis} Uhr.` };

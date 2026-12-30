@@ -7,25 +7,10 @@
 //
 // Kein Netz, keine Datenbank: die Komponente bekommt fertige Schnappschuesse,
 // und Garmin wird nie gefragt.
-//
-// Das Garmin-SDK laesst sich unter tsx nicht laden: tsx behandelt die
-// .ts-Dateien als CommonJS, das SDK exportiert aber nur fuer "import"
-// (ERR_PACKAGE_PATH_NOT_EXPORTED). `--conditions=import` loest das, bricht
-// dafuer `pg`. Die Komponente braucht aus dem SDK nichts — es kommt nur ueber
-// lib/garminMetrics.ts mit (GarminRateLimitError). Deshalb liefert das Laden
-// hier fuer genau dieses Paket eine Attrappe, in der jeder Name eine leere
-// Klasse ist.
 import { readFileSync } from "node:fs";
-import Module from "node:module";
 
-const echtLaden = Module._load;
-Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
-  return echtLaden.call(this, anfrage, ...rest);
-};
-
-// garminMetrics zieht die Datenbank-Verbindung mit (ueber garminConnect) —
-// nur die lokale, wie in jedem DB-Test, und sie wird hier nie benutzt.
+// Zieht ein Modul die Datenbank-Verbindung mit, dann nur die lokale, wie in
+// jedem DB-Test, und sie wird hier nie benutzt.
 for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
   if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
 }

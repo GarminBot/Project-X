@@ -2186,8 +2186,7 @@ export async function ladePlanSicht(
 //   auf die Uhr gepusht (lib/garminWorkouts.ts)
 // - roughPlan (die Vorschau-Woche danach, Mo-So): GROB. Der BULK-Push endet an
 //   der Grenze zum genauen Teil (Nutzeranweisung: die Vorschau kommt nie auf die
-//   Uhr, und die inoffizielle Garmin-Schnittstelle hat ein Rate-Limit), aber
-//   EINZELN ist auch hier jede Einheit pushbar — seit die Schrittfolge erst beim
+//   Uhr), aber EINZELN ist auch hier jede Einheit pushbar — seit die Schrittfolge erst beim
 //   Push entsteht (lib/watchStepGen.ts). Deshalb gehen die Uhr-Felder unten mit.
 // - macroOutlook (bis zu 4 Wochen): SEHR grob — vom Coach selbst mitgeplant
 //   (planMacroOutlook), Fallback auf die Mesozyklus-Rotation (lib/framework.ts)
@@ -3061,8 +3060,7 @@ async function neuplanungAusfuehren(
 // seit dem 25.10. auf „Garmin-Sitzung abgelaufen — bitte neu verbinden“, auf
 // /plan, im Dashboard und im Kontext des Coachs. Und wer Garmin MIT
 // ausgeschaltetem Auto-Push hat und Intervals verbindet, haette ungefragt
-// Einheiten ueber die inoffizielle Anbindung bekommen — genau das
-// Konto-Risiko, fuer das der Schalter existiert.
+// Einheiten auf die Uhr bekommen — genau dagegen gibt es den Schalter.
 //
 // `garminFreigabe` traegt die ausdrueckliche Freigabe des Ausloesers
 // (forcePush: der Athlet hat die Neuplanung selbst angestossen). Ohne sie
@@ -3077,9 +3075,8 @@ export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: b
     console.error(`syncPlanToWatch fehlgeschlagen für User ${userId}:`, err);
   }
   // Die Fern-Ziele (Intervals.icu, spaeter Wahoo/Apple) laufen daneben, nicht
-  // danach in einer eigenen Invocation: sie sprechen offizielle APIs mit
-  // grosszuegigen Ratengrenzen, kosten also weder Zeitbudget noch Risiko wie
-  // die inoffizielle Garmin-Anbindung. pusheAlleZiele wirft nie.
+  // danach in einer eigenen Invocation: ihre Ratengrenzen sind grosszuegig, sie
+  // kosten kaum Zeitbudget. pusheAlleZiele wirft nie.
   const { pusheAlleZiele } = await import("./uhr/zieleLauf");
   await pusheAlleZiele(userId);
 }
@@ -3374,8 +3371,7 @@ export async function planeNachAnstoss(
 export function dispatchWatchSync(userId: string): Promise<void> {
   // Mindestabstand wie bei deferPlanRegeneration. Ein Chat-Zug mit mehreren
   // Plan-Operationen loest sonst mehrere Abgleiche in derselben Sekunde aus,
-  // und jeder davon geht 10-20 Requests gegen Garmins inoffizielle
-  // Schnittstelle. Die eigentliche Doppel-Sicherung sitzt zwar tiefer
+  // und jeder davon macht 10-20 Anfragen bei Garmin. Die eigentliche Doppel-Sicherung sitzt zwar tiefer
   // (beanspruchePush pro Einheit), aber die spart die Invocation nicht — hier
   // schon.
   const zuletzt = letzteWatchAnstoesse.get(userId) ?? 0;

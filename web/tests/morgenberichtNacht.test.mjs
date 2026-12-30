@@ -402,10 +402,10 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   assert.equal(p.w.gemeldetStunden, null);
 
   telegram.length = 0;
-  await nacht(id, heute, FERTIG());
+  await nacht(id, heute, { ...FERTIG(), sleepDetail: { score: 82, scoreLabel: "GOOD", tiefMin: 80 } });
   const zweit = await runDueProactiveWork(id);
   assert.equal(zweit.nachgereicht, "gesendet");
-  assert.deepEqual(telegram, ["Deine Nacht ist jetzt da: 7.6 h Schlaf (dein Schnitt 8), Ruhepuls 49 (dein Schnitt 48) und HRV 68 ms (dein Schnitt 70). Dein Training für heute bleibt, wie es ist.\n\nMit Daten von Garmin-Geräten"]);
+  assert.deepEqual(telegram, ["Deine Nacht ist jetzt da: 7.6 h Schlaf (dein Schnitt 8), Schlafscore 82, Ruhepuls 49 (dein Schnitt 48) und HRV 68 ms (dein Schnitt 70). Dein Training für heute bleibt, wie es ist.\n\nMit Daten von Garmin-Geräten"]);
   const verlauf = await db.select({ c: coachMessages.content }).from(coachMessages).where(and(eq(coachMessages.userId, id), eq(coachMessages.role, "assistant")));
   assert.ok(verlauf.some((m) => m.c.startsWith("Deine Nacht ist jetzt da")), "steht im Verlauf");
 
