@@ -76,7 +76,7 @@ Jedes Modell braucht mehrere GB Speicher. Nie mehr als zwei Prozesse gleichzeiti
 
 ## Stimme
 
-«Max» aus Eleven v4 über Higgsfield, je eine Lesung in `clips/daten/stimme-*.mp3`. Die Schnitte und Zeiten stehen als `SAETZE` in `ton_januar.py` und `ton_velo.py`. Die Betonung steht in Klammern im Text, für `januar` so: «[rushed] Dein Vorsatz, laufen! [deadpan] Du fehlst. [warm] Fang langsamer an. So, dass du noch reden kannst. [happy] Fünfzehnter Januar. Noch da!» Weil es eine realistische Computerstimme ist, brauchen beide Beiträge auf Instagram und TikTok das KI-Zeichen (Buffer: `metadata.instagram.isAiGenerated` und `metadata.tiktok.isAiGenerated`).
+«Max» aus Eleven v4 über Higgsfield, je eine Lesung in `clips/daten/stimme-*.mp3`. Die Schnitte und Zeiten stehen als `SAETZE` in `ton_januar.py` und `ton_velo.py`. Die Betonung steht in Klammern im Text, für `januar` so: «[rushed] Dein Vorsatz, laufen! [deadpan] Du fehlst. [warm] Fang langsamer an. So, dass du noch reden kannst. [happy] Fünfzehnter Januar. Noch da!» Weil es eine realistische Computerstimme ist, brauchen beide Beiträge auf Instagram und TikTok das KI-Zeichen (Buffer: `metadata.instagram.isAiGenerated` und `metadata.tiktok.isAiGenerated`). Fynn hat sie am 30.12.2026 trotzdem ohne Zeichen eingeplant.
 
 **Besser wäre Fynns eigene Stimme:** Dann braucht es das Zeichen nicht. Dazu die Sätze aus `gesprochen` in `texte.json` aufnehmen, die Datei nach `clips/daten/` legen und in `SAETZE` die Stellen neu eintragen.
 
