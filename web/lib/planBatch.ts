@@ -26,6 +26,7 @@ import { bauePlanRequest, planZuKurz, type PhasePlanResult } from "./phasePlan";
 import { protokolliereNutzung } from "./usage";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
+import { mitStimmigerDauer } from "./planDauer";
 import { sonntagDerWoche, VORSCHAU_TAGE, type PlanFenster } from "./planFenster";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
@@ -338,7 +339,7 @@ function werteAus(msg: Anthropic.Message, fenster: PlanFenster): PhasePlanResult
   }
   try {
     const parsed = raw ? JSON.parse(raw) : null;
-    const workouts = parsed?.workouts ?? [];
+    const workouts = (parsed?.workouts ?? []).map(mitStimmigerDauer);
     const currentPhase = parsed?.currentPhase;
     if (workouts.length === 0 || !currentPhase) {
       return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };

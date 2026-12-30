@@ -20,8 +20,9 @@ import { mitUmlauten } from "../umlaute";
 import type { Schwellen } from "./abbildung";
 import { baueAusdauer } from "./bauplanAusdauer";
 import { baueKraft } from "./bauplanKraft";
-import { bejaht, ERSATZPLAN, gleichLang, leseText, rx } from "./bauplanLesen";
+import { anzahlNachVorn, bejaht, ERSATZPLAN, gleichLang, leseText, ohneTausender, rx, strichHinterRahmen } from "./bauplanLesen";
 import { AUF, nah, wortlaut, zeit } from "./bauplanRollen";
+import { aufbereitet, zuLang } from "./schreibweisen";
 import { koppelSportarten } from "./koppel";
 
 export type BauplanEingabe = {
@@ -114,8 +115,9 @@ function baueStrecke(e: BauplanEingabe): Bauplan {
 
 /** Die Schrittfolge aus dem Text der Planzeile, oder warum er dafuer nicht reicht. */
 export function bauePlan(roh: BauplanEingabe): Bauplan {
+  if (zuLang(roh.detail)) return nein("Text zu lang");
   // Alte Planzeilen tragen noch die Umschreibung: «2 Uebungen à 3 Saetze» sind «2 Übungen à 3 Sätze».
-  const e = { ...roh, title: mitUmlauten(roh.title), detail: mitUmlauten(roh.detail) };
+  const e = { ...roh, title: mitUmlauten(roh.title), detail: ohneTausender(mitUmlauten(roh.detail)) };
   if (koppelSportarten(e.title, e.detail)) return nein("gekoppelte Einheit");
   const titel = gleichLang(e.title);
   switch (e.sport) {
@@ -126,14 +128,14 @@ export function bauePlan(roh: BauplanEingabe): Bauplan {
     case "hiking":
     case "rowing":
     case "elliptical":
-      return baueAusdauer(e);
+      return baueAusdauer({ ...e, detail: anzahlNachVorn(strichHinterRahmen(aufbereitet(e.detail))) });
     case "strength":
     case "yoga":
     case "pilates":
     case "other":
       if (DEHNEN.test(titel) && !MIT_UEBUNGEN.test(titel)) return baueDehnen(e);
       if (sportFamilie(e.title) === "mx") return baueStrecke(e);
-      return e.sport === "other" ? baueAusdauer(e) : baueKraft(e);
+      return e.sport === "other" ? baueAusdauer({ ...e, detail: aufbereitet(e.detail) }) : baueKraft(e);
     default:
       return baueKraft(e);
   }

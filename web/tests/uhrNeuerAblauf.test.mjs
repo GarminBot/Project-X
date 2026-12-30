@@ -138,6 +138,14 @@ test("Anders gebaut ist nicht falsch: dann bleibt, was auf der Uhr liegt", () =>
   assert.equal(ersetzt(spanne, [auf(10), last(22), mal(5, last(1 / 3), pause(1.5)), aus(5)]), null, "beide Zahlen liegen in der Spanne des Texts");
 });
 
+test("Ohne geplante Dauer verliert eine Einheit nie das Einlaufen, das der Text nicht nennt", () => {
+  // Der Code baut aus diesem Text nur die Bloecke: 28 Minuten. Die 53 auf der Uhr widersprechen ihm nicht.
+  const row = { ...LAUF, detail: "4×5 Min bei 4:40–4:50/km, dazwischen 2 Min Trab. Danach kurz austraben.", durationMin: null };
+  assert.equal(ersetzt(row, lauf(PACE)), null);
+  // Steht jede Zahl im Text, gilt sie auch ohne geplante Dauer.
+  assert.equal(ersetzt({ ...LAUF, durationMin: null }, [auf(5), ...lauf(PACE).slice(1)]), LAUF_SOLL);
+});
+
 test("Kraft, Renntag, Ruhetag und ein Text, den der Code nicht lesen kann, bleiben unberuehrt", () => {
   const kraft = { title: "Kraft", detail: "Kniebeuge 3×8, Rudern 3×10, 90 s Pause.", durationMin: 20, watchSport: "strength", watchEligible: true };
   assert.equal(schritteAusText(eingabe(kraft)).ok, true, "lesen koennte er sie");

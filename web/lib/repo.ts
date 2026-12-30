@@ -47,6 +47,7 @@ import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import { mitKontrolle } from "./fuehrendeVorgabe";
 import { mitUmlauten } from "./umlaute";
+import { mitStimmigerDauer } from "./planDauer";
 import { imPlanProtokoll } from "./planProtokoll";
 import { FALSCHE_TAGESZEIT } from "./planTitel";
 import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } from "./kadenz";
@@ -4428,7 +4429,7 @@ type PlanWerte = {
 };
 
 async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
-  const mitgeschickt = values.detail;
+  const { detail: mitgeschickt, durationMin: genannteDauer } = values;
   values = planTexteIntern((await nachSeinenVorgaben(userId, [values]))[0]);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
@@ -4477,7 +4478,8 @@ async function schreibeEinheit(userId: string, date: string, values: PlanWerte):
         day: values.day,
         title: values.title,
         // Wer nur die Dauer aendert, aendert die Beschreibung nicht mit (R-148): dieselbe bleibt Wort fuer Wort.
-        detail: existing.detail === mitgeschickt ? mitgeschickt : values.detail,
+        // Ausser die Dauer war falsch: dann geht die falsche Zahl im Text mit.
+        detail: existing.detail === mitgeschickt && values.durationMin === genannteDauer ? mitgeschickt : values.detail,
         // Der Slot der ZEILE, nicht der Anfrage: beim Ganztags-Rueckfall oben
         // bleibt die Morgeneinheit eine Morgeneinheit.
         slot: existing.slot,
@@ -4674,16 +4676,21 @@ async function planNachTextVorlieben(userId: string, vorlieben: readonly TextVor
  *
  * Titel und Beschreibung mit echten Umlauten (lib/umlaute.ts), wenn das Modell die
  * Umschreibung der Prompts nachahmt («Huefte», 25.12.2026).
+ *
+ * Zuletzt die Dauer: sie stimmt mit dem Ablauf in der Beschreibung ueberein (lib/planDauer.ts, R-135).
  */
-function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null }>(w: T): T {
+function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null; durationMin?: number | null; arbeitMin?: number | null; sessionTyp?: string | null }>(w: T): T {
   const title = ohneTypKuerzel(mitUmlauten(gespeicherterText(w.title)));
   const detail = nurAusfuehrung(mitUmlauten(gespeicherterText(w.detail)));
-  return {
+  const sauber = {
     ...w,
     title,
     detail: mitKontrolle({ title, detail, watchPlan: w.watchPlan }),
     ...(typeof w.note === "string" ? { note: gespeicherterText(w.note) } : {}),
   };
+  const zeile = mitStimmigerDauer(sauber);
+  if (zeile !== sauber) console.log(`[planDauer] ${w.durationMin ?? "ohne Dauer"} -> ${zeile.durationMin} Min: so lange dauert der Ablauf in der Beschreibung.`);
+  return zeile;
 }
 
 export async function replacePlannedWorkouts(
@@ -4766,7 +4773,9 @@ async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: 
     const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
     if (einzufuegen.length > 0) {
       // duration_min ist eine Ganzzahl: 37.5 geplante Minuten liessen sonst den ganzen Block scheitern.
-      await tx.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w), durationMin: ganzeZahl(w.durationMin) })));
+      await tx.insert(plannedWorkouts).values(
+        einzufuegen.map(planTexteIntern).map((w) => ({ userId, ...w, durationMin: ganzeZahl(w.durationMin) })),
+      );
     }
   });
 }

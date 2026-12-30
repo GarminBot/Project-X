@@ -480,8 +480,8 @@ test("uhrHinweis: Ersatz, Fehler, Vermutung — in dieser Reihenfolge", () => {
   assert.equal(vereinfachtHinweis(e), uhrHinweis({ detail: "", durationMin: 88, watchPlan: e }));
   assert.match(uhrHinweis({ detail: ERICH_LONGRUN.detail, durationMin: 108, watchPlan: ERICH_LONGRUN.plan }), /32 Min, geplant sind 108 Min/);
   assert.equal(uhrHinweis({ detail: OK_NOE_NEGSPLIT.detail, durationMin: OK_NOE_NEGSPLIT.durationMin, watchPlan: OK_NOE_NEGSPLIT.plan }), null);
-  // Der gemeldete Fall vom 19.09.: seit R-135 sagt die Gegenprobe, was genau fehlt. Ohne Laenge im Text bleibt
-  // die Vermutung aus lib/uhrStrukturTreue.ts.
+  // Der gemeldete Fall vom 19.09.: seit R-135 sagt die Gegenprobe, was genau fehlt, seit dem 30.12.2026 auch ohne
+  // Laenge im Text. Bis dahin blieb es dort bei der Vermutung aus lib/uhrStrukturTreue.ts.
   const gemeldet = {
     sport: "running",
     steps: [
@@ -496,7 +496,7 @@ test("uhrHinweis: Ersatz, Fehler, Vermutung — in dieser Reihenfolge", () => {
   );
   assert.match(
     uhrHinweis({ detail: "10 Min Z1 einlaufen, 28 Min Z2, darin 6 Antritte, letzte 10 Min auslaufen.", durationMin: 48, watchPlan: gemeldet }),
-    /6 Wiederholungen/,
+    /^Aus dem Plan fehlt auf der Uhr: 6 Antritte\.$/,
   );
   assert.equal(uhrHinweis({ detail: "x", durationMin: 30, watchPlan: { sport: "running", steps: [] } }), null, "leer heisst: noch nichts erzeugt");
 });
@@ -557,8 +557,8 @@ test("die Kadenz als Pulsziel faellt weg — ein gleich lautendes Pulsband im Te
   // Steht dieselbe Zahl auch als Puls im Text, ist sie womoeglich gemeint.
   const auchPuls = bereinigeZiele(KADENZ_ALS_PULS.plan, { lthrRun: 175 }, { kadenzText: `${KADENZ_ALS_PULS.detail} Schwelle bei HF 170-180.` });
   assert.ok(auchPuls.plan.steps.every((s) => s.target), "HF 170-180 im Text: das Ziel bleibt");
-  // Und die Dauer der doppelten Einheit faellt ohnehin auf.
-  assert.deepEqual(schwer(KADENZ_ALS_PULS), ["dauer"]);
+  // Und die doppelte Einheit faellt ohnehin auf: an der Dauer und an den 30 Minuten, die niemand verlangt hat.
+  assert.deepEqual(schwer(KADENZ_ALS_PULS), ["dauer", "gegenprobe"]);
 });
 
 test("geschaetzte Dauer rechnet Strecken mit dem Pace-Ziel des Schritts", () => {

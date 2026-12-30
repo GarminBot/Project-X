@@ -33,7 +33,7 @@ const STEIGERUNG = /steigerung|strides?\b|antritt|\bsprint/i;
 const runde = (km: number) => Math.round(km * 2) / 2;
 
 /** Der Text mit der neuen Dauer, oder null, wenn er noch andere Zeiten nennt. */
-function mitDauer(text: string, alt: number, neu: number): string | null {
+export function mitDauer(text: string, alt: number, neu: number): string | null {
   if (ANDERE_ZEIT.test(text)) return null;
   let ersetzt = 0;
   const zeit = text.replace(ZEIT, (ganz, a: string, b: string | undefined, wort: string) => {

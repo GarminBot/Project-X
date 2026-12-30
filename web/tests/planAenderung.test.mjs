@@ -204,9 +204,12 @@ test("Die Simulation und das Werkzeug kommen zum selben Plan", { skip: !LOKAL },
   const { ordneOperationen } = await import("../lib/planTausch.ts");
   const { setPlannedWorkout, getPlannedWorkouts } = await import("../lib/repo.ts");
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { mitDauerAusAblauf } = await import("../lib/planDauerOperation.ts");
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
   const heute = todayIsoZurich();
   const T = (i) => shiftIsoDate(heute, i);
+  /** Wie das Werkzeug: geordnet, dann die Dauer aus dem Ablauf (R-135). Damit rechnet auch seine eigene Simulation. */
+  const bereit = (ops, vorher) => ordneOperationen(ops, vorher).map((op) => mitDauerAusAblauf(op, vorher.filter((z) => z.date === op.date)).op);
   const lauf = (date, mehr = {}) => ({ action: "set", date, title: "Lockerer Lauf", detail: "30 Min locker.", sessionTyp: "z1z2", durationMin: 30, ...mehr });
   const faelle = [
     [{ action: "move", date: T(1), toDate: T(3) }],
@@ -241,8 +244,8 @@ test("Die Simulation und das Werkzeug kommen zum selben Plan", { skip: !LOKAL },
     const lies = async () => (await getPlannedWorkouts(id)).map((w) => ({ date: w.date, slot: w.slot, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, durationMin: w.durationMin, startTime: w.startTime, pinned: w.pinned }));
     const form = (zs) => zs.map((w) => `${w.date} ${w.slot} ${w.startTime ?? "-"} ${w.title} ${w.durationMin} ${w.detail}`).sort();
     const vorher = await lies();
-    const erwartet = form(spieleDurch(vorher, ordneOperationen(ops, vorher), heute));
-    assert.notDeepEqual(spieleDurch(vorher, ordneOperationen(ops, vorher), heute), vorher, `${JSON.stringify(ops)}: ohne Aenderung verglichen wir nichts`);
+    const erwartet = form(spieleDurch(vorher, bereit(ops, vorher), heute));
+    assert.notDeepEqual(spieleDurch(vorher, bereit(ops, vorher), heute), vorher, `${JSON.stringify(ops)}: ohne Aenderung verglichen wir nichts`);
     const antwort = await executePlanEditTool(id, { operations: ops });
     assert.match(antwort, /^Direkt im Trainingsplan geändert/, `${JSON.stringify(ops)}\n${antwort}`);
     assert.deepEqual(form(await lies()), erwartet, JSON.stringify(ops));

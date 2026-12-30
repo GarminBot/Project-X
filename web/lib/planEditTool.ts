@@ -70,6 +70,7 @@ import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, wochenMontag } from "
 import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
+import { dauerAblehnung, dauerHinweis, mitDauerAusAblauf, type MitDauer } from "./planDauerOperation";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 import type { RegelStand } from "./festeRegelnNetz";
 import { zitatBelegt, type RegelZeile } from "./festeRegelnPruefung";
@@ -172,7 +173,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               description:
                 "Bei set und edit: die Ausfuehrung DIESER Einheit, vollstaendig (Aufbau, Umfang, Intensitaet, Technik). Keine Begruendung, kein Bezug auf andere Tage oder Einheiten ('vor der Schwelle morgen', 'nach dem Longrun'), kein Tagesabschnitt — solche Saetze werden falsch, sobald sich ein anderer Tag bewegt, und der Code streicht sie.",
             },
-            durationMin: { type: "integer", description: "Dauer in Minuten, bei set und edit. Ruhetag = 0." },
+            durationMin: { type: "integer", description: "Dauer in Minuten, bei set und edit: so lange, wie der Ablauf in detail dauert, mit allen Pausen. Aendert sich die Dauer, schick den angepassten Ablauf in detail mit. Ruhetag = 0." },
             arbeitMin: {
               type: "integer",
               description:
@@ -298,7 +299,13 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const rennen = (await getRaces(userId)).filter((r) => tage.includes(r.date) && istRennen(r));
   const ladeTag = async (datum: string) => (await getPlannedWorkoutsByDate(userId, datum)).map((w) => alsZeile(w, rennen));
   const stehtDort = (await Promise.all(tage.map(ladeTag))).flat();
-  const operations = ordneOperationen(lesbar, stehtDort, verlangtTausch(athletenText));
+  // Die Dauer kommt aus dem Ablauf in detail (R-135, lib/planDauerOperation.ts): vor allen Pruefungen, die mit ihr rechnen.
+  const mitDauer = new Map<Operation, MitDauer<Operation>>();
+  const operations = ordneOperationen(lesbar, stehtDort, verlangtTausch(athletenText)).map((op) => {
+    const d = mitDauerAusAblauf(op, stehtDort.filter((z) => z.date === op.date?.trim()));
+    mitDauer.set(d.op, d);
+    return d.op;
+  });
 
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
   // Einheit im 7-Tage-Fenster gesetzt -> Auto-Push anstossen (falls aktiv).
@@ -510,9 +517,12 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const erlaubt: Operation[] = [];
   for (const op of operations) {
     // Ein Vorschlag, der nur gerechnet wird, darf ueber seine Bitte hinausgehen: gespeichert ist er nicht.
-    const gesperrt = sacheDesKalenders(op) ?? (nurRechnen ? null : await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
+    const dauer = mitDauer.get(op)!;
+    const gesperrt = sacheDesKalenders(op) ?? (nurRechnen ? null : await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op)) ?? (nurRechnen ? null : dauerAblehnung(dauer, false));
     if (!gesperrt) erlaubt.push(op);
     else if (!results.includes(gesperrt)) results.push(gesperrt);
+    const dazu = nurRechnen && (dauerAblehnung(dauer, true) ?? dauerHinweis(dauer, true));
+    if (dazu) results.push(dazu);
   }
   const { abweichungenAus, pruefeAenderung, rechneDurch, reizFehltNach, speichereAbweichungen } = await import("./planAenderungNetz");
   if (nurRechnen) {
@@ -521,7 +531,9 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       ? [await rechneDurch(userId, erlaubt, todayIsoZurich(), athletenText), ...results].join("\n")
       : `Nichts geändert, nur durchgerechnet. So geht der Vorschlag nicht:\n${results.join("\n")}`;
   }
-  const { ablehnung, genannt, luecken } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
+  const { ablehnung: grenze, genannt, luecken } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
+  // Auch wenn die Woche es nicht traegt: «hoechstens 35 Minuten» sind mit diesem Ablauf 42, und das muss er wissen.
+  const ablehnung = grenze && [grenze, ...erlaubt.flatMap((op) => dauerHinweis(mitDauer.get(op)!, true) ?? [])].join("\n");
   vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
   /** Diese Tage hat ein 'clear' dieses Aufrufs geraeumt: der Ruhetag darauf haelt keine Verschiebung dorthin auf. */
@@ -1020,6 +1032,8 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
           `${wo}: ${name} gesetzt${uhr ? "" : op.watchEligible === true && !eligible ? " — aber ohne watchSport, daher nicht auf die Uhr pushbar" : eligible ? " (bereit für die Uhr)" : ""}.${uhrHinweis}${neu.ersetzt.length > 0 ? ` Sie tritt an die Stelle von ${nenne(neu.ersetzt)}.` : ""}${fest}${schutz}`,
         );
       }
+      const andereDauer = dauerHinweis(mitDauer.get(gewollt)!, false);
+      if (andereDauer) results.push(andereDauer);
       if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
 
       // Hat dieses 'set' einen FIXEN Termin verdraengt? Ein Vereinstraining

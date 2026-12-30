@@ -23,6 +23,7 @@ import {
   type PlanEingaben,
   type PlanRegenerationResult,
 } from "./plan";
+import { mitStimmigerDauer } from "./planDauer";
 import { zuletztGeplantAm } from "./planFenster";
 import { leseVerbrauch } from "./pricing";
 import { currentTimeZurich, shiftIsoDate, wochenMontag } from "./time";
@@ -110,7 +111,7 @@ async function frage(e: {
       try {
         const tage = (JSON.parse(roh) as { workouts?: ExtractedWorkout[] }).workouts;
         // Eine leere Liste ist eine Antwort: die Woche bleibt.
-        return Array.isArray(tage) ? { ok: true, tage } : { ok: false, error: "Die Antwort nennt keine Tage." };
+        return Array.isArray(tage) ? { ok: true, tage: tage.map(mitStimmigerDauer) } : { ok: false, error: "Die Antwort nennt keine Tage." };
       } catch (err) {
         console.error(`Umplanung ${e.userId}: Antwort nicht als JSON lesbar (stop=${antwort.stopReason}, ${roh.length} Zeichen):`, err);
         return { ok: false, error: `Antwort konnte nicht gelesen werden (stop_reason=${antwort.stopReason}).` };

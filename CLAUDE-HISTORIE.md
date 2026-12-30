@@ -6278,7 +6278,7 @@ Ein Athlet hatte kurze Intervalle auf dem Rad geplant, auf der Uhr lag nur ein e
 - **Geprüft:** volle Suite mit 10'167 Tests, dazu 421 erfundene Einheiten und 61 Gegenproben, alle rot. Zwei Tests der Suite waren rot, und beide zeigten einen echten Fehler:
   - Ein Muster in `watchStepGen.ts` stand in `String.raw`. Der verkleinerte Code in Produktion liest das unter Umständen anders als der Quelltext.
   - Bei einer Einheit ohne geplante Dauer wurde eine richtige Schrittfolge ersetzt, weil das Einlaufen im Text fehlte. Ohne geplante Dauer zählt die Länge jetzt nur, wenn der Text alles ausschreibt.
-- **Offen:** Die falsche Dauer in der Planzeile bleibt stehen. Sie wird in einem zweiten Schritt schon beim Eintragen an den Text angeglichen.
+- **Offen:** Die falsche Dauer in der Planzeile bleibt stehen. Sie wird in einem zweiten Schritt schon beim Eintragen an den Text angeglichen (erledigt am 30.12.2026, siehe «Jede Schreibweise für Intervalle einzeln geprüft»).
 
 **Lehren**
 
@@ -6347,3 +6347,32 @@ Fynn: «Einplanen ohne ki zeichen».
   - Wer in «15. Januar» läuft. Im Wald ist das Gesicht klein, aber erkennbar. Ist es nicht Fynn, braucht es das Ja der Person, bevor das Reel am 01.01. von selbst hinausgeht.
   - TikTok verlangt bei Werbung für die eigene Firma die Angabe «Promotional content» (Buffer: `metadata.tiktok.isBrandOrganic`). Sie ist nicht gesetzt und lässt sich nach dem Posten nicht mehr ändern.
 - **Dazu am 29.12.:** 52 der 221 Sessions von Fynn haben mit Marketing zu tun und tragen jetzt das Schlagwort «Content». Ob die App sie als Gruppe zeigt, ist von hier aus nicht zu sehen.
+
+## 30.12.2026 — Jede Schreibweise für Intervalle einzeln geprüft (R-135)
+
+Die erste Stufe vom Vortag heilte die Einheit, um die es ging. Über andere Schreibweisen sagte sie nichts, denn geprüft waren nur Sätze, die schon einmal aufgefallen waren. Diesmal steht zuerst der richtige Ablauf fest, und der Text wird daraus zusammengesetzt.
+
+- **Was die erste Stufe noch falsch baute, ohne es zu merken** (alles erfundene Texte): 505 von 4'000 zufällig zusammengesetzten Einheiten. «3 Serien à 5 Min zügig, 3 Min hart, 1 Min Trab» stand als 3×5 Min auf der Uhr und danach einmal 3 Min und 1 Min. «Hauptteil 40 Min: 4×5 Min zügig, dazwischen 5 Min locker» stand als vierzig lockere Minuten da und dahinter nochmals als Block. «24 Min Fahrtspiel: 2 Min hart, 1 Min locker» stand als 24, 2 und 1 Minute da statt als achtmal zwei und eine.
+- **Gebaut:**
+  - Zu jedem Thema gibt es zwei Leser, die ihre Muster nicht teilen: einer baut, einer hält auf (`web/lib/uhr/bauplan*.ts`, `web/lib/uhr/gegenprobe*.ts`). Seltene Wörter und Zeichen schreibt `schreibweisen.ts` vorher in die üblichen um.
+  - Die Kontrolle prüft jetzt auch Zielwerte, jede einzelne Pause, die Reihenfolge und strenge Namen über ruhigen Zeiten. Ein Teil auf der Uhr, den der Text nicht nennt, ist ein Fehler.
+  - Die geplante Dauer folgt dem Ablauf im Text (`web/lib/planDauer.ts`, `planDauerOperation.ts`): beim Eintragen, Ändern, Tauschen und Kürzen und in jedem Planlauf. Die falsche Zahl in der Planzeile war die Ursache vom 29.12., und sie entsteht so nicht mehr.
+  - Die Regeln stehen in REGELN.md bei «Auf der Uhr steht jede Zahl aus dem Plan». Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **An echten Einheiten gemessen, nur gelesen:** Von 381 Ausdauer-Einheiten baut der Code 345 selbst. Gegenüber der Fassung vom 29.12. sind 335 gleich, sieben haben einen anderen Namen und drei einen anderen Ablauf, alle drei zu Recht. Von den 24 Schrittfolgen auf den Uhren ab dem 31.12. ersetzt die neue Fassung keine.
+- **Geprüft:** volle Suite (11'744 Tests), `tsc` und eslint. Rot war im letzten Lauf nur ein Datenbanktest, der neben einem Video-Rendering in die Zeitgrenze lief, einzeln war er danach siebenmal grün. In der Suite baut der Code 2'000 zufällige Einheiten richtig oder lehnt sie ab, und jedes gebaute Beispiel wird auf sechzehn Arten verfälscht. Mit anderen Zufallszahlen kamen noch einmal 18'000 dazu: keine falsch.
+- **Ein endloser Text:** Wiederholt eine Antwort «10 Min» dreissigmal, hätte die Kontrolle daran über eine halbe Minute gerechnet, und die Dauerregel liest neu jede Zeile, die in den Plan kommt. Jetzt bereitet sie denselben Text nur einmal auf, und über 2'500 Zeichen oder 100 Zahlen liest sie gar nicht (`zuLang`). Echte Einheiten brauchen höchstens eine Zehntelsekunde.
+- **Sieben Minuten zu streng:** Am 29.12.2026 von 17:42 bis 17:49 Uhr hielt die Kontrolle in Produktion auch richtige Einheiten auf. Nach einer letzten kleinen Änderung waren die echten Einheiten nicht nochmals gemessen worden. Keine gespeicherte Einheit war betroffen.
+- **Nicht geprüft:** die Anzeige auf einer echten Uhr. Die Pause nach der letzten Wiederholung bleibt beim Laufen und Radfahren stehen wie bisher.
+- **Offen, bekannte Grenzen:**
+  - Einige seltene Kurzformen lehnt der Code ab («1/2/3/2/1 Min», «3×(4-3-2 Min)», ein Koppeltraining). Dann baut das Modell, und die Kontrolle prüft es.
+  - Die Kontrolle merkt nicht alles. Eine doppelt so lange Pause geht in etwa einem von acht erfundenen Fällen durch, meist, weil der Text ihre Länge nicht nennt.
+
+**Lehren**
+
+- Einzeln geprüfte Sätze sagen nichts über ihre Kombinationen. Erst Zufallseinheiten mit bekanntem Ablauf zeigten, was still falsch war, auch an meinen eigenen neuen Regeln.
+- Was im Zufallserzeuger fehlt, sieht niemand. Dass eine kürzere Zeit hinter einem Doppelpunkt in der längeren liegt, zeigte sich erst, als ich jedes Verbindungswort einzeln durchging.
+- Andere Zahlen im selben Satz sind auch eine Prüfung. Ob zwei Summen nur zufällig gleich sind, sieht nur, wer die Zahlen wechselt.
+- Ein Messskript findet nur, was es trifft: Mit «jede fünfte» kamen von fünfzehn Trennzeichen immer dieselben drei dran, und alles sah richtig aus.
+- Wer eine Regel in die Dokumentation schreibt, probiert jedes Beispiel daraus vorher aus. So fiel auf, dass «45 Min, RPE 7» auf der Uhr «Locker» hiess.
+- Nach der allerletzten Änderung wird noch einmal an echten Einheiten gemessen, auch wenn sie klein ist.
+- Was in jedem Planlauf mitläuft, wird auch am schlimmsten Text gestoppt, nicht nur an den üblichen.

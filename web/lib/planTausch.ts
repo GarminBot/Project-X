@@ -343,6 +343,9 @@ const FELD = { title: "Titel", detail: "Beschreibung", durationMin: "Dauer", arb
 /** Aendert sich an der Einheit nur, wie sie heisst und beschrieben ist? Dann bleibt, was fuer sie abgemacht war. */
 export const nurWorte = (geaendert: readonly string[] | null): boolean => geaendert != null && geaendert.every((f) => f === FELD.title || f === FELD.detail || f === FELD.watchSport);
 
+/** Eine andere Dauer neben derselben Beschreibung: «mach 40 Min daraus» (lib/planDauerOperation.ts). */
+export const dauerOhneText = (geaendert: readonly string[] | null): boolean => geaendert != null && geaendert.includes(FELD.durationMin) && !geaendert.includes(FELD.detail);
+
 const sportAufDerUhr = (z: Bestand): string | null => z.watchPlan?.sport ?? z.watchSport ?? null;
 
 /** Ein anderer Text? Nicht, wenn er gespeichert derselbe waere: das Modell schreibt «Huefte», im Plan steht «Hüfte» (lib/umlaute.ts). */

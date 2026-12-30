@@ -199,10 +199,15 @@ test("Der Neuaufbau und der Standardplan schreiben durch dasselbe Sieb", { skip:
   }
 });
 
-test("Eine Aenderung an der Dauer laesst eine alte Beschreibung stehen, wie sie ist (R-148)", { skip: !LOKAL }, async () => {
+test("Eine neue Dauer geht im Text mit (R-135), eine Beschreibung ohne Dauer bleibt stehen, wie sie ist (R-148)", { skip: !LOKAL }, async () => {
+  // Bis zum 30.12.2026 blieb auch «45 Min locker» neben 35 geplanten Minuten stehen. Auf der Uhr gilt der Text: dort
+  // waeren es 45 geblieben. Ein neu geschriebener Text geht durch das Sieb, ein unveraenderter nicht.
   const id = await konto();
-  await db.insert(schema.plannedWorkouts).values({ userId: id, date: T(2), day: weekdayShortZurich(T(2)), slot: "ganztags", title: "Lockerer Lauf", detail: LAUF, sessionTyp: "z1z2", durationMin: 45, herkunft: "coach", watchEligible: false });
-  await edit.executePlanEditTool(id, { operations: [{ action: "edit", date: T(2), durationMin: 35 }] });
-  const zeile = await lies(id, 2);
-  assert.deepEqual([zeile.durationMin, zeile.detail], [35, LAUF]);
+  const ohneDauer = "Locker nach Gefühl, Kadenz 170-180 Schritte/min.";
+  for (const [n, detail, danach] of [[2, LAUF, "35 Min locker, kurze, schnelle Schritte."], [3, ohneDauer, ohneDauer]]) {
+    await db.insert(schema.plannedWorkouts).values({ userId: id, date: T(n), day: weekdayShortZurich(T(n)), slot: "ganztags", title: "Lockerer Lauf", detail, sessionTyp: "z1z2", durationMin: 45, herkunft: "coach", watchEligible: false });
+    await edit.executePlanEditTool(id, { operations: [{ action: "edit", date: T(n), durationMin: 35 }] });
+    const zeile = await lies(id, n);
+    assert.deepEqual([zeile.durationMin, zeile.detail], [35, danach]);
+  }
 });

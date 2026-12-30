@@ -55,8 +55,8 @@ const ERICH_PARAMS = { detail: ERICH_GRUNDLAUF.detail, sport: "running", duratio
 const bewerte = (steps) => bewerteEntwurf(ERICH_PARAMS, steps);
 // Was das Modell am 12.11. tatsaechlich lieferte: nur die Bloecke.
 const NUR_BLOECKE = ERICH_GRUNDLAUF.plan.steps;
-// Mit Einlaufen, aber ohne den Rest: noch 44 statt 88 Min.
-const MIT_EINLAUFEN = [{ kind: "single", stepType: "warmup", durationMinutes: 12 }, ...NUR_BLOECKE];
+// Mit Ein- und Auslaufen, aber ohne den Rest dazwischen: noch 49 statt 88 Min.
+const MIT_EINLAUFEN = [{ kind: "single", stepType: "warmup", durationMinutes: 12 }, ...NUR_BLOECKE, { kind: "single", stepType: "cooldown", durationMinutes: 5 }];
 // So haette er auf die Uhr gehoert: 12 + 4x(5+3) + 51 + 5 = 100 Min ... zu lang;
 // mit dem Rest bis zum Ende: 12 + 32 + 39 + 5 = 88 Min.
 const RICHTIG = [
@@ -104,7 +104,7 @@ test("bleibt ein Fehler, kommt ein dritter Entwurf mit den Befunden des zweiten 
   assert.equal(m.aufrufe.length, 3);
   assert.deepEqual(m.aufrufe.map((a) => a.model), [MODELLE.guenstig, MODELLE.stark, MODELLE.stark]);
   assert.ok(!m.aufrufe[2].korrektur.some((k) => /beginnt direkt/.test(k)), "der dritte bekommt die Befunde des ZWEITEN");
-  assert.ok(m.aufrufe[2].korrektur.some((k) => /nur 44 Min, geplant sind 88 Min/.test(k)), m.aufrufe[2].korrektur.join(" | "));
+  assert.ok(m.aufrufe[2].korrektur.some((k) => /nur 49 Min, geplant sind 88 Min/.test(k)), m.aufrufe[2].korrektur.join(" | "));
   assert.equal(r.steps, MIT_EINLAUFEN, "ein Fehler ist besser als zwei");
 });
 

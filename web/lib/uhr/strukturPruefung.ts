@@ -43,7 +43,7 @@ import { abschnitte, istKoppel, sportDesSchritts } from "./koppel";
 import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
 import { uhrTestOhneZiel } from "./testZiel";
 import { belastungsAbschnitte, gefalteteSchritte, strukturHinweisOderNull } from "../uhrStrukturTreue";
-import { gegenprobe, istKraftSchritt } from "./gegenprobe";
+import { gegenprobe, istKraftSchritt, nurLocker, type Gegenprobe } from "./gegenprobe";
 
 /**
  * Ausdauer: die Uhr fuehrt durch Zeit oder Strecke und ein Ziel. Hier gehoert
@@ -277,11 +277,17 @@ export function schwereBefunde(befunde: StrukturBefund[]): StrukturBefund[] {
  * "aufrollen", "Warm-up" — der Plan verlangt ein Aufwaermen.
  */
 const AUFWAERM_WORT =
-  /(?<![a-zäöüß])(?:ein(?:lauf|roll|schwing|fahr|trab|schwimm|turn)|aufw(?:ä|ae)rm|auf(?:roll|trab)|anlaufen|antraben|warm[- ]?up)/i;
+  /(?<![a-zäöüß])(?:ein(?:lauf|roll|schwing|fahr|trab|schwimm|turn|locker)|ein- (?:und|oder) aus[a-z]|aufw(?:ä|ae)rm|auf(?:roll|trab)|anlaufen|antraben|warm[- ]?up)/i;
 
 /** Eine Belastung, mit der eine Ausdauer-Einheit nie beginnt: ein Block oder ein kurzes Intervall. */
 function istHarterBeginn(st: WatchStep, sport: WatchSport): boolean {
-  if (st.kind === "repeat") return (st.steps ?? []).some((k) => k.stepType === "interval");
+  // «4×(10 Min locker, 5 Min zügig), Ein- und Auslaufen inklusive»: der Block beginnt mit dem Lockeren.
+  // «3×20 s, locker anlaufen» ist keines: das sind Steigerungen.
+  if (st.kind === "repeat") {
+    const erster = st.steps?.[0];
+    const ruhig = erster?.stepType === "interval" && nurLocker(erster.description) && ((erster.durationMinutes ?? 0) >= 1 || (erster.distanceMeters ?? 0) >= 200);
+    return (st.steps ?? []).some((k) => k.stepType === "interval") && !ruhig;
+  }
   if (st.stepType !== "interval") return false;
   if (typeof st.durationMinutes === "number") return st.durationMinutes < 5;
   if (typeof st.distanceMeters === "number") {
@@ -292,6 +298,20 @@ function istHarterBeginn(st: WatchStep, sport: WatchSport): boolean {
 }
 
 const RAHMEN_WORT: Record<string, string> = { warmup: "Das Aufwärmen", cooldown: "Der Ausklang" };
+
+/**
+ * Text und geplante Dauer widersprechen sich: gilt der Text? Ja, wenn jeder Schritt mit seiner Zahl dort steht. 2 Serien
+ * à 10×40/20 s sind 46 Minuten, auch wenn daneben noch 28 steht. Ist der Ablauf kuerzer als geplant oder kuerzer als eine
+ * Gesamtdauer im Text, muss er dafuer mit dem Aufwaermen beginnen und mit dem Ausklang enden: sonst fehlt im Text
+ * vielleicht nur ein Satz.
+ */
+export function giltDerText(probe: Gegenprobe, steps: WatchStep[], istMin: number, sollMin: number | null | undefined): boolean {
+  if (!probe.ausgeschrieben || steps.length === 0) return false;
+  const quote = sollMin ? istMin / sollMin : 1;
+  const [erster, letzter] = [steps[0], steps[steps.length - 1]];
+  const geschlossen = quote >= 0.5 && erster.kind === "single" && erster.stepType === "warmup" && letzter.kind === "single" && letzter.stepType === "cooldown";
+  return geschlossen || (quote > 1 && !probe.nenntMehr);
+}
 
 // ── WIEDERHOLUNGEN IN EINEM SCHRITT (20.11.2026) ───────────────────────────
 //
@@ -485,27 +505,26 @@ export function strukturBefunde(
   // Belastung kommt aus dem Text. Bis zum 29.12.2026 zaehlte nur die Summe: Steigerungen als 100 m statt 20 s,
   // eine Gehpause von 30 s statt 2 Min und fehlende Surges gingen so auf die Uhr.
   const probe =
-    (ausdauer || (plan.sport === "other" && plan.quelle === "code")) && hatBelastung && opts.detail && !plan.vereinfacht && !plan.nurRahmen && !plan.renntag
-      ? gegenprobe(opts.detail, steps, { durationMin: opts.durationMin, gesamtMin: geschaetzteMinuten(plan, opts.schwellen) })
+    (plan.sport === "other" || (ausdauer && hatBelastung)) && opts.detail && !plan.vereinfacht && !plan.nurRahmen && !plan.renntag
+      ? gegenprobe(opts.detail, steps, { durationMin: opts.durationMin, gesamtMin: geschaetzteMinuten(plan, opts.schwellen), sport: plan.sport })
       : null;
   const soll = opts.durationMin;
   // Steht schon ein sicherer Fehler fest, sagt sie nichts Neues: das fehlende Einlaufen stuende sonst zweimal da.
   if (probe && !befunde.some((b) => b.schwer)) {
     const fehlt = [...new Set([...probe.fehlt, ...probe.offen])];
     if (fehlt.length > 0) befunde.push({ art: "gegenprobe", text: `Aus dem Plan ${fehlt.length === 1 ? "fehlt" : "fehlen"} auf der Uhr: ${fehlt.join(", ")}.`, schwer: !flachVon(steps).some(istKraftSchritt) });
+    // Bis zum 30.12.2026 nur eine Vermutung: ein erfundener Block ging mit einem Hinweis auf die Uhr. An 760 richtigen
+    // Einheiten meldet sie nichts, und ein ruhiger Teil, der nur auffuellt, zaehlt nicht dazu.
+    if (probe.erfunden.length > 0) befunde.push({ art: "gegenprobe", text: `Auf der Uhr stünde eine Belastung von ${[...new Set(probe.erfunden)].join(", ")}, die der Plan nicht nennt.`, schwer: !flachVon(steps).some(istKraftSchritt) });
+    if (probe.verschoben.length > 0) befunde.push({ art: "gegenprobe", text: `Auf der Uhr am falschen Platz: ${[...new Set(probe.verschoben)].join(", ")}. Der Plan sagt, wann im Ablauf es kommt.`, schwer: true });
   }
 
   if (typeof soll === "number" && soll > 0) {
     const ist = geschaetzteMinuten(plan, opts.schwellen);
     const quote = ist / soll;
     const ausserhalb = ([unten, oben]: [number, number]) => quote < unten || quote > oben;
-    // Steht jeder Schritt mit seiner Zahl im Text, irrt die Dauer der Planzeile und nicht die Uhr: 2 Serien à
-    // 10×40/20 s sind 46 Minuten, auch wenn daneben noch 28 steht. Das ist nie ein Grund fuer den Ersatz. Ist der
-    // Ablauf kuerzer als geplant, muss er dafuer mit dem Aufwaermen beginnen und mit dem Ausklang enden: sonst fehlt
-    // im Text vielleicht nur ein Satz.
-    const [erster, letzter] = [steps[0], steps[steps.length - 1]];
-    const geschlossen = quote >= 0.5 && erster.kind === "single" && erster.stepType === "warmup" && letzter.kind === "single" && letzter.stepType === "cooldown";
-    const textTreu = !!probe?.ausgeschrieben && (quote > 1 || geschlossen);
+    // Dann irrt die Dauer der Planzeile und nicht die Uhr: das ist nie ein Grund fuer den Ersatz.
+    const textTreu = !!probe && giltDerText(probe, steps, ist, soll);
     if (Math.abs(ist - soll) >= DAUER_MINDESTABSTAND_MIN && ausserhalb(ausdauer ? DAUER_VERMUTUNG_AUSDAUER : DAUER_VERMUTUNG_SONST)) {
       befunde.push({
         art: "dauer",
@@ -519,12 +538,12 @@ export function strukturBefunde(
   }
   // Was die Gegenprobe nur vermutet, zaehlt erst, wenn sonst nichts auffaellt.
   if (probe && befunde.length === 0) {
-    // Eine Belastung zu viel: der Text kann sie umschreiben («den Rest zügig»).
-    if (probe.erfunden.length > 0) befunde.push({ art: "gegenprobe", text: `Auf der Uhr stünde eine Belastung von ${[...new Set(probe.erfunden)].join(", ")}, die der Plan nicht nennt.`, schwer: false });
-    // Eine Zahl ohne klare Rolle ist meist Fliesstext. Nur wenn auch die Dauer nicht passt, soll der Code sie nicht allein deuten.
+    // Eine Zahl ohne klare Rolle: im Ausdauertraining baut der Code nur, was er ganz versteht. An 355 echten Einheiten blieb
+    // keine einzige Zahl offen, an falsch gelesenen schon (29.12.2026). Sonst ist sie meist Fliesstext und zaehlt erst,
+    // wenn auch die Dauer nicht passt.
     const ist = geschaetzteMinuten(plan, opts.schwellen);
     const dauerPasst = typeof soll === "number" && soll > 0 && (Math.abs(ist - soll) <= 5 || Math.abs(ist / soll - 1) <= 0.15);
-    if (probe.unklar.length > 0 && plan.quelle === "code" && !dauerPasst) befunde.push({ art: "gegenprobe", text: `Unklar ist, ob ${[...new Set(probe.unklar)].join(", ")} auf die Uhr gehört.`, schwer: false });
+    if (probe.unklar.length > 0 && plan.quelle === "code" && (ausdauer || !dauerPasst)) befunde.push({ art: "gegenprobe", text: `Unklar ist, ob ${[...new Set(probe.unklar)].join(", ")} auf die Uhr gehört.`, schwer: false });
   }
   return befunde;
 }

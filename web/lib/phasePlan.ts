@@ -22,6 +22,7 @@ import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { ARBEIT_MIN_REGEL, ARBEIT_MIN_SCHEMA } from "./reiz";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
 import { fensterLaenge, type PlanFenster } from "./planFenster";
+import { mitStimmigerDauer } from "./planDauer";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
 export type ExtractedWorkout = {
@@ -665,7 +666,8 @@ export async function generatePlanFromKnowledge(
         wiederholbar: false,
       };
     }
-    const workouts = parsed?.workouts ?? [];
+    // Die Dauer kommt aus dem Ablauf (lib/planDauer.ts), bevor jemand damit die Wochenminuten rechnet.
+    const workouts = (parsed?.workouts ?? []).map(mitStimmigerDauer);
     const currentPhase = parsed?.currentPhase;
     const macroOutlook = parsed?.macroOutlook ?? [];
 

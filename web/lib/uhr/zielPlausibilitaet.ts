@@ -24,6 +24,7 @@
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep, WatchStepTarget } from "@/db/schema";
 import { paceText, schwellenFuer, zielText, type Schwellen, type Verlust } from "./abbildung";
+import { falscheZiele } from "./gegenprobeZiele";
 import { HF_Z1_UNTERGRENZE } from "./zielUmrechnung";
 
 /** Trainingsarten, bei denen die Uhr keinen Puls-, Watt- oder Pace-Bereich steuert. */
@@ -113,6 +114,19 @@ export function pruefeZiel(t: WatchStepTarget, sport: WatchSport, s?: Schwellen 
   return { ok: true, target: { type: "pace", min: u, max: o } };
 }
 
+/**
+ * «8×2 Min hart / 1 Min locker bei 250–260 W»: der Wert steht im Text bei der Pause und ist der der Belastung. Eine Pause
+ * ganz ueber der Schwelle gibt es nicht (gemessen am 30.12.2026 an allen gespeicherten Einheiten).
+ */
+function pauseUeberSchwelle(step: WatchSingleStep, sport: WatchSport, s?: Schwellen | null): string | null {
+  const t = step.target;
+  if (!t || (step.stepType !== "recovery" && step.stepType !== "rest")) return null;
+  const sw = schwellenFuer(sport, s);
+  const [u, o] = [Math.min(t.min, t.max), Math.max(t.min, t.max)];
+  const drueber = t.type === "power" ? sw.watt && u >= sw.watt : t.type === "heart_rate" ? sw.lthr && u >= sw.lthr : sw.pace && o <= sw.pace;
+  return drueber ? `${zielText(t)} liegt über deiner Schwelle, für eine Pause ist das zu hart` : null;
+}
+
 export type ZielBereinigung = { plan: WatchPlan; verluste: Verlust[] };
 
 /**
@@ -163,6 +177,8 @@ function steuerBaender(text: string | null | undefined, art: "heart_rate" | "pow
  * (02.10.): "Puls 170-180" fuer einen lockeren Lauf mit "Kadenz 170-180
  * Schritte/min" — bei einem Schwellenpuls um 175 laege das sonst im
  * plausiblen Bereich und die Uhr verlangte Schwellenpuls im Grundlagenlauf.
+ * Mit dem Plantext entfaellt auch ein Ziel, das ihm widerspricht: das Tempo der
+ * Belastung in der Pause (lib/uhr/gegenprobeZiele.ts, 29.12.2026).
  */
 export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { kadenzText?: string | null }): ZielBereinigung {
   const verluste: Verlust[] = [];
@@ -175,6 +191,7 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
     return kopie;
   };
   const kadenzImText = kadenzBaender(opts?.kadenzText);
+  const falsch = opts?.kadenzText ? falscheZiele(opts.kadenzText, plan.steps, s) : null;
   const einzeln = (step: WatchSingleStep, position: string): WatchSingleStep => {
     if (!step.target) return step;
     const sport = step.sport ?? plan.sport;
@@ -196,7 +213,14 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
         return ohneZiel(step);
       }
     }
-    const urteil = pruefeZiel(step.target, sport, s);
+    const grund = falsch?.get(step);
+    if (grund) {
+      geaendert = true;
+      verluste.push({ art: "ziel-entfaellt", text: `${position}: ${zielText(step.target)} passt nicht zum Plan (${grund}) — der Schritt bleibt ohne Ziel.` });
+      return ohneZiel(step);
+    }
+    const zuHart = pauseUeberSchwelle(step, sport, s);
+    const urteil: ZielUrteil = zuHart ? { ok: false, grund: zuHart } : pruefeZiel(step.target, sport, s);
     if (urteil.ok) {
       if (urteil.target.min === step.target.min && urteil.target.max === step.target.max) return step;
       geaendert = true;

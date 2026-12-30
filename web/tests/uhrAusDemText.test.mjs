@@ -46,7 +46,7 @@ after(async () => {
 
 // Klar fuer den Code, unklar fuer den Code, und nur ein Rahmen.
 const KLAR = { title: "Lockerer Lauf", detail: "50 Min locker, Puls 122–141 bpm.", durationMin: 50, watchSport: "running" };
-const UNKLAR = { title: "Pyramide", detail: "15 Min einlaufen, dann 2-4-6-4-2 Min an der Schwelle, je 2 Min Trabpause. 10 Min auslaufen.", durationMin: 55, watchSport: "running" };
+const UNKLAR = { title: "Pyramide", detail: "15 Min einlaufen, dann eine Leiter 2-4-6-4-2 an der Schwelle, je 2 Min Trabpause. 10 Min auslaufen.", durationMin: 55, watchSport: "running" };
 const MOTO = { title: "Motocross-Training (MX)", detail: "10–15 Min einfahren, dann 4×12 Min auf der Strecke, dazwischen Pause nach Gefühl. Griffe locker halten.", durationMin: 90, watchSport: "other" };
 const zeile = (z, mehr = {}) => ({ watchEligible: true, watchPlan: null, ...z, ...mehr });
 const eingabe = ({ watchSport, ...z }) => ({ ...z, sport: watchSport });

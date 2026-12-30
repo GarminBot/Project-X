@@ -54,7 +54,8 @@ const protokoll = async (id) =>
 const amTagText = (n) => `am ${weekdayShortZurich(T(n))}`;
 const SCHRITTE = [{ type: "warmup", durationSec: 600 }, { type: "interval", durationSec: 480 }];
 const SCHWELLE = {
-  sessionTyp: "schwelle", arbeitMin: 24, durationMin: 65, startTime: "18:15",
+  // So lange dauert der Ablauf darunter: sonst berichtigte jede Aenderung auch die Dauer (R-135, tests/planDauerWege).
+  sessionTyp: "schwelle", arbeitMin: 24, durationMin: 50, startTime: "18:15",
   detail: "10 Min einlaufen, 3x8 Min bei Puls 165–172, dazwischen 2 Min Trabpause, 10 Min auslaufen.",
   watchPlan: { sport: "running", steps: SCHRITTE },
 };

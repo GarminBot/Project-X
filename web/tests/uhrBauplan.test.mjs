@@ -8,10 +8,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bauePlan } from "../lib/uhr/bauplan.ts";
-import { kurzform } from "./uhrBauplanHilfe.mjs";
+import { kurzform, zweiteLesung } from "./uhrBauplanHilfe.mjs";
 
 const SCHWELLEN = { ftpWatts: 240, lthrRide: 160, lthrRun: 170, strydCpWatts: 300, thresholdPaceMinPerKm: 4.75 };
 const baue = ([title, detail, sport, durationMin, mehr = {}]) => bauePlan({ title, detail, sport, durationMin, schwellen: SCHWELLEN, ...mehr });
+
+/** Hier weiss niemand, ob die Zahl auf die Uhr gehoert. Dann entscheidet das Modell mit denselben Pruefungen. */
+const UNKLAR = { "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Rückweg 15 Min. 10 Min auslaufen.": ["unklar: 15 Min"] };
 
 /** Eine Tabelle: [Titel, Text, Sportart, Minuten, Kurzform, weitere Eingaben?] */
 function tabelle(name, zeilen) {
@@ -19,6 +22,7 @@ function tabelle(name, zeilen) {
     test(`${name}: ${detail.slice(0, 90)}`, () => {
       const r = baue([title, detail, sport, dauer, mehr]);
       assert.equal(r.ok ? kurzform(r.steps) : `NEIN: ${r.grund}`, soll);
+      if (r.ok) assert.deepEqual(zweiteLesung({ detail, sport, durationMin: dauer, steps: r.steps, schwellen: SCHWELLEN }), UNKLAR[detail] ?? [], "Die zweite Lesung sieht es anders");
     });
   }
 }
@@ -133,8 +137,7 @@ tabelle("Hart", [
 // Reicht der Text nicht, kommt der Grund zurueck, und das Modell baut die Schritte (lib/watchStepGen.ts).
 
 const NICHT = [
-  ["Pyramide", "15 Min einlaufen, dann 2-4-6-4-2 Min an der Schwelle, je 2 Min Trabpause. 10 Min auslaufen.", "running", 55, /^Zahl ohne Erklärung: .*2-4-6-4-2/],
-  ["Pyramide 1-2-3-2-1", "15 Min einlaufen. 1 Min, 2 Min, 3 Min, 2 Min, 1 Min zügig, dazwischen je 2 Min traben. 10 Min auslaufen.", "running", 45, /^Summe 35 statt 45 Min$/, { arbeitMin: 9 }],
+  ["Pyramide ohne Zahlen", "15 Min einlaufen, dann eine Pyramide bis 6 Min und zurück an der Schwelle, je 2 Min Trabpause. 10 Min auslaufen.", "running", 55, /^«je» ohne Bezug$/],
   ["Rampentest", "10 Min einrollen, dann alle 1 Min 20 W mehr bis zum Abbruch. Ausrollen.", "cycling", 40, /^Test bis zum Abbruch$/],
   ["Lauf + Kraft", "30 Min locker laufen, danach Kniebeuge 3×8 und Plank 3×40 s.", "running", 55, /^gekoppelte Einheit$/],
   ["Lockerer Lauf", "30 Min locker laufen.", "running", 60, /^Summe 30 statt 60 Min$/],
@@ -151,6 +154,8 @@ for (const [title, detail, sport, dauer, grund, mehr] of NICHT) {
 // ── 5b. WAS BIS ZUM 29.12.2026 FALSCH ODER GAR NICHT GELESEN WURDE (R-135) ──
 // Jede Zeile ist eine Schreibweise des Coachs, an der eine Einheit auf der Uhr falsch war oder nur als ein Block dort lag.
 
+const FUENF = "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab, 10 Min auslaufen.";
+const FUENF_FOLGE = "auf 10 | 5x(4 «Hart», P 2 «Traben») | aus 10";
 const VO2 = "12 Min einrollen, 2 Serien à 10×40/20 s, zwischen den Serien 4 Min locker, 10 Min ausrollen.";
 const VO2_FOLGE = "auf 12 | 10x(40s «VO2max», P 20s) | P 4 «Serienpause» | 10x(40s «VO2max», P 20s) | aus 10";
 
@@ -175,10 +180,15 @@ tabelle("Pause woanders genannt", [
   // Die Pause steht erst nach dem Auslaufen: sie gehoert trotzdem zu den Wiederholungen, auch bei kurzen Bergsprints.
   ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Zwischen den Wiederholungen 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
   ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Zwischen den Wiederholungen jeweils 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, danach 10 Min locker weiterlaufen. Zwischen den Wiederholungen 2 Min Trab. 10 Min auslaufen.", "running", 58, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | 10 «Locker» | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, danach 10 Min locker weiterlaufen. Trabpause 2 Min. 10 Min auslaufen.", "running", 58, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | 10 «Locker» | aus 10"],
   ["Berglauf", "12 Min einlaufen, 5×2 Min bergauf, 8 Min auslaufen. Zurück 2 Min locker traben.", "running", 40, "auf 12 | 5x(2 «Bergauf», P 2 «Traben») | aus 8"],
   ["Hügelläufe", "10 Min einlaufen, 6×45 s bergauf hart, danach 5 Min auslaufen. Zurück jeweils 2 Min locker traben.", "running", 32, "auf 10 | 6x(45s «Bergauf, Hart», P 2 «Traben») | aus 5"],
   ["Hügelsprints", "10 Min einlaufen, 6 Hügelsprints à 20 s, 10 Min auslaufen. Zurück jeweils 2 Min gehen.", "running", 34, "auf 10 | 6x(20s «Hügelsprint», P 2 «Gehen») | aus 10"],
   ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Trabpause 2 Min.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. 2 Min Trabpause.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen, dazwischen 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Kurze Intervalle", "10 Min einlaufen, 3 Serien 5×1 Min hart mit 1 Min Trab, 10 Min auslaufen. 4 Min Serienpause.", "running", 58, "auf 10 | 5x(1 «Hart», P 1 «Traben») | P 4 «Serienpause» | 5x(1 «Hart», P 1 «Traben») | P 4 «Serienpause» | 5x(1 «Hart», P 1 «Traben») | aus 10"],
   ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Dazwischen jeweils 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
   // Bergab ist nur dann die Pause, wenn es nicht «danach» heisst.
   ["Berglauf", "10 Min einlaufen, 4×2 Min bergauf, danach 5 Min locker bergab und 5 Min auslaufen.", "running", 34, "auf 10 | 4x(2 «Bergauf», P 2) | 5 «Locker» | aus 5"],
@@ -192,9 +202,154 @@ tabelle("Die Summe ist kein Teil", [
   ["Intervalle", "Ca. 44 Min mit Ein- und Ausrollen, 4×4 Min bei 250–265 W, dazwischen 3 Min locker.", "cycling", 44, "auf 10 | 4x(4 [250-265 W], P 3 «Locker») | aus 6"],
 ]);
 
+tabelle("Die geplante Dauer ist falsch", [
+  // Vom Einlaufen bis zum Auslaufen steht jede Zahl da: dann kommt genau das zurueck, ohne erfundenes Stueck in der Mitte.
+  ["Rad mit Tempo", "15 Min einrollen, 3×8 Min zügig, dazwischen 4 Min locker, 10 Min ausrollen.", "cycling", 90, "auf 15 | 3x(8 «Zügig», P 4 «Locker») | aus 10"],
+  ["Rad mit Kadenz", "10 Min einrollen, 5×3 Min mit 100 U/min, dazwischen 2 Min locker, 10 Min ausrollen.", "cycling", 80, "auf 10 | 5x(3 «100 U/min», P 2 «Locker») | aus 10"],
+  // Nennt auch der Text die laengere Zeit, ist der Rest einer lockeren Einheit locker.
+  ["Rad mit Kadenz", "80 Min Rad: 10 Min einrollen, 5×3 Min mit 100 U/min, dazwischen 2 Min locker, 10 Min ausrollen.", "cycling", 80, "auf 10 | 5x(3 «100 U/min», P 2 «Locker») | 35 «Locker» | aus 10"],
+  // Das Einlaufen bleibt das Einlaufen, auch wenn es zwei Drittel einer falschen Dauer ausmacht.
+  ["Hügelsprints", "18 Min einlaufen, 8×10 s Hügelsprints mit 90 s Gehpause, 10 Min auslaufen.", "running", 26, "auf 18 | 8x(10s «Hügelsprint», P 1.5 «Gehen») | aus 10"],
+]);
+
+tabelle("Was nur dabeisteht, ist kein Schritt", [
+  // «Davon 20 Min hart» fasst zusammen. Daraus wurde ein eigener Schritt: 20 Minuten hart, direkt vor dem Auslaufen.
+  ["Intervalle", `${FUENF} Gesamt 50 Min, davon 20 Min hart.`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Das sind 20 Min harte Belastung.`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `Harte Zeit: 20 Min. ${FUENF}`, "running", 50, FUENF_FOLGE],
+  // Auch wenn die geplante Dauer gerade so weit daneben liegt, dass der zusaetzliche Schritt hineinpassen wuerde.
+  ["Intervalle", `${FUENF} Davon 20 Min hart.`, "running", 70, FUENF_FOLGE],
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Das sind 20 Min harte Belastung. 10 Min auslaufen.", "running", 50, FUENF_FOLGE],
+  // Dasselbe neben einer falschen geplanten Dauer: dann gilt der Ablauf, wie er dasteht.
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Davon 20 Min hart. 10 Min auslaufen.", "running", 31, FUENF_FOLGE],
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Danach 10 Min duschen. 10 Min auslaufen.", "running", 31, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} 20 Min hart, mehr nicht.`, "running", 50, FUENF_FOLGE],
+  // Eine Zahl, zweimal erwaehnt, ist ein Teil.
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab, 5 Min auslaufen. Die 5 Min ganz ruhig.", "running", 45, "auf 10 | 5x(4 «Hart», P 2 «Traben») | aus 5"],
+  // Die Strecke, der Zeitpunkt, die Verpflegung, die Zeit danach.
+  ["Intervalle", `Der Anstieg ist 4 Min lang. ${FUENF}`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Iss 90 Min vorher etwas Leichtes.`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `Starte 45 Min vor dem Abendessen. ${FUENF}`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Danach 10 Min duschen und umziehen.`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Leg danach 20 Min die Beine hoch.`, "running", 70, FUENF_FOLGE],
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab, 10 Min auslaufen, danach 500 ml trinken.", "running", 50, FUENF_FOLGE],
+  ["Intervalle", "10 Min einlaufen. 5×4 Min hart, dazwischen 2 Min Trab. 10 Min auslaufen, danach etwas trinken.", "running", 31, FUENF_FOLGE],
+  // Eine Bedingung, ein Vergleich, eine Moeglichkeit.
+  ["Intervalle", `${FUENF.slice(0, -1)}, falls es nicht geht, 20 Min locker laufen.`, "running", 31, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Falls es nicht geht, 20 Min locker laufen.`, "running", 70, FUENF_FOLGE],
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab, 10 Min auslaufen – das Tempo könntest du 40 Min halten.", "running", 50, FUENF_FOLGE],
+  // Sagt niemand, was in der Zeit zu tun ist, und ohne sie fehlt sie: dann baut der Code nichts.
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Rückweg 15 Min. 10 Min auslaufen.", "running", 65, "NEIN: Zeit ohne Angabe, was zu tun ist"],
+  ["Intervalle", "10 Min einlaufen, 5×4 Min hart, dazwischen 2 Min Trab. Rückweg 15 Min. 10 Min auslaufen.", "running", 50, FUENF_FOLGE],
+]);
+
+tabelle("Was sagt, was zu tun ist, fällt nie weg", [
+  ["Dauerlauf", "10 Min einlaufen, 40 Min locker, 10 Min auslaufen. Die letzten 10 Min vor dem Auslaufen zügig.", "running", 60, "auf 10 | 30 «Locker, ruhig» | 10 «Zügig» | aus 10"],
+  ["Dauerlauf", "10 Min einlaufen, 20 Min locker, 10 Min auslaufen. Vor dem Auslaufen 10 Min zügig.", "running", 50, "auf 10 | 20 «Locker» | 10 «Zügig» | aus 10"],
+  ["Intervalle", `${FUENF} Danach nochmals 15 Min zügig.`, "running", 65, "auf 10 | 5x(4 «Hart», P 2 «Traben») | 15 «Zügig» | aus 10"],
+  ["Intervalle", `${FUENF} Danach nochmals 15 Min zügig.`, "running", 45, "NEIN: Summe 65 statt 45 Min"],
+  // Liegt ein Teil in einem anderen, waere der Platz geraten: das liest das Modell, und die Gegenprobe prueft es.
+  ["Dauerlauf", "10 Min einlaufen, 40 Min locker, 10 Min auslaufen. In der Mitte 10 Min zügig.", "running", 60, "NEIN: Teil liegt in einem anderen"],
+  ["Dauerlauf", "10 Min einlaufen, 40 Min locker mit 10 Min zügig in der Mitte, 10 Min auslaufen.", "running", 60, "NEIN: Teil liegt in einem anderen"],
+  ["Dauerlauf", "10 Min einlaufen, 40 Min locker, 10 Min auslaufen. Davon 10 Min zügig.", "running", 60, "NEIN: Teil liegt in einem anderen"],
+  ["Intervalle", `${FUENF} Vor den Wiederholungen 15 Min locker.`, "running", 65, "NEIN: Teil liegt in einem anderen"],
+]);
+
+tabelle("Lockeres vor dem Einlaufen und nach dem Auslaufen", [
+  ["Intervalle", `${FUENF} Danach 5 Min gehen.`, "running", 55, `${FUENF_FOLGE} | aus 5 «Gehen»`],
+  ["Intervalle", `Zuerst 5 Min gehen. ${FUENF}`, "running", 55, `auf 5 «Gehen» | ${FUENF_FOLGE}`],
+  ["Intervalle", `${FUENF} Danach 15 Min locker weiterlaufen.`, "running", 65, `${FUENF_FOLGE} | aus 15 «Locker»`],
+  // Die geplante Dauer geht ohne sie auf: dann bleiben sie weg.
+  ["Intervalle", `${FUENF} Danach 15 Min locker weiterlaufen.`, "running", 50, FUENF_FOLGE],
+  // Ohne ein Wort, das aufreiht, gehoeren sie nur dazu, wenn die geplante Dauer es sagt.
+  ["Intervalle", `${FUENF} Die 15 Min Heimweg locker gehen.`, "running", 65, `${FUENF_FOLGE} | aus 15 «Gehen»`],
+  ["Intervalle", `${FUENF} Die 15 Min Heimweg locker gehen.`, "running", 50, FUENF_FOLGE],
+  ["Intervalle", `${FUENF} Die 5 Min Heimweg locker gehen.`, "running", 50, FUENF_FOLGE],
+  ["Lockerer Lauf", "50 Min locker. Danach 5 Min gehen.", "running", 55, "50 «Locker» | 5 «Gehen»"],
+  ["Lockerer Lauf", "50 Min locker. Danach 5 Min gehen.", "running", 50, "50 «Locker» | aus 5 «Gehen»"],
+  // Fuenf Minuten mehr oder weniger sagen nicht, dass sie wegfallen.
+  ["Intervalle", `${FUENF} Danach 5 Min gehen.`, "running", 50, `${FUENF_FOLGE} | aus 5 «Gehen»`],
+  // Unter einer Summe zaehlt jeder Teil, auch der ohne ein Wort zur Belastung.
+  ["Lockerer Lauf", "60 Min locker im Gesprächstempo. Der Weg: 5 Min ganz ruhig, 50 Min flacher Rundkurs, 5 Min auslaufen.", "running", 60, "5 «Locker» | 50 «Locker» | aus 5"],
+  ["Dauerlauf", "50 Min bei 5:50–6:10/km. 10 Min einlaufen, 30 Min gleichmässig, 10 Min auslaufen.", "running", 50, "auf 10 | 30 [5:50-6:10] «Gleichmässig» | aus 10"],
+  // Auf dem Rad heisst Lockeres in der Mitte nie wie der Hauptteil.
+  ["Schwelle Rad", "15 Min einrollen, 3×10 Min an der Schwelle, dazwischen 3 Min locker. Danach 8 Min locker rollen. 10 Min ausrollen.", "cycling", 72, "auf 15 | 3x(10 «An der Schwelle», P 3 «Locker») | 8 «Locker» | aus 10"],
+  ["Fahrtspiel", "8 Min einlaufen, 3×4 Min zügig, dazwischen 2 Min gehen. Als Nächstes 6 Min joggen. 5 Min auslaufen.", "running", 37, "auf 8 | 3x(4 «Zügig», P 2 «Gehen») | 6 «Locker» | aus 5"],
+]);
+
+tabelle("Mit Ein- und Auslaufen", [
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 2 Min Trabpause, 10 Min auslaufen. Mit Ein- und Auslaufen 48 Min.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "48 Min inkl. Ein- und Auslaufen: 10 Min einlaufen, 4×5 Min zügig, 2 Min Trabpause, 10 Min auslaufen.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "4×5 Min zügig mit 2 Min Trabpause, 48 Min inkl. Ein- und Auslaufen.", "running", 48, "auf 12 | 4x(5 «Zügig», P 2 «Traben») | aus 8"],
+  ["Tempolauf", "Tempolauf, 48 Min inkl. Ein- und Auslaufen: 4×5 Min zügig mit 2 Min Trabpause.", "running", null, "auf 12 | 4x(5 «Zügig», P 2 «Traben») | aus 8"],
+  // Wie lange das Einlaufen dauert, steht nicht da. Mit 30 Minuten zügig beginnt niemand.
+  ["Dauerlauf", "30 Min zügig, 50 Min inkl. Ein- und Auslaufen.", "running", 50, "12 «Locker» | 30 «Zügig» | 8 «Locker»"],
+  // Auch direkt dahinter ist «30 Min zügig» der harte Teil, nicht das Ganze.
+  ["Tempolauf", "Mit Ein- und Auslaufen: 30 Min zügig, 50 Min inkl. Ein- und Auslaufen.", "running", 50, "auf 12 | 30 «Zügig» | aus 8"],
+  // Eine längere Zahl steht schon da: dann sind die 50 Minuten ein Teil, nicht das Ganze.
+  ["Grundlage", "60 Min Rad. Mit Ein- und Ausrollen: 50 Min im Grundlagenbereich, 10 Min zügig.", "cycling", 60, "50 «Locker» | 10 «Zügig»"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 2 Min Trabpause, 10 Min auslaufen. Das sind 60 Min inkl. Ein- und Auslaufen.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Schwelle Rad", "Mit Ein- und Ausrollen: 64 Min. 15 Min einrollen, 3×10 Min an der Schwelle, 3 Min locker dazwischen, 10 Min ausrollen.", "cycling", 64, "auf 15 | 3x(10 «An der Schwelle», P 3 «Locker») | aus 10"],
+  ["Schwelle Rad", "15 Min einrollen, 3×10 Min an der Schwelle, 3 Min locker dazwischen, 10 Min ausrollen, mit Ein- und Ausrollen 64 Min.", "cycling", 40, "auf 15 | 3x(10 «An der Schwelle», P 3 «Locker») | aus 10"],
+  ["Tempolauf", "Samt Ein- und Auslaufen ca. 48 Min: 10 Min einlaufen, 4×5 Min zügig, 2 Min Trabpause, 10 Min auslaufen.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  // «je 10 Min» sind die beiden Teile, nicht das Ganze.
+  ["Tempolauf", "4×5 Min zügig, 2 Min Trabpause. Mit Ein- und Auslaufen je 10 Min.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+]);
+
+// Bis zum 29.12.2026 stand «Am Ende 10 Min zügig» in der Mitte, und mancher lockere Lauf begann mit dem harten Teil:
+// jede Zahl stimmte und die Summe auch, nur der Platz nicht (lib/uhr/platz.ts).
+tabelle("Pyramiden", [
+  ["Pyramide", "15 Min einlaufen, dann 2-4-6-4-2 Min an der Schwelle, je 2 Min Trabpause. 10 Min auslaufen.", "running", 55,
+    "auf 15 | 2 «An der Schwelle» | P 2 «Traben» | 4 «An der Schwelle» | P 2 «Traben» | 6 «An der Schwelle» | P 2 «Traben» | 4 «An der Schwelle» | P 2 «Traben» | 2 «An der Schwelle» | aus 10"],
+  ["Pyramide 1-2-3-2-1", "15 Min einlaufen. 1 Min, 2 Min, 3 Min, 2 Min, 1 Min zügig, dazwischen je 2 Min traben. 10 Min auslaufen.", "running", 45,
+    "auf 15 | 1 «Zügig» | P 2 «Traben» | 2 «Zügig» | P 2 «Traben» | 3 «Zügig» | P 2 «Traben» | 2 «Zügig» | P 2 «Traben» | 1 «Zügig» | aus 10", { arbeitMin: 9 }],
+]);
+
+tabelle("Wo der schnelle Teil liegt", [
+  ["Dauerlauf", "60 Min locker. Am Ende 10 Min zügig.", "running", 60, "50 «Locker» | 10 «Zügig»"],
+  ["Dauerlauf", "60 Min locker, 15 Min an der Schwelle zum Schluss.", "running", 60, "45 «Locker» | 15 «An der Schwelle»"],
+  ["Dauerlauf", "60 Min locker. Zuletzt 10 Min zügig.", "running", 60, "50 «Locker» | 10 «Zügig»"],
+  // «Zum Abschluss» war das Auslaufen, und das Zügige war weg.
+  ["Dauerlauf", "60 Min locker. Zum Abschluss 10 Min zügig.", "running", 60, "50 «Locker» | 10 «Zügig»"],
+  ["Dauerlauf", "50 Min locker. Zum Abschluss 5 Min gehen.", "running", 55, "50 «Locker» | aus 5"],
+  ["Dauerlauf", "60 Min locker. Am Ende 10 Min zügig, danach locker auslaufen.", "running", 60, "41 «Locker» | 10 «Zügig» | aus 9"],
+  ["Dauerlauf", "60 Min locker. 3×3 Min hart mit 2 Min Trab am Ende.", "running", 60, "45 «Locker» | 3x(3 «Hart», P 2 «Traben»)"],
+  ["Tempolauf", "60 Min Lauf. Am Ende 3×3 Min hart mit 2 Min Trab. Rest locker.", "running", 60, "45 «Locker» | 3x(3 «Hart», P 2 «Traben»)"],
+  ["Dauerlauf", "60 Min locker. Nach 20 Min 10 Min zügig.", "running", 60, "20 «Locker» | 10 «Zügig» | 30 «Locker»"],
+  ["Dauerlauf", "60 Min locker. Ab Minute 30: 3×3 Min hart mit 2 Min Trab.", "running", 60, "30 «Locker» | 3x(3 «Hart», P 2 «Traben») | 15 «Locker»"],
+  // Die 30 Minuten zählen ab dem Beginn, das Einlaufen gehört dazu.
+  ["Dauerlauf", "10 Min einlaufen. Nach 30 Min 10 Min zügig. Sonst locker.", "running", 60, "auf 10 | 20 «Locker» | 10 «Zügig» | 20 «Locker»"],
+  // Unter einem harten Titel hiessen die 20 Minuten davor «Tempo».
+  ["Tempolauf", "Nach 20 Min 3×5 Min zügig mit 2 Min Trab. Sonst locker.", "running", 60, "20 «Locker» | 3x(5 «Zügig», P 2 «Traben») | 19 «Locker»"],
+  ["Dauerlauf", "60 Min locker. In der zweiten Hälfte 3×3 Min hart mit 2 Min Trab.", "running", 60, "30 «Locker» | 3x(3 «Hart», P 2 «Traben») | 15 «Locker»"],
+  ["Dauerlauf", "60 Min locker. Im letzten Drittel 10 Min zügig.", "running", 60, "40 «Locker» | 10 «Zügig» | 10 «Locker»"],
+  ["Dauerlauf", "60 Min locker. In der ersten Hälfte 10 Min zügig.", "running", 60, "10 «Locker» | 10 «Zügig» | 40 «Locker»"],
+  ["Dauerlauf", "60 Min locker. Zu Beginn 10 Min zügig.", "running", 60, "10 «Locker» | 10 «Zügig» | 40 «Locker»"],
+  ["Tempolauf", "60 Min Lauf. In der Mitte 3×3 Min hart mit 2 Min Trab. Rest locker.", "running", 60, "23 «Locker» | 3x(3 «Hart», P 2 «Traben») | 22 «Locker»"],
+  ["Tempolauf", "60 Min Lauf. Nach dem Einlaufen 3×3 Min hart mit 2 Min Trab. Rest locker.", "running", 60, "auf 10 | 3x(3 «Hart», P 2 «Traben») | 35 «Locker»"],
+  // Nochmals erwähnt, ohne Ort: es bleibt derselbe Teil.
+  ["Dauerlauf", "60 Min locker. Am Ende 10 Min zügig. Diese 10 Min zügig nach Gefühl.", "running", 60, "50 «Locker» | 10 «Zügig»"],
+  // Kurze Steigerungen kommen am Ende, ausser der Text sagt es anders.
+  ["Dauerlauf", "40 Min locker, gegen Ende 4 Steigerungen über je 20 s.", "running", 40, "35 «Locker» | 4x(20s «Steigerung», P 1)"],
+  ["Dauerlauf", "40 Min locker, in der Mitte 4 Steigerungen über je 20 s.", "running", 40, "18 «Locker» | 4x(20s «Steigerung», P 1) | 17 «Locker»"],
+  // Ohne ein Wort dazu: davor und danach locker, nie das Harte zuerst.
+  ["Dauerlauf", "20 Min zügig, Rest locker.", "running", 60, "25 «Locker» | 20 «Zügig» | 15 «Locker»"],
+  ["Dauerlauf", "60 Min locker. 15 Min Tempo bei 4:50–5:00/km.", "running", 60, "30 «Locker» | 15 [4:50-5:00] «Tempo» | 15 «Locker»"],
+  // Steht der Ablauf ganz da, beginnt er, wie er dasteht.
+  ["Lauf", "20 Min zügig, dann 10 Min auslaufen.", "running", 30, "20 «Zügig» | aus 10"],
+]);
+
+tabelle("Etwas zügiger ist noch locker, Tempo ohne Mehr ist nur das Tempo", [
+  ["Dauerlauf", "10 Min einlaufen, 20 Min etwas flotter, 10 Min auslaufen.", "running", 40, "auf 10 | 20 «Locker, etwas zügiger» | aus 10"],
+  ["Dauerlauf", "10 Min einlaufen, 20 Min Fahrtspiel, etwas flotter, 10 Min auslaufen.", "running", 40, "auf 10 | 20 «Locker, Fahrtspiel» | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 15 Min Tempo, 10 Min auslaufen.", "running", 35, "auf 10 | 15 «Tempo» | aus 10"],
+  ["Dauerlauf", "10 Min einlaufen, 30 Min Tempo 6:10/km, 10 Min auslaufen.", "running", 50, "auf 10 | 30 [6:05-6:15] «Locker» | aus 10"],
+  ["Dauerlauf", "10 Min einlaufen, 30 Min Tempo nach Gefühl, 10 Min auslaufen.", "running", 50, "auf 10 | 30 «Locker» | aus 10"],
+]);
+
 tabelle("Kontrollwert und Kadenz", [
   // «Watt … zur Kontrolle» ohne Einheit las niemand: die Uhr steuerte nach Watt, der Text nach Tempo.
-  ["Langer Lauf: Negative Split", "20 Min bei 5:50–6:00/km, dann 20 Min bei 5:35–5:45/km. Watt 260–280 zur Kontrolle. 170–180 Schritte/min.", "running", 40, "20 [5:50-6:00] «Locker, 170-180 Schritte/min» | 20 [5:35-5:45] «Locker, 170-180 Schritte/min»"],
+  ["Langer Lauf: Negative Split", "20 Min bei 5:50–6:00/km, dann 20 Min bei 5:35–5:45/km. Watt 260–280 zur Kontrolle. 170–180 Schritte/min.", "running", 40, "20 [5:50-6:00] «170-180 Schritte/min» | 20 [5:35-5:45] «170-180 Schritte/min»"],
   ["Lockerer Lauf", "45 Min locker bei 5:50–6:10/km, Laufleistung unter 270 zur Kontrolle.", "running", 45, "45 [5:50-6:10] «Locker»"],
   ["Grundlagenlauf mit Kadenz-Blöcken", "5 Min einlaufen, dann 3×4 Min mit 175–180 Schritten/min, dazwischen 2 Min frei, Puls 118–136. 5 Min auslaufen.", "running", 28, "auf 5 | 3x(4 [118-136 bpm] «175-180 Schritte/min», P 2 [118-136 bpm] «Locker») | aus 5"],
 ]);

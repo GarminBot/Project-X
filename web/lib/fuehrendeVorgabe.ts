@@ -42,6 +42,8 @@ export type ZielAngabe = {
 
 const STRICH = String.raw`\s*(?:[-–—]|bis)\s*`;
 const CA = String.raw`(?:~|ca\.?\s*|rund\s+|etwa\s+|um\s+(?:die\s+)?)?`;
+/** Hinter dem Wert geht die Spanne weiter. «Puls 165–170 – 1 Min locker» nennt dagegen schon das Nächste. */
+const SPANNE_GEHT_WEITER = String.raw`[-–—]\s*\d(?!\d*(?:[.,:]\d+)?\s*(?:min|sek|s(?![a-zäöüß])|km|m(?![a-zäöüß])|x|×))`;
 
 // Tempo: "5:20-5:50/km", "5:20 min/km", "~6:15-6:30/km", "Tempo 4:58–5:10/km". Eine blosse Uhrzeit
 // ("18:30") ist keines: es braucht den Kilometer dahinter.
@@ -49,21 +51,21 @@ const TEMPO = new RegExp(String.raw`${CA}(\d{1,2}):([0-5]\d)(?:${STRICH}${CA}(\d
 // «nicht über 150» ist eine Obergrenze, «nie unter 120» eine Untergrenze: die Verneinung gehoert zum Grenzwort.
 const HOECHSTENS = String.raw`(?:nicht|nie|niemals)\s+(?:über|ueber)|unter|bis|max(?:imal|\.)?|höchstens|hoechstens`;
 const GRENZWORT = String.raw`(?:((?:nicht|nie|niemals)\s+unter|${HOECHSTENS}|ab|über|ueber|mindestens)\s+)?`;
-// Watt: "126–169 W", "bei 200 Watt", "unter 180 W", "110 % FTP". Wattstunden und W/kg nicht.
-const WATT = new RegExp(String.raw`(?:(${HOECHSTENS})\s+)?${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?\s*(?:W|Watt)(?![a-zA-ZäöüÄÖÜ/])`, "g");
+// Watt: "126–169 W", "bei 200 Watt", "unter 180 W", "110 % FTP". Wattstunden und W/kg nicht, «250 W/3 Min locker» schon.
+const WATT = new RegExp(String.raw`(?:(${HOECHSTENS})\s+)?${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?\s*(?:W|Watt)(?![a-zA-ZäöüÄÖÜ]|\/(?!\d))`, "g");
 const FTP = new RegExp(String.raw`${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*%\s*(?:der\s+|deiner\s+|von\s+(?:der\s+|deiner\s+)?)?FTP`, "gi");
 // Puls mit Einheit: "140–166 bpm", "unter 135 bpm", "160 Schläge". Oder mit dem Wort davor:
 // "Puls bis ~166", "Puls bleibt überall unter ca. 150", "HF 125-148".
 const BPM = new RegExp(String.raw`${GRENZWORT}${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*(?:bpm|schl(?:ä|ae)ge(?:n)?(?:\s*(?:\/|pro)\s*min(?:ute)?)?)(?![a-zäöü])`, "gi");
 const PULSWORT = new RegExp(
-  String.raw`(?<![a-zäöüß])(?:(?:Puls|HF|Herzfrequenz)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|w(?![a-zäöüß])|watt|u\/|schritte|x|×|:|\.\d|\d|[-–—]\s*\d))`,
+  String.raw`(?<![a-zäöüß])(?:(?:Puls|HF|Herzfrequenz)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|w(?![a-zäöüß])|watt|u\/|schritte|x|×|:|\.\d|\d|${SPANNE_GEHT_WEITER}))`,
   "gi",
 );
 
 // Watt mit dem Wort davor und ohne Einheit dahinter: "Watt 260–280 zur Kontrolle", "Laufleistung unter 280".
 // Bis zum 29.12.2026 las das niemand: die Uhr bekam die Watt als Ziel, obwohl das Tempo fuehrt.
 const WATTWORT = new RegExp(
-  String.raw`(?<![a-zäöüß])(?:(?:Watt|(?:Lauf)?leistung|Laufwatt|Stryd)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,3}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|h(?![a-zäöüß])|bpm|schl|u\/|umdreh|schritte|x|×|:|\/|[.,]\d|\d|[-–—]\s*\d))`,
+  String.raw`(?<![a-zäöüß])(?:(?:Watt|(?:Lauf)?leistung|Laufwatt|Stryd)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,3}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|h(?![a-zäöüß])|bpm|schl|u\/|umdreh|schritte|x|×|:|\/(?!\s*\d{1,4}\s*(?:min|sek|s(?![a-zäöüß])|km|m(?![a-zäöüß])))|[.,]\d|\d|${SPANNE_GEHT_WEITER}))`,
   "gi",
 );
 

@@ -33,6 +33,7 @@ import { schluesselVorhanden } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 import { pruefeKraftStruktur, pruefeStrukturTreue } from "./uhrStrukturTreue";
+import { falscheZiele } from "./uhr/gegenprobeZiele";
 import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
 import { ohnePaceBergauf } from "./uhr/bergaufZiel";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
@@ -52,7 +53,6 @@ import {
 import type { Schwellen, Verlust } from "./uhr/abbildung";
 import { gespeicherterText } from "./ausgabeFilter";
 import { bauePlan, type BauplanEingabe } from "./uhr/bauplan";
-import { gegenprobe } from "./uhr/gegenprobe";
 import { mitUmlauten } from "./umlaute";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
@@ -444,6 +444,9 @@ export function bewerteEntwurf(
       "Mindestens ein Zielwert ist kein plausibles Band in bpm, Watt oder min/km (Zonennummer, Prozent, Kadenz oder Rad-Watt beim Laufen?) — dann lieber kein target.",
     );
   }
+  // Bleibt es dabei, verliert der Schritt sein Ziel (bereinigeZiele): lieber keines als ein falsches.
+  const amFalschenSchritt = new Set(falscheZiele(params.detail, n.steps, params.schwellen).values());
+  if (amFalschenSchritt.size) vermutungen.push(`Ein Zielwert sitzt am falschen Schritt. ${[...amFalschenSchritt].join(". ")}. Jeder Schritt trägt nur das Ziel, das die Beschreibung für ihn nennt, sonst keines.`);
   const nurDauer = fehler.length === 0 && vermutungen.length === 1 && befunde.some((b) => b.textTreu);
   return { form: true, fehler, vermutungen, ...(nurDauer ? { nurDauer } : {}) };
 }
@@ -699,13 +702,15 @@ export function neuerAblauf(
   if (gleicherAblauf(jetzt, vorher)) return null;
   const [istMin, sollMin] = [vorher, jetzt].map((p) => geschaetzteMinuten(p, opts?.schwellen));
   // Verglichen wird mit dem Ablauf aus dem Text, er trifft die geplante Dauer: fuenf Steigerungen mit laengeren
-  // Pausen sind bei «4–5 Steigerungen» so richtig wie vier. Ohne geplante Dauer sagt nur ein ausgeschriebener Text,
-  // wie lange es dauert: «4×3 Min an der Schwelle» laesst das Einlaufen offen.
-  const dauerSteht = (row.durationMin ?? 0) > 0 || gegenprobe(row.detail, jetzt.steps, { gesamtMin: sollMin }).ausgeschrieben;
+  // Pausen sind bei «4–5 Steigerungen» so richtig wie vier. Ohne geplante Dauer sagt die Laenge allein nichts: «4×3 Min
+  // an der Schwelle» laesst das Einlaufen offen, und eine falsche Zahl findet die Gegenprobe.
+  const dauerSteht = (row.durationMin ?? 0) > 0;
   const falsch =
     !!da.vereinfacht ||
     (dauerSteht && Math.abs(istMin - sollMin) > Math.max(5, 0.15 * sollMin)) ||
     strukturBefunde(vorher, { detail: row.detail, durationMin: row.durationMin, schwellen: opts?.schwellen }).length > 0 ||
+    // Vor der Bereinigung: danach fehlt der falsche Wert nur noch, und der richtige kaeme nie auf die Uhr.
+    falscheZiele(row.detail, normalisiereSchritte(da).steps, opts?.schwellen).size > 0 ||
     zielWiderspricht(vorher, jetzt, row.detail, opts?.fuehrt);
   return falsch ? neu : null;
 }

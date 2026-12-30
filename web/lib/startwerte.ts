@@ -382,6 +382,8 @@ export const STARTWERTE = {
       /** Ein- oder Auslaufen einer leichten Einheit, genannt, aber ohne Dauer. */
       rahmen: [5, 10],
       rahmenKurz: [3, 5],
+      /** «danach Lauf-ABC» ohne Dauer: so viel darf dafuer uebrig bleiben, sonst ist es ein Hinweis. */
+      technik: [3, 15],
     },
     kraft: {
       /** Volle Pausen bei schweren Saetzen: 2–3 Min (Trainingsdokument, Maximalkraft). */

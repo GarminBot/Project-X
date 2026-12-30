@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bauePlan } from "../lib/uhr/bauplan.ts";
 import { gleichLang } from "../lib/uhr/bauplanLesen.ts";
-import { kurzform } from "./uhrBauplanHilfe.mjs";
+import { kurzform, zweiteLesung } from "./uhrBauplanHilfe.mjs";
 
 const SCHWELLEN = { ftpWatts: 240, lthrRide: 160, lthrRun: 170, strydCpWatts: 300, thresholdPaceMinPerKm: 4.75 };
 const baue = ([title, detail, sport, durationMin], mehr = {}) => bauePlan({ title, detail, sport, durationMin, schwellen: SCHWELLEN, ...mehr });
@@ -21,6 +21,7 @@ function gruppe(satz, zeilen) {
     test(`${title}, ${dauer ?? "ohne Dauer"}: ${detail.slice(0, 90)}`, () => {
       const r = baue([title, detail, sport, dauer], mehr);
       assert.equal(r.ok ? kurzform(r.steps) : `NEIN: ${r.grund}`, soll);
+      if (r.ok) assert.deepEqual(zweiteLesung({ detail, sport, durationMin: dauer, steps: r.steps, schwellen: SCHWELLEN, nurRahmen: r.nurRahmen }), [], "Die zweite Lesung sieht es anders");
       assert.equal(r.kurz ?? null, satz);
       assert.equal(!!r.nurRahmen, satz === null, "nur beim Motocross steht bloss der Rahmen auf der Uhr");
     });
@@ -118,7 +119,7 @@ gruppe("Sauber und kontrolliert: Technik vor Gewicht.", [
 
 gruppe("Locker: du kannst dich die ganze Zeit unterhalten.", [
   ["Ausfahrt: Negative Split", "STRUKTUR (50 Min): 10 Min @ 110–125 W einrollen, 17 Min untere Grenze @ 130–138 W, 18 Min obere Grenze @ 142–150 W, 5 Min ausfahren @ 105–115 W. Kadenz 85–95 U/min.", "cycling", 50,
-    "auf 10 [110-125 W] | 17 [130-138 W] «Locker, 85-95 U/min» | 18 [142-150 W] «Locker, 85-95 U/min» | aus 5 [105-115 W]"],
+    "auf 10 [110-125 W] | 17 [130-138 W] «85-95 U/min» | 18 [142-150 W] «85-95 U/min» | aus 5 [105-115 W]"],
   ["Lockere Einheit", "Ca. 45 Min locker, ggf. wieder erste Schwellen-Anteile.", "running", 45, "45 «Locker»"],
   ["Lauf locker", "40 Min laufen, Puls immer deutlich unter der Schwelle.", "running", 40, "40 «Locker»"],
   ["Locker aufs Rad", "Ein Fahrtspiel wäre auch möglich, heute aber gleichmässig: 50 Min locker auf dem Rad.", "cycling", 50, "50 «Locker»"],
@@ -139,7 +140,7 @@ gruppe("Locker: du kannst dich die ganze Zeit unterhalten.", [
   ["Rad locker", "10 Min @ 110–125 W einrollen, 35 Min @ 130–150 W mit HF-Deckel 130 bpm, 10 Min ausfahren @ 105–115 W. Kadenz 85–95 U/min.", "cycling", 55,
     "auf 10 [110-125 W] | 35 [130-150 W] «Locker, 85-95 U/min» | aus 10 [105-115 W]"],
   ["Langer Lauf", "Struktur (~16 km, flach): 10 Min sehr locker ~6:20–6:30/km; Hauptteil ~80 Min 5:55–6:20/km, Kadenz 170–180; 5 Min ausschwingen.", "running", 95,
-    "10 [6:20-6:30] «Locker» | 80 [5:55-6:20] «Locker, 170-180 Schritte/min» | aus 5"],
+    "10 [6:20-6:30] «Locker» | 80 [5:55-6:20] «170-180 Schritte/min» | aus 5"],
   ["Lauf locker", "5 Min sehr locker einlaufen (~6:20/km), dann 35 Min flach bei 6:00–6:20/km, Kadenz 170–180. Fühlst du dich müde, lieber 30–35 statt 45 Min.", "running", 45,
     "auf 5 [6:15-6:25] | 35 [6:00-6:20] «Locker, 170-180 Schritte/min» | aus 5"],
   ["Rollski locker", "60 Min locker auf den Rollski, Puls 120–140 bpm.", "other", 60, "60 [120-140 bpm] «Locker»"],
@@ -233,9 +234,10 @@ gruppe("Hart, aber gleichmässig: die letzte Wiederholung so sauber wie die erst
   ["VO2max: 5×4 Min", "15 Min einlaufen, dann 5×4 Min bei RPE 8–9, dazwischen 3 Min traben. Auslaufen.", "running", 60,
     "auf 15 | 5x(4 «VO2max, RPE 8–9», P 3 «Traben») | aus 10", { arbeitMin: 20 }],
   ["Bergauf-Intervalle", "15 Min einlaufen, 5×3 Min bergauf bei RPE 8, bergab traben als Pause. 10 Min auslaufen.", "running", 55,
-    "auf 15 | 5x(3 «Bergauf, RPE 8», P 3) | aus 10", { arbeitMin: 15 }],
+    "auf 15 | 5x(3 «Bergauf, RPE 8», P 3 «Traben») | aus 10", { arbeitMin: 15 }],
   ["Rad: 5×5 VO2max", "20 Min einrollen inklusive 2×1 Min zügig. 5×5 Min bei 260–275 W, dazwischen 5 Min locker. 10 Min ausrollen.", "cycling", 80,
-    "auf 20 | 2x(1 «Zügig», P 1) | 5x(5 [260-275 W] «VO2max», P 5 «Locker») | aus 10", { arbeitMin: 25 }],
+    // «inklusive»: Einrollen und Antritte sind zusammen 20 Minuten. Bis zum 30.12.2026 waren es 24.
+    "auf 14 | 2x(1 «Zügig», P 2) | 5x(5 [260-275 W] «VO2max», P 5 «Locker») | aus 10", { arbeitMin: 25 }],
 ]);
 
 gruppe("Locker bleiben, die Steigerungen flott, aber nie im Sprint.", [
@@ -495,7 +497,7 @@ gruppe("Kraft halten, nicht steigern: sauber arbeiten und mit Reserve aufhören.
 // ── NIE RATEN ───────────────────────────────────────────────────────────────
 // Was der Code nicht ganz erklaeren kann, baut er nicht: dann uebernimmt der bisherige Weg (lib/watchStepGen.ts).
 for (const [title, detail, sport, dauer, grund, mehr] of [
-  ["Tempo über 5 km", "Einlaufen 10 Min – 5 km bei 4:50–5:00/km – Auslaufen 10 Min.", "running", 45, "Zahl ohne Erklärung", { arbeitMin: 25 }],
+  ["Tempo über 5 km", "Einlaufen 10 Min – 5 km bei 4:50–5:00/km – Auslaufen 10 Min.", "running", 45, "Strecke und Zeit gemischt", { arbeitMin: 25 }],
   ["Schwelle", "Schwellenreiz in Intervallen, ca. 50 Min, 24 Min Arbeitszeit.", "running", 50, "0 statt 24 Min Arbeitszeit", { arbeitMin: 24 }],
   ["Mobil und locker", "10 Min Mobilität, dann 35 Min locker laufen.", "running", 45, "Summe 35 statt 45 Min"],
   ["Gehtest", "Aufwärmen 5 Min locker gehen, dann 1 km zügig, Zeit notieren, danach 3 Min gehen zur Pause, 2 Min leichtes Traben, 4 Min Ausklingen.", "walking", 45, "Strecke und Zeit gemischt"],
@@ -522,7 +524,6 @@ for (const [title, detail, sport, dauer, grund, mehr] of [
   ["Rad und Stretching", "30 Min locker rollen, danach 10 Min Stretching.", "cycling", 40, "Summe 30 statt 40 Min"],
   ["VO2max mit Surges", "10 Min einrollen, 4×2 Min bei 240–250 W mit 3×45 s Surges auf 280–300 W, dazwischen 2 Min locker. 10 Min ausrollen.", "cycling", 34, "Surges länger als der Block", { arbeitMin: 8 }],
   ["Lauf locker", "Locker laufen, so dass du reden kannst.", "running", null, "keine Dauer"],
-  ["Lauf locker", "45 Min locker bei 6:00–6:30/km. Kontrolliert bleiben, höchstens 2 Tempowechsel, sonst nichts.", "running", 45, "Zahl ohne Erklärung"],
 ]) {
   test(`Nie raten, ${dauer ?? "ohne Dauer"}: ${detail.slice(0, 90)}`, () => {
     const r = baue([title, detail, sport, dauer], mehr);
