@@ -48,6 +48,8 @@ export type EinheitBildDaten = {
   titel: string;
   /** "Lauf · Mi 21. Okt · 19:39" */
   zeile: string;
+  /** Garmin als Quelle, mit Geraet (lib/garminNennung.ts) — null, wenn keine Garmin-Aufzeichnung dabei ist. */
+  nennung: string | null;
   /** Gross im roten Kopf: Distanz, Zeit, Pace (ohne Strecke: Zeit und Puls). */
   hauptzahlen: Kennzahl[];
   /** Bis zu vier darunter. */
@@ -194,7 +196,14 @@ function kopf(d: EinheitBildDaten): ReactElement {
   return div(
     { flexDirection: "column", width: BILD_BREITE, backgroundColor: SIGNALROT, padding: `56px ${RAND}px 52px` },
     text({ fontSize: 58, fontWeight: 800, letterSpacing: -1.4, lineHeight: 1.1, color: WEISS, maxWidth: INNEN, ...EINE_ZEILE }, d.titel),
-    text({ fontSize: 28, color: WEISS_LEISE, marginTop: 10, maxWidth: INNEN, ...EINE_ZEILE }, d.zeile),
+    // Die Quelle neben Sportart und Datum, direkt unter dem Titel. Reicht der
+    // Platz nicht, rueckt sie als Ganzes in die naechste Zeile; gekuerzt wird sie
+    // nie (kein EINE_ZEILE): ein halber Geraetename ist keine Quellenangabe.
+    div(
+      { flexWrap: "wrap", alignItems: "baseline", width: INNEN, marginTop: 10, columnGap: 24, rowGap: 4 },
+      text({ fontSize: 28, color: WEISS_LEISE, maxWidth: INNEN, ...EINE_ZEILE }, d.zeile),
+      d.nennung ? text({ fontSize: 28, fontWeight: 600, color: WEISS, maxWidth: INNEN }, d.nennung) : "",
+    ),
     zahlen.length
       ? div(
           { width: INNEN, marginTop: 40 },

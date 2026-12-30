@@ -1,6 +1,6 @@
 // Helfer fuer tests/finanzen.test.mjs und tests/finanzenRender.mjs — KEIN Test.
 //
-// Attrappen fuer die zwei Quellen, die /admin/marketing/finanzen bei jedem
+// Attrappen fuer die zwei Quellen, die /admin/finanzen bei jedem
 // Aufruf von aussen liest: Stripes Buchungsliste (balanceTransactions.list)
 // und OpenRouters Verbrauch je Schluessel (GET …/key). Beide antworten wie
 // das Original: Stripe neueste zuerst, gefiltert nach created, in Seiten mit

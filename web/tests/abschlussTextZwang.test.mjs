@@ -24,6 +24,8 @@ const { _sicherungZuruecksetzen } = await import("../lib/llm/rueckfall.ts");
 const echterFetch = globalThis.fetch;
 let anfragen = [];
 let werkzeugTrotzNone = true;
+/** Derselbe Fehler als Text: statt eines Aufrufs kommt dieser Text, solange Werkzeuge mitgehen. */
+let alsText = null;
 /** Wie oft der Anlauf OHNE Werkzeuge noch mitten im Strom abbricht. */
 let abbrueche = 0;
 
@@ -52,6 +54,17 @@ globalThis.fetch = async (url, init) => {
       }),
       { status: 200, headers: { "content-type": "text/event-stream" } },
     );
+  }
+  if (mitWerkzeug && alsText) {
+    return body.stream
+      ? sse([
+          { provider: "Fireworks", choices: [{ delta: { content: alsText.slice(0, 12) } }] },
+          { provider: "Fireworks", choices: [{ delta: { content: alsText.slice(12) }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 8 } },
+        ])
+      : new Response(
+          JSON.stringify({ model: body.model, provider: "Fireworks", choices: [{ message: { content: alsText }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 8 } }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
   }
   if (body.stream) {
     return mitWerkzeug
@@ -83,6 +96,7 @@ after(() => {
 beforeEach(() => {
   anfragen = [];
   werkzeugTrotzNone = true;
+  alsText = null;
   abbrueche = 0;
   _sicherungZuruecksetzen();
 });
@@ -143,6 +157,43 @@ test("Abschluss gestreamt (Web-Chat): der Text des zweiten Anlaufs fliesst ueber
   assert.equal(anfragen[1].tools, undefined);
   assert.equal(gestreamt, "Erledigt: Dienstag ist jetzt ein Ruhetag.");
   assert.match(r.content.find((b) => b.type === "text")?.text ?? "", /Ruhetag/);
+});
+
+// 29.12.2026, Gespraechsprobe: nach drei Runden Durchrechnen schrieb das Modell den vierten Aufruf als Text hin.
+// Fuer die Pruefung war das eine Antwort, und der Athlet sollte seine Nachricht noch einmal schicken.
+const AUFRUF_ALS_TEXT = '<DSML calls>\n<DSML invoke name="edit_planned_workouts">\n<DSML parameter name="operations" string="false">[,, ]</DSML parameter>\n</DSML invoke>\n</DSML calls>';
+
+test("Abschluss: der Aufruf steht als Text da -> derselbe zweite Anlauf, auch wenn ein Satz daneben steht", async () => {
+  for (const t of [AUFRUF_ALS_TEXT, `Ich rechne dir die Woche noch einmal durch, damit die Minuten am Freitag und am Samstag stimmen.\n${AUFRUF_ALS_TEXT}`, 'edit_planned_workouts({"operations": []})']) {
+    anfragen = [];
+    alsText = t;
+    const r = await abschluss();
+    assert.equal(anfragen.length, 2, t);
+    assert.equal(anfragen[1].tools, undefined, t);
+    assert.equal(r.content.filter((b) => b.type === "text").map((b) => b.text).join(""), "Erledigt: Dienstag ist jetzt ein Ruhetag.", t);
+  }
+  // Eine ganze Antwort mit angeklebtem Rest ist eine Antwort (01.09.2026), und in der Werkzeug-Runde fasst die Schleife selbst nach.
+  for (const [t, extra] of [["Der Dienstag ist jetzt ein Ruhetag, und der lange Lauf am Sonntag bleibt, wie er ist. Passt das so für dich?</arg_value></tool_call>", {}], [AUFRUF_ALS_TEXT, { toolChoice: undefined }]]) {
+    anfragen = [];
+    alsText = t;
+    await abschluss(extra);
+    assert.equal(anfragen.length, 1, t);
+  }
+});
+
+test("Abschluss gestreamt: der hingeschriebene Aufruf wird verworfen, stehen bleibt nur die Antwort", async () => {
+  alsText = AUFRUF_ALS_TEXT;
+  let gestreamt = "";
+  let neustarts = 0;
+  await abschluss({
+    onText: (t) => (gestreamt += t),
+    onNeustart: () => {
+      neustarts++;
+      gestreamt = "";
+    },
+  });
+  assert.deepEqual([anfragen.length, neustarts], [2, 1]);
+  assert.equal(gestreamt, "Erledigt: Dienstag ist jetzt ein Ruhetag.");
 });
 
 test("Werkzeug-Runde (ohne tool_choice none): ein Aufruf ohne Text bleibt, wie er ist", async () => {

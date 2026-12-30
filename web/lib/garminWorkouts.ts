@@ -1,15 +1,16 @@
-// Pusht einzelne Plan-Tage als strukturierte Workouts auf die Garmin-Uhr,
-// über dieselbe unoffizielle Login-Anbindung wie lib/garminConnect.ts (siehe
-// dort für den Kontext zum Sicherheits-Trade-off). Nutzt garmin-connect-sdks
-// experimentelle workouts.create/schedule/unschedule/delete-Endpunkte —
-// Garmins Zonen/Watt-Ziele (heart_rate/power/pace) werden aus den
-// Leistungsschwellen des Athleten abgeleitet, die der Coach bereits kennt
-// (siehe lib/coach.ts "## Aktuelle Leistungsschwellen").
+// Pusht einzelne Plan-Tage als strukturierte Workouts auf die Garmin-Uhr.
 //
-// UNGETESTET mit einem echten Garmin-Konto (wie garminConnect.ts) — die
-// workouts-Endpunkte sind laut SDK-Doku "experimentell" (Garmins Verhalten
-// kann abweichen), deshalb wird jeder Push/Delete-Fehler dem Nutzer als
-// klarer Text angezeigt statt stillschweigend zu verschwinden.
+// ZWEI WEGE, EIN ABLAUF (22.12.2026). Welcher gilt, sagt lib/garminWeg.ts:
+//   offiziell  die Training API des Developer Program (lib/garminTraining.ts)
+//   passwort   der alte Login ueber garmin-connect-sdk (lib/garminConnect.ts,
+//              dort auch der Sicherheits-Trade-off)
+// Beide stecken hinter `UhrZugang` (lib/uhr/garminGemeinsam.ts). Alles, was ein
+// doppeltes oder verlorenes Training verhindert — Reservierung, erst raeumen
+// dann anlegen, Waisen —, steht hier und gilt fuer beide.
+//
+// Jeder Fehler landet als Klartext an der Einheit statt still zu verschwinden.
+// Die Zielwerte (Puls, Watt, Pace) kommen aus den Leistungsschwellen, die der
+// Coach bereits kennt (siehe lib/coach.ts "## Aktuelle Leistungsschwellen").
 
 import {
   GarminRateLimitError,
@@ -22,53 +23,60 @@ import {
   type WorkoutStepTarget,
 } from "garmin-connect-sdk";
 import type { GarminConnectSDK } from "garmin-connect-sdk";
-import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
+import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { bereichereKraftPayload, istKraftFamilie, kraftVerluste } from "./uhr/garminKraft";
+import { GarminApiFehler } from "./garmin";
 import { restoreGarminSession } from "./garminConnect";
+import { garminFehlerText, oeffneTrainingApi } from "./garminTraining";
+import { istOffiziell } from "./garminWeg";
 import {
   beanspruchePush,
   entferneWatchWaisen,
   ergaenzeWatchWaisen,
   getAthleteProfile,
+  getConnectionOhneToken,
   getGepushteUhrZeilen,
   getPlannedWorkouts,
   gibPushFrei,
+  haltUhrStandFest,
   hatGarminVerbindung,
   saveWatchPlan,
   setzeUhrFehlschlaegeZurueck,
+  type UhrReservierung,
+  merkeUhrAbweichung,
+  uhrWirdErsetzt,
   updateWatchPushResult,
+  vergissUhrTraining,
   WATCH_PUSH_MAX_VERSUCHE,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { genauBisAm } from "./planFenster";
-import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
+import { bildeAb, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
-import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
+import { istKoppel } from "./uhr/koppel";
+import {
+  brauchbaresZiel,
+  gehoertZurZeile,
+  paceMinPerKmToMps,
+  pruefeBlock,
+  schrittMass,
+  trainingsBeschreibung,
+  type UhrZugang,
+} from "./uhr/garminGemeinsam";
+import { blockNotiz, schrittNotiz } from "./uhr/schrittText";
+import { beschaffeStruktur, gleicherPlan, renntagStruktur, schwellenLage, vorgabeFuer, type SchwellenLage } from "./uhr/struktur";
+import { abweichungsText, vergleicheUhr } from "./uhr/zuruecklesen";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
-import { ensureWatchPlan } from "./watchStepGen";
+import { ensureWatchPlan, neuerAblauf } from "./watchStepGen";
 
-// Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
-// sind Min/km (verständlicher für den Coach beim Formulieren) — schnelleres
-// Tempo (kleinerer Min/km-Wert) entspricht höherer Geschwindigkeit, daher die
-// vertauschte min/max-Zuordnung unten.
-function paceMinPerKmToMps(minPerKm: number): number {
-  return 1000 / (minPerKm * 60);
-}
+// Die Tests lesen den Marker von hier.
+export { gehoertZurZeile, istVonUns, workoutMarker } from "./uhr/garminGemeinsam";
 
-function buildWorkoutTarget(target: WatchStepTarget | undefined): WorkoutStepTarget {
+function buildWorkoutTarget(roh: WatchStepTarget | undefined): WorkoutStepTarget {
+  const target = brauchbaresZiel(roh);
   if (!target) return { type: "no_target" };
-  // Netz unter der Bereinigung (lib/uhr/zielPlausibilitaet.ts, ueber
-  // ensureWatchPlan): ein Ziel mit 0 oder NaN liesse das SDK mit dem
-  // englischen "target.min must be a positive number." werfen — so scheiterte
-  // am 08.09.2026 ein ganzer Push an einem Aufwaerm-Schritt. Ein Schritt ohne
-  // Ziel ist auf der Uhr immer noch der Schritt; ein gescheiterter Push ist
-  // gar nichts.
-  if (!(Number(target.min) > 0) || !(Number(target.max) > 0)) {
-    console.warn(`buildWorkoutTarget: ungueltiges Ziel ${JSON.stringify(target)} — Schritt geht ohne Ziel auf die Uhr.`);
-    return { type: "no_target" };
-  }
   if (target.type === "power") return { type: "power", min: target.min, max: target.max };
   if (target.type === "heart_rate") return { type: "heart_rate", min: target.min, max: target.max };
   return {
@@ -78,71 +86,32 @@ function buildWorkoutTarget(target: WatchStepTarget | undefined): WorkoutStepTar
   };
 }
 
-// Eigene Fehlerklasse, damit eine unbrauchbare Schritt-Struktur als
-// verständliche deutsche Meldung beim Athleten landet statt als englischer
-// TypeError aus dem SDK ("Workout step 2 must include durationSeconds or
-// distanceMeters."). garmin-connect-sdks validateStep() verlangt pro Schritt
-// GENAU EINE Angabe (Dauer ODER Distanz, nie beides, nie keines) und
-// zusätzlich positive Werte — das JSON-Schema (lib/watchStepSchema.ts)
-// erzwingt das inzwischen strukturell, diese Prüfung fängt Altbestand und
-// alles ab, was sich trotzdem daran vorbeimogelt.
-class WatchPlanValidationError extends Error {}
-
-function stepLabel(step: WatchSingleStep, position: string): string {
-  const name = step.description?.trim();
-  return name ? `"${name}" (${position})` : `${position} (${step.stepType})`;
-}
-
-function buildExecutableStep(step: WatchSingleStep, position: string): WorkoutExecutableStepInput {
-  const hasDuration = step.durationMinutes != null;
-  const hasDistance = step.distanceMeters != null;
-
-  if (!hasDuration && !hasDistance) {
-    // Derselbe Text wie in der Abbildung (lib/uhr/abbildung.ts `unmoeglich`) —
-    // eine Stelle, damit Vorschau und Push nicht zwei Meldungen haben.
-    throw new WatchPlanValidationError(offenerSchrittText(step, position));
-  }
-  if (hasDuration && (!Number.isFinite(step.durationMinutes) || step.durationMinutes! <= 0)) {
-    throw new WatchPlanValidationError(`Schritt ${stepLabel(step, position)} hat eine ungültige Dauer (${step.durationMinutes}).`);
-  }
-  if (hasDistance && (!Number.isFinite(step.distanceMeters) || step.distanceMeters! <= 0)) {
-    throw new WatchPlanValidationError(`Schritt ${stepLabel(step, position)} hat eine ungültige Distanz (${step.distanceMeters}).`);
-  }
-
+function buildExecutableStep(step: WatchSingleStep, position: string, sport: WatchSport, imBlock: boolean): WorkoutExecutableStepInput {
+  const mass = schrittMass(step, position);
+  const notiz = schrittNotiz(step, sport, imBlock);
   return {
     type: step.stepType,
     // Auf der Uhr sichtbarer Schritt-Name — bei Kraft-Schritten die Übung
     // ("Plank"), bei Laufschritten optionale Anweisung. Nativ vom SDK
     // unterstützt (WorkoutExecutableStepInput.description).
-    ...(step.description?.trim() ? { description: step.description.trim() } : {}),
-    // Dauer gewinnt, wenn wider Erwarten beides gesetzt ist (das SDK lehnt
-    // beides-gleichzeitig ab) — ein leicht anders begrenzter Schritt ist
-    // besser als ein komplett gescheiterter Push.
-    ...(hasDuration
-      ? // Mindestens 1 Sekunde: das SDK verlangt einen positiven Wert, sehr
-        // kurze Angaben (0.004 Min) würden sonst auf 0 gerundet und werfen.
-        { durationSeconds: Math.max(1, Math.round(step.durationMinutes! * 60)) }
-      : { distanceMeters: step.distanceMeters! }),
+    ...(notiz ? { description: notiz } : {}),
+    ...("sekunden" in mass ? { durationSeconds: mass.sekunden } : { distanceMeters: mass.meter }),
     target: buildWorkoutTarget(step.target),
   };
 }
 
-function buildWorkoutStep(step: WatchStep, position: string): WorkoutStepInput {
+function buildWorkoutStep(step: WatchStep, position: string, sport: WatchSport): WorkoutStepInput {
   if (step.kind === "repeat") {
-    if (!Number.isInteger(step.iterations) || step.iterations <= 0) {
-      throw new WatchPlanValidationError(`Wiederholungsblock ${position} hat eine ungültige Anzahl Wiederholungen (${step.iterations}).`);
-    }
-    if (!Array.isArray(step.steps) || step.steps.length === 0) {
-      throw new WatchPlanValidationError(`Wiederholungsblock ${position} enthält keine Schritte.`);
-    }
+    pruefeBlock(step, position);
+    const notiz = blockNotiz(step.description);
     return {
       type: "repeat",
-      ...(step.description?.trim() ? { description: step.description.trim() } : {}),
+      ...(notiz ? { description: notiz } : {}),
       iterations: step.iterations,
-      steps: step.steps.map((child, i) => buildExecutableStep(child, `${position}.${i + 1}`)),
+      steps: step.steps.map((child, i) => buildExecutableStep(child, `${position}.${i + 1}`, sport, true)),
     };
   }
-  return buildExecutableStep(step, position);
+  return buildExecutableStep(step, position, sport, false);
 }
 
 // Best-effort Gesamtdauer für estimatedDurationSeconds — nur zeitbasierte
@@ -170,39 +139,6 @@ function estimateDurationSeconds(steps: WatchStep[]): number {
 // baut die komplette Schritt-Struktur (mit einem Platzhalter-Sport), danach
 // tauschen wir nur den sportType gegen den echten aus — aufgelöst über
 // Garmins EIGENE Sportartenliste, siehe lib/garminSportTypes.ts.
-//
-/**
- * Steht in der Beschreibung jedes Workouts, das WIR anlegen.
- *
- * Wirkt nicht rueckwirkend: die bereits vorhandenen Leichen tragen ihn nicht,
- * die brauchen weiter den ID-Abgleich. Ab jetzt Angelegtes ist dagegen auch
- * dann noch als unseres erkennbar, wenn seine ID bei uns verlorengeht.
- */
-export const WORKOUT_MARKER = "Von deinem AI-Coach geplant.";
-
-/**
- * Der Marker mit RUECKBEZUG auf die Planzeile.
- *
- * Schliesst das einzige Fenster, in dem ein Duplikat physisch entsteht und
- * kein try/catch mehr hilft: zwischen `workouts.create` und dem Zurueckschreiben
- * der ID liegen ein zweiter Garmin-Request und ein DB-Schreibvorgang. Reisst
- * Vercel die Function genau dort ab, existiert das Workout in Garmin, und
- * unsere Zeile weiss nichts davon — nach der reinen ID-Regel eine Leiche, in
- * Wahrheit das Training von morgen.
- *
- * Mit dem Rueckbezug ist es weiter zuordenbar: zeigt die ref auf eine
- * EXISTIERENDE Planzeile, gehoert das Workout dorthin, auch wenn die Zeile
- * seine ID (noch) nicht kennt.
- */
-export function workoutMarker(plannedWorkoutId: string): string {
-  return `${WORKOUT_MARKER} [ref:${plannedWorkoutId}]`;
-}
-
-/** Liest die Planzeilen-ID aus der Beschreibung zurueck. */
-export function markerRef(beschreibung: string | null | undefined): string | null {
-  const treffer = beschreibung?.match(/\[ref:([0-9a-f-]{36})\]/i);
-  return treffer ? treffer[1] : null;
-}
 
 // Exportiert (statt modulprivat), damit das erzeugte Payload — v.a. der
 // Roh-Payload-Pfad — ohne echtes Garmin-Konto unit-prüfbar ist.
@@ -211,7 +147,7 @@ export async function buildCreateWorkoutInput(
   title: string,
   plan: WatchPlan,
   /** Planzeile, zu der das Workout gehoert — landet als Rueckbezug im Marker. */
-  plannedWorkoutId?: string,
+  plannedWorkoutId: string,
   opts?: {
     /**
      * Kraft: Garmins Uebungskatalog anwenden (Vorgabe) — Uebung je Schritt,
@@ -221,6 +157,10 @@ export async function buildCreateWorkoutInput(
      * Zeitschritte mit Notiz.
      */
     katalog?: boolean;
+    /** Ebenfalls nur im zweiten Versuch false. Die Ziele bleiben auf diesem Weg, der Ablauf in der Beschreibung faellt weg. */
+    ziele?: boolean;
+    /** Der Text der Einheit, fuer die Beschreibung (trainingsBeschreibung). */
+    text?: string;
   },
 ): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
@@ -233,12 +173,13 @@ export async function buildCreateWorkoutInput(
     // nur der Abgleich ueber die IDs, und der versagt genau bei den Leichen,
     // deren ID wir verloren haben. Die Beschreibung kommt bei jeder
     // Kalender-Abfrage kostenlos mit (SDK: workoutSummarySchema.description).
-    description: plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER,
+    // Davor steht der Ablauf zum Lesen.
+    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: opts?.katalog === false || opts?.ziele === false, text: opts?.text }),
     // Für Nicht-SDK-Sportarten ist "running" nur ein Platzhalter, damit
     // buildWorkoutPayload die Schritt-Struktur baut — der sportType wird
     // direkt danach ersetzt, bevor irgendetwas an Garmin geht.
     sport: isSdkNativeSport(plan.sport) ? plan.sport : "running",
-    steps: plan.steps.map((step, i) => buildWorkoutStep(step, `Schritt ${i + 1}`)),
+    steps: plan.steps.map((step, i) => buildWorkoutStep(step, `Schritt ${i + 1}`, plan.sport)),
     ...(estimatedDurationSeconds > 0 ? { estimatedDurationSeconds } : {}),
   };
   if (isSdkNativeSport(plan.sport)) return typedInput;
@@ -264,14 +205,53 @@ export async function buildCreateWorkoutInput(
  * werden nicht durch ein anderes Payload besser.
  */
 function istAblehnung(err: unknown): boolean {
+  if (err instanceof GarminApiFehler) return err.status === 400 || err.status === 422;
   return err instanceof GarminRequestError && !(err instanceof GarminRateLimitError) && (err.statusCode === 400 || err.statusCode === 422);
 }
 
+/** Bittet Garmin um eine Pause? Dann hilft kein weiterer Versuch in diesem Lauf. */
+function istRatenlimit(err: unknown): boolean {
+  return err instanceof GarminRateLimitError || (err instanceof GarminApiFehler && err.status === 429);
+}
+
 function watchErrorMessage(err: unknown): string {
+  if (err instanceof GarminApiFehler) return garminFehlerText(err);
   if (err instanceof GarminRateLimitError) {
     return "Garmin hat zu viele Anfragen kurz hintereinander blockiert — bitte später erneut versuchen.";
   }
   return err instanceof Error ? err.message : "Unbekannter Fehler beim Watch-Push.";
+}
+
+/** Der alte Weg: das SDK hinter derselben Schnittstelle wie die Training API. */
+function sdkZugang(sdk: GarminConnectSDK): UhrZugang {
+  return {
+    baue: (title, plan, id, opts) => buildCreateWorkoutInput(sdk, title, plan, id, opts),
+    anlegen: async (nutzlast) => String((await sdk.workouts.create(nutzlast as WorkoutCreateRequest)).workoutId),
+    einplanen: async (workoutId, datum) => {
+      const termin = await sdk.workouts.schedule({ workoutId, date: datum });
+      return termin.workoutScheduleId != null ? String(termin.workoutScheduleId) : null;
+    },
+    ausplanen: async (id) => void (await sdk.workouts.unschedule(id)),
+    loeschen: async (id) => void (await sdk.workouts.delete(id)),
+    // Kraft: welche Uebungen keinen Eintrag in Garmins Katalog haben, erfaehrt
+    // der Athlet — sie laufen als Zeitschritt mit Notiz, wie frueher alle.
+    verluste: (plan) => (istKraftFamilie(plan.sport) ? kraftVerluste(plan) : []),
+    einfacher: (plan) =>
+      istKraftFamilie(plan.sport)
+        ? {
+            art: "uebung",
+            text: "Garmin hat den Übungskatalog abgelehnt — die Einheit liegt als Zeitschritte mit Notizen auf der Uhr, ohne Wiederholungszähler.",
+          }
+        : null,
+  };
+}
+
+/** Den Zugang zur Uhr oeffnen, auf dem Weg, ueber den dieses Konto verbunden ist. */
+async function oeffneUhr(userId: string): Promise<{ uhr: UhrZugang } | { error: string }> {
+  const conn = await getConnectionOhneToken(userId, "garmin");
+  if (istOffiziell(conn)) return oeffneTrainingApi(userId);
+  const restored = await restoreGarminSession(userId);
+  return "error" in restored ? restored : { uhr: sdkZugang(restored.sdk) };
 }
 
 /**
@@ -281,7 +261,24 @@ function watchErrorMessage(err: unknown): string {
  * unvollstaendige Struktur. Ohne Verlust bleibt das Ergebnis exakt
  * `{ ok: true }`, wie vor dem Umbau.
  */
-export type WatchPushResult = { ok: true; verluste?: Verlust[] } | { ok: false; error: string; rateLimited?: boolean };
+export type WatchPushResult =
+  | {
+      ok: true;
+      verluste?: Verlust[];
+      /** Zurueckgelesen und gleich (lib/uhr/zuruecklesen.ts): nur dann heisst es «liegt auf der Uhr». */
+      geprueft?: true;
+      /** Garmin hat etwas anderes gespeichert, als wir geschickt haben. */
+      abweichung?: string[];
+      /** So viele alte Fassungen derselben Einheit lagen noch auf dem Tag und sind weg. */
+      alteEntfernt?: number;
+    }
+  | {
+      ok: false;
+      error: string;
+      rateLimited?: boolean;
+      /** Die Einheit wurde waehrend des Pushs geaendert: kein Fehlschlag, der naechste Lauf nimmt den neuen Stand. */
+      veraltet?: boolean;
+    };
 
 type PushZeile = {
   id: string;
@@ -294,7 +291,34 @@ type PushZeile = {
   startTime?: string | null;
   /** Fuer die Umrechnung von Zielen; bei Garmin nie noetig (nimmt alle drei). */
   schwellen?: Schwellen | null;
+  /** Der Text, aus dem die Schrittfolge entstand. */
+  detail?: string;
+  /** Die Schrittfolge, die dabei in der Zeile stand (nur der Sammel-Push kennt sie sicher). */
+  planInDerZeile?: WatchPlan | null;
+  /** Der Athlet oder der Coach schickt genau diese Einheit: danach auch nach alten Fassungen sehen. */
+  einzeln?: boolean;
 };
+
+const GEAENDERT = "Diese Einheit wurde gerade geändert. Sie kommt mit dem neuen Stand auf die Uhr, sobald du sie noch einmal schickst oder der nächste automatische Lauf dran ist.";
+const NICHT_MEHR_IM_PLAN = "Diese Einheit steht nicht mehr im Plan.";
+
+/**
+ * Ist die Zeile noch die Einheit, die der Aufrufer gelesen hat?
+ *
+ * Der Sammel-Push liest den Plan EINMAL und arbeitet dann minutenlang. Legt der
+ * Athlet in dieser Zeit den Donnerstag auf den Freitag, ging die Einheit bis
+ * zum 22.12.2026 trotzdem auf den Donnerstag der Uhr, die Zeile wurde "pushed",
+ * und niemand fasste sie danach noch an.
+ */
+function istNochDieselbe(workout: PushZeile, jetzt: UhrReservierung): boolean {
+  return (
+    jetzt.watchEligible &&
+    jetzt.date === workout.date &&
+    jetzt.title === workout.title &&
+    (workout.detail === undefined || jetzt.detail === workout.detail) &&
+    (workout.planInDerZeile === undefined || gleicherPlan(jetzt.watchPlan, workout.planInDerZeile))
+  );
+}
 
 /**
  * Sieht ein Fehler danach aus, dass der Eintrag auf Garmins Seite ohnehin
@@ -306,6 +330,9 @@ type PushZeile = {
  * Tag pushen — die Zeile waere dauerhaft blockiert.
  */
 function schonWeg(err: unknown): boolean {
+  // Beim offiziellen Weg zaehlt der Statuscode: der Text nennt den Pfad samt
+  // Kennung, und eine Kennung kann "404" enthalten.
+  if (err instanceof GarminApiFehler) return err.status === 404;
   const text = err instanceof Error ? `${err.name} ${err.message}` : String(err);
   return /\b404\b|not ?found|does ?not ?exist|nicht gefunden/i.test(text);
 }
@@ -313,7 +340,7 @@ function schonWeg(err: unknown): boolean {
 /**
  * Loescht, was WIR fuer diese Zeile zuletzt auf die Uhr geschrieben haben.
  *
- * DER KERN DES DOPPELT-FEHLERS: `sdk.workouts.create` legt IMMER ein neues
+ * DER KERN DES DOPPELT-FEHLERS: Garmins Anlegen legt IMMER ein neues
  * Workout an. Wurde dieselbe Zeile ein zweites Mal gepusht ("Erneut pushen"
  * auf /plan, das Werkzeug push_workout_to_watch, oder ein Auto-Push nach einem
  * vermeintlich fehlgeschlagenen Versuch), stand danach ein ZWEITES Workout am
@@ -323,24 +350,24 @@ function schonWeg(err: unknown): boolean {
  * Deshalb ist Pushen jetzt idempotent: erst raeumen, dann anlegen.
  */
 async function entferneVorherigen(
-  sdk: GarminConnectSDK,
+  uhr: UhrZugang,
   workout: { garminWorkoutId: string | null; garminScheduleId: string | null },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!workout.garminWorkoutId && !workout.garminScheduleId) return { ok: true };
   try {
-    if (workout.garminScheduleId) await sdk.workouts.unschedule(workout.garminScheduleId);
+    if (workout.garminScheduleId) await uhr.ausplanen(workout.garminScheduleId);
   } catch (err) {
     if (!schonWeg(err)) return { ok: false, error: watchErrorMessage(err) };
   }
   try {
-    if (workout.garminWorkoutId) await sdk.workouts.delete(workout.garminWorkoutId);
+    if (workout.garminWorkoutId) await uhr.loeschen(workout.garminWorkoutId);
   } catch (err) {
     if (!schonWeg(err)) return { ok: false, error: watchErrorMessage(err) };
   }
   return { ok: true };
 }
 
-async function pushWorkoutWithSdk(sdk: GarminConnectSDK, workout: PushZeile): Promise<WatchPushResult> {
+async function pushWorkoutMitSperre(uhr: UhrZugang, workout: PushZeile): Promise<WatchPushResult> {
   // ZUERST RESERVIEREN. Ohne diesen Riegel legen zwei gleichzeitige Laeufe
   // (Cron, App-Besuch, Chat-Aenderung koennen sich sekundengenau ueberholen)
   // beide ein Workout an — jeder sieht die Zeile als "noch nicht gepusht",
@@ -357,12 +384,16 @@ async function pushWorkoutWithSdk(sdk: GarminConnectSDK, workout: PushZeile): Pr
     return { ok: true };
   }
   try {
+    if (!istNochDieselbe(workout, reserviert)) {
+      console.log(`Uhr-Push: Einheit ${workout.id} wurde inzwischen geaendert, der naechste Lauf nimmt den neuen Stand.`);
+      return { ok: false, error: GEAENDERT, veraltet: true };
+    }
     // Die frisch gelesenen IDs schlagen den mitgereichten Stand.
-    return await pushWorkoutOhneSperre(sdk, {
+    return await pushWorkoutOhneSperre(uhr, {
       ...workout,
       garminWorkoutId: reserviert.garminWorkoutId,
       garminScheduleId: reserviert.garminScheduleId,
-    });
+    }, reserviert);
   } finally {
     // Auch nach einem Wurf freigeben. Ein harter Vercel-Kill kommt hier nicht
     // durch — dagegen hilft nur der Verfall der Reservierung.
@@ -370,22 +401,119 @@ async function pushWorkoutWithSdk(sdk: GarminConnectSDK, workout: PushZeile): Pr
   }
 }
 
-async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile): Promise<WatchPushResult> {
+/**
+ * Was gerade angelegt wurde, gehoert zu einer Fassung der Einheit, die nicht
+ * mehr gilt: wieder von der Uhr nehmen. Gelingt das nicht, bleibt die Kennung
+ * bekannt — an der Zeile (der naechste Push raeumt sie weg) oder, wenn es die
+ * Zeile nicht mehr gibt, in der Warteschlange der Waisen.
+ */
+async function nimmZurueck(
+  uhr: UhrZugang,
+  id: string,
+  userId: string,
+  was: "geaendert" | "weg",
+  bei: { garminWorkoutId: string; garminScheduleId: string | null },
+): Promise<WatchPushResult> {
+  const weg = await entferneVorherigen(uhr, bei);
+  if (was === "weg") {
+    if (!weg.ok) await merkeWatchWaisen(userId, [bei]);
+    return { ok: false, error: NICHT_MEHR_IM_PLAN, veraltet: true };
+  }
+  if (weg.ok) await vergissUhrTraining(id, bei.garminWorkoutId);
+  return { ok: false, error: GEAENDERT, veraltet: true };
+}
+
+/**
+ * Steht bei Garmin, was wir geschickt haben? (R-135)
+ *
+ * Eine Abweichung ist kein gescheiterter Push: das Training liegt dort, und niemand hat bisher
+ * gesehen, wie oft Garmin etwas umschreibt. Bestaetigt wird sie aber nicht, und sie steht als
+ * Fehler im Protokoll, damit sie jemand sieht.
+ */
+async function liesZurueck(uhr: UhrZugang, id: string, gesendet: unknown, titel: string): Promise<{ geprueft?: true; abweichung?: string[] }> {
+  if (!uhr.lesen) return {};
+  try {
+    const a = vergleicheUhr(gesendet, await uhr.lesen(id));
+    if (a.stimmt) return { geprueft: true };
+    if (a.stimmt === null) {
+      console.warn(`Uhr-Push: Garmins Antwort zu "${titel}" (${id}) hat eine unbekannte Form, nichts bestätigt.`);
+      return {};
+    }
+    console.error(`Uhr-Push: Garmin hat "${titel}" (${id}) anders gespeichert als geschickt: ${a.unterschiede.join("; ")}`);
+    return { abweichung: a.unterschiede };
+  } catch (err) {
+    console.warn(`Uhr-Push: "${titel}" (${id}) nicht zurücklesbar: ${watchErrorMessage(err)}`);
+    return {};
+  }
+}
+
+/**
+ * Nimmt aeltere Fassungen DERSELBEN Einheit vom Tag (F-15): der Athlet sieht sonst zwei Trainings und
+ * liest den alten Wert. Dass ein Eintrag zu dieser Zeile gehoert, belegt der Rueckbezug, den nur wir
+ * schreiben (workoutMarker). Solange die Zeile reserviert ist, entsteht daneben kein neuer.
+ */
+async function raeumeAlteFassungen(uhr: UhrZugang, zeileId: string, datum: string, jetzige: string): Promise<number> {
+  if (!uhr.amTag) return 0;
+  let weg = 0;
+  try {
+    for (const t of await uhr.amTag(datum)) {
+      if (t.workoutId === jetzige || !gehoertZurZeile(t.beschreibung, zeileId)) continue;
+      const r = await entferneVorherigen(uhr, { garminWorkoutId: t.workoutId, garminScheduleId: t.scheduleId });
+      if (!r.ok) throw new Error(r.error);
+      weg++;
+    }
+  } catch (err) {
+    console.warn(`Uhr-Push: alte Fassungen von ${zeileId} am ${datum} nicht alle entfernt:`, err instanceof Error ? err.message : err);
+  }
+  return weg;
+}
+
+async function pushWorkoutOhneSperre(
+  uhr: UhrZugang,
+  workout: PushZeile,
+  reserviert: UhrReservierung,
+  opts: { ohneMehrsport?: boolean } = {},
+): Promise<WatchPushResult> {
+  // Eine gekoppelte Einheit (lib/uhr/koppel.ts) geht mit beiden Sportarten nur
+  // auf Uhren, die das kennen; sonst faltet bildeAb sie zu einer zusammen.
+  const mehrsport = !opts.ohneMehrsport && istKoppel(workout.watchPlan) && ((await uhr.mehrsport?.(workout.watchPlan)) ?? false);
+  const mitEinerSportart = (fuer: PushZeile) => pushWorkoutOhneSperre(uhr, fuer, reserviert, { ohneMehrsport: true });
   // Abbildung auf Garmins Faehigkeiten. Fuer Garmin ist der Plan danach
   // deep-equal zum Eingang (Nullprobe, tests/uhrAbbildung.test.mjs) — die
   // Funktion liefert hier nur die Verlustmeldung (Startzeit). Ein offener
   // Schritt wird NICHT vorab abgefangen: buildExecutableStep wirft weiter
   // denselben Text, im selben Moment wie vor dem Umbau.
-  const abbildung = bildeAb(workout.watchPlan, GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
-  // Kraft: welche Uebungen keinen Eintrag in Garmins Katalog haben, erfaehrt
-  // der Athlet — sie laufen als Zeitschritt mit Notiz, wie frueher alle.
+  const kann = { ...GARMIN, ...(mehrsport ? { mehrsport } : {}), ...(uhr.offeneSchritte ? { offeneSchritte: true } : {}) };
+  const abbildung = bildeAb(workout.watchPlan, kann, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
+  // Am Renntag ist auf der Uhr nur ein Teil des Tages, und er heisst auch so: «Einlaufen: …» (lib/renntag.ts).
+  const titel = abbildung.plan.titel ?? workout.title;
+  const zusatz: Verlust[] = uhr.verluste(abbildung.plan);
   const kraft = istKraftFamilie(abbildung.plan.sport);
-  const zusatz: Verlust[] = kraft ? kraftVerluste(abbildung.plan) : [];
+  // BAUEN, BEVOR ETWAS GELOESCHT WIRD (22.12.2026). Vorher fiel eine
+  // unbrauchbare Struktur erst nach dem Raeumen auf: das bisherige Training war
+  // weg, das neue kam nie, und die Uhr war fuer den Tag leer.
+  //
+  // workout.id MUSS mit: aus ihr entsteht der Rueckbezug im Marker, und an ihm
+  // haengt der Schutz in lib/garminKalender.ts (`gehoertZuZeile`), dass ein
+  // gerade entstandenes Training kein Loeschkandidat ist.
+  let nutzlast: unknown;
+  try {
+    nutzlast = await uhr.baue(titel, abbildung.plan, workout.id, { text: workout.detail });
+  } catch (err) {
+    if (mehrsport) return mitEinerSportart(workout);
+    const error = watchErrorMessage(err);
+    await merkeUhrFehlschlag(workout.id, error);
+    return { ok: false, error, rateLimited: istRatenlimit(err) };
+  }
   // ERST RAEUMEN, DANN ANLEGEN. Scheitert das Raeumen aus einem anderen Grund
   // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
   // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
   // sind schlimmer — der Athlet weiss dann nicht, welches gilt.
-  const geraeumt = await entferneVorherigen(sdk, {
+  //
+  // Vor dem Raeumen faellt der Status: bricht der Lauf danach hart ab, ist die
+  // Uhr leer, und die Einheit darf nicht weiter "Auf der Uhr" heissen.
+  if (workout.garminWorkoutId || workout.garminScheduleId) await uhrWirdErsetzt(workout.id);
+  const geraeumt = await entferneVorherigen(uhr, {
     garminWorkoutId: workout.garminWorkoutId ?? null,
     garminScheduleId: workout.garminScheduleId ?? null,
   });
@@ -403,44 +531,51 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
   // entstehen Leichen, die weder wir noch der Athlet je wieder loeschen kann.
   let angelegt: string | null = null;
   try {
-    // workout.id MUSS mit: ohne sie traegt die Beschreibung nur den
-    // Sammel-Marker, markerRef() liefert dann immer null, und
-    // `gehoertZuZeile` in lib/garminKalender.ts ist per Konstruktion
-    // immer false. Genau der Schutz, der dort dokumentiert ist ("ohne diese
-    // Pruefung waere ausgerechnet das gerade entstandene Training ein
-    // Loeschkandidat"), war damit wirkungslos — ein Workout, dessen ID beim
-    // Function-Kill zwischen create und dem Zurueckschreiben verlorenging,
-    // fiel danach in den Zweig "altlast" statt "unser".
-    let created: Awaited<ReturnType<typeof sdk.workouts.create>>;
     try {
-      created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id));
+      angelegt = await uhr.anlegen(nutzlast);
     } catch (err) {
-      // KRAFT, ZWEITER VERSUCH OHNE KATALOG. Die Form der Kraft-Nutzlast ist
-      // inoffiziell belegt (lib/uhr/garminKraft.ts), nicht garantiert. Lehnt
-      // Garmin sie ab, geht dieselbe Einheit einmal so, wie sie bis zum
-      // 23.09.2026 immer ging — Zeitschritte mit Notizen. Lieber das auf der
-      // Uhr als gar nichts, und der Athlet erfaehrt, was fehlt. Bei einer
-      // Ablehnung ist nichts angelegt worden — kein Doppel moeglich.
-      if (!(kraft && istAblehnung(err))) throw err;
-      console.warn(`pushWorkoutOhneSperre: Garmin lehnt die Kraft-Nutzlast mit Katalog ab (${watchErrorMessage(err)}) — zweiter Versuch ohne Katalog fuer "${workout.title}".`);
-      created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id, { katalog: false }));
-      zusatz.push({
-        art: "uebung",
-        text: "Garmin hat den Übungskatalog abgelehnt — die Einheit liegt als Zeitschritte mit Notizen auf der Uhr, ohne Wiederholungszähler.",
-      });
+      // Lehnt Garmin zwei Sportarten ab, geht dieselbe Einheit mit einer — samt
+      // Zielen und mit ihrem eigenen zweiten Versuch. Der bisherige Eintrag ist
+      // schon geraeumt, der neue nie entstanden.
+      if (mehrsport && istAblehnung(err)) {
+        console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" mit zwei Sportarten ab (${err instanceof Error ? err.message : err}).`);
+        return await mitEinerSportart({ ...workout, garminWorkoutId: null, garminScheduleId: null });
+      }
+      // ZWEITER VERSUCH, EINFACHER. Lehnt Garmin die Nutzlast ab, geht dieselbe
+      // Einheit einmal ohne das, woran es am ehesten liegt: beim alten Weg der
+      // Uebungskatalog (dessen Form ist inoffiziell belegt), beim offiziellen
+      // auch die Zielbereiche, auf beiden der Ablauf in der Beschreibung.
+      // Lieber das auf der Uhr als gar nichts, und der Athlet erfaehrt, was
+      // fehlt. Bei einer Ablehnung ist nichts angelegt worden — kein Doppel
+      // moeglich.
+      const ohne = kraft && istAblehnung(err) ? { katalog: false } : istAblehnung(err) ? { ziele: false } : null;
+      if (!ohne) throw err;
+      console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" ab (${err instanceof Error ? err.message : err}) — zweiter Versuch einfacher.`);
+      nutzlast = await uhr.baue(titel, abbildung.plan, workout.id, ohne);
+      angelegt = await uhr.anlegen(nutzlast);
+      const verlust = uhr.einfacher(abbildung.plan);
+      if (verlust) zusatz.push(verlust);
     }
-    angelegt = String(created.workoutId);
-    const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
-    await updateWatchPushResult(workout.id, {
-      watchStatus: "pushed",
-      garminWorkoutId: angelegt,
-      garminScheduleId: schedule.workoutScheduleId != null ? String(schedule.workoutScheduleId) : null,
-      watchPushError: null,
-    });
+    // DIE KENNUNG SPEICHERN, BEVOR DAS TRAINING AUF DEN TAG KOMMT (22.12.2026).
+    // Bricht der Lauf zwischen Einplanen und Speichern hart ab, laege sonst ein
+    // Training auf der Uhr, dessen Kennung niemand kennt, und der naechste Lauf
+    // legte ein zweites daneben. So findet und ersetzt er es.
+    const vorher = await haltUhrStandFest(workout.id, reserviert.stand, { garminWorkoutId: angelegt, garminScheduleId: null, fertig: false });
+    if (vorher !== "gleich") {
+      return await nimmZurueck(uhr, workout.id, reserviert.userId, vorher, { garminWorkoutId: angelegt, garminScheduleId: null });
+    }
+    const termin = await uhr.einplanen(angelegt, workout.date);
+    const danach = await haltUhrStandFest(workout.id, reserviert.stand, { garminWorkoutId: angelegt, garminScheduleId: termin, fertig: true });
+    if (danach !== "gleich") {
+      return await nimmZurueck(uhr, workout.id, reserviert.userId, danach, { garminWorkoutId: angelegt, garminScheduleId: termin });
+    }
     const verluste = [...abbildung.verluste, ...zusatz];
-    return verluste.length > 0 ? { ok: true, verluste } : { ok: true };
+    const stand = await liesZurueck(uhr, angelegt, nutzlast, workout.title);
+    if (stand.abweichung) await merkeUhrAbweichung(workout.id, angelegt, abweichungsText(stand.abweichung));
+    const alteEntfernt = workout.einzeln ? await raeumeAlteFassungen(uhr, workout.id, workout.date, angelegt) : 0;
+    return { ok: true, ...(verluste.length > 0 ? { verluste } : {}), ...stand, ...(alteEntfernt > 0 ? { alteEntfernt } : {}) };
   } catch (err) {
-    const rateLimited = err instanceof GarminRateLimitError;
+    const rateLimited = istRatenlimit(err);
     const error = watchErrorMessage(err);
     // Die halb angelegte Einheit bleibt an der Zeile haengen: der naechste
     // Versuch raeumt sie ueber entferneVorherigen weg, statt ein zweites
@@ -465,14 +600,14 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
 // Garmin-spezifisch ist: bei einem Fehlschlag die Zeile auf push_failed setzen.
 async function resolveWatchPlan(
   userId: string,
-  row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null; durationMin?: number | null },
+  row: Parameters<typeof beschaffeStruktur>[1],
 ): Promise<
   | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string; verluste?: Verlust[] }
   | { ok: false; error: string }
 > {
   const resolved = await beschaffeStruktur(userId, row);
   if (!resolved.ok) {
-    await merkeUhrFehlschlag(row.id, resolved.error);
+    if (!resolved.nichtsFuerDieUhr) await merkeUhrFehlschlag(row.id, resolved.error);
     return resolved;
   }
   return {
@@ -528,6 +663,9 @@ export async function pushWorkoutToWatch(
     startTime?: string | null;
     /** Geplante Dauer — damit die Struktur die ganze Einheit ist (lib/uhr/strukturPruefung.ts). */
     durationMin?: number | null;
+    arbeitMin?: number | null;
+    /** Art der Einheit: daran haengt, wonach er steuert (lib/uhr/struktur.ts vorgabeFuer). */
+    sessionTyp?: string | null;
   },
 ): Promise<WatchPushResult> {
   // Ohne Garmin-Verbindung weder Struktur (ein Modellaufruf) noch Sitzung,
@@ -538,12 +676,12 @@ export async function pushWorkoutToWatch(
   const resolved = await resolveWatchPlan(userId, workout);
   if (!resolved.ok) return { ok: false, error: resolved.error };
 
-  const restored = await restoreGarminSession(userId);
-  if ("error" in restored) {
-    await merkeUhrFehlschlag(workout.id, restored.error);
-    return { ok: false, error: restored.error };
+  const zugang = await oeffneUhr(userId);
+  if ("error" in zugang) {
+    await merkeUhrFehlschlag(workout.id, zugang.error);
+    return { ok: false, error: zugang.error };
   }
-  const ergebnis = await pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
+  const ergebnis = await pushWorkoutMitSperre(zugang.uhr, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen, einzeln: true });
   // Eine unvollstaendige Struktur und ein entfallenes Ziel sind VERLUSTE bei
   // der Abbildung, kein Fehlschlag: das Workout liegt auf der Uhr, nur ohne
   // die Intervalle bzw. ohne das Zielband. Der vorhandene Verlust-Kanal
@@ -591,14 +729,14 @@ export async function entferneAusKalender(
   userId: string,
   garminScheduleId: string,
 ): Promise<WatchPushResult> {
-  const restored = await restoreGarminSession(userId).catch((err) => ({ error: watchErrorMessage(err) }));
-  if ("error" in restored) return { ok: false, error: restored.error };
+  const zugang = await oeffneUhr(userId).catch((err) => ({ error: watchErrorMessage(err) }));
+  if ("error" in zugang) return { ok: false, error: zugang.error };
   try {
-    await restored.sdk.workouts.unschedule(garminScheduleId);
+    await zugang.uhr.ausplanen(garminScheduleId);
     return { ok: true };
   } catch (err) {
     if (schonWeg(err)) return { ok: true };
-    return { ok: false, error: watchErrorMessage(err), rateLimited: err instanceof GarminRateLimitError };
+    return { ok: false, error: watchErrorMessage(err), rateLimited: istRatenlimit(err) };
   }
 }
 
@@ -607,20 +745,20 @@ export async function deleteGarminWorkoutById(
   garminWorkoutId: string,
   garminScheduleId: string | null,
 ): Promise<WatchPushResult> {
-  const restored = await restoreGarminSession(userId).catch((err) => ({ error: watchErrorMessage(err) }));
-  if ("error" in restored) return { ok: false, error: restored.error };
+  const zugang = await oeffneUhr(userId).catch((err) => ({ error: watchErrorMessage(err) }));
+  if ("error" in zugang) return { ok: false, error: zugang.error };
 
   try {
     // Erst aus dem Kalender nehmen, dann loeschen — sonst bleibt bei manchen
     // Konten ein Termin ohne Workout stehen.
     if (garminScheduleId) {
       try {
-        await restored.sdk.workouts.unschedule(garminScheduleId);
+        await zugang.uhr.ausplanen(garminScheduleId);
       } catch (err) {
         if (!schonWeg(err)) throw err;
       }
     }
-    await restored.sdk.workouts.delete(garminWorkoutId);
+    await zugang.uhr.loeschen(garminWorkoutId);
     return { ok: true };
   } catch (err) {
     if (schonWeg(err)) return { ok: true };
@@ -642,23 +780,18 @@ export async function removeWorkoutFromWatch(
     return { ok: true };
   }
 
-  const restored = await restoreGarminSession(userId);
-  if ("error" in restored) {
+  const zugang = await oeffneUhr(userId);
+  if ("error" in zugang) {
     // Status bleibt "pushed" (Uhr-Eintrag existiert vermutlich noch) — der
     // Fehler wird trotzdem gespeichert, damit die Zeile ihn anzeigen kann.
-    await updateWatchPushResult(workout.id, { watchStatus: "pushed", watchPushError: restored.error });
-    return { ok: false, error: restored.error };
+    await updateWatchPushResult(workout.id, { watchStatus: "pushed", watchPushError: zugang.error });
+    return { ok: false, error: zugang.error };
   }
 
   try {
-    if (workout.garminScheduleId) await restored.sdk.workouts.unschedule(workout.garminScheduleId);
-    if (workout.garminWorkoutId) await restored.sdk.workouts.delete(workout.garminWorkoutId);
-    await updateWatchPushResult(workout.id, {
-      watchStatus: "pending_approval",
-      garminWorkoutId: null,
-      garminScheduleId: null,
-      watchPushError: null,
-    });
+    if (workout.garminScheduleId) await zugang.uhr.ausplanen(workout.garminScheduleId);
+    if (workout.garminWorkoutId) await zugang.uhr.loeschen(workout.garminWorkoutId);
+    await vergissUhrTraining(workout.id, workout.garminWorkoutId);
     return { ok: true };
   } catch (err) {
     // "Gibt es nicht mehr" ist der gewuenschte Zustand, kein Fehler.
@@ -671,17 +804,12 @@ export async function removeWorkoutFromWatch(
     // gilt in entferneVorherigen und deleteGarminWorkoutById laengst; hier
     // fehlte sie.
     if (schonWeg(err)) {
-      await updateWatchPushResult(workout.id, {
-        watchStatus: "pending_approval",
-        garminWorkoutId: null,
-        garminScheduleId: null,
-        watchPushError: null,
-      });
+      await vergissUhrTraining(workout.id, workout.garminWorkoutId);
       return { ok: true };
     }
     const error = watchErrorMessage(err);
     await updateWatchPushResult(workout.id, { watchStatus: "pushed", watchPushError: error });
-    return { ok: false, error, rateLimited: err instanceof GarminRateLimitError };
+    return { ok: false, error, rateLimited: istRatenlimit(err) };
   }
 }
 
@@ -717,6 +845,8 @@ export function zuRaeumendeUhrZeilen<T extends { date: string; pinned?: boolean 
 export async function removeStaleWatchEntries(
   userId: string,
   oldWorkouts: { garminWorkoutId: string | null; garminScheduleId: string | null }[],
+  /** Nach diesem Zeitpunkt keinen weiteren Eintrag beginnen; der Rest gilt als offen. */
+  opts: { bisMs?: number } = {},
 ): Promise<void> {
   const withSchedule = oldWorkouts.filter((w) => w.garminWorkoutId || w.garminScheduleId);
   if (withSchedule.length === 0) return;
@@ -727,22 +857,26 @@ export async function removeStaleWatchEntries(
   // der Aufrufer loeschte danach die Zeilen. Die Garmin-Workouts blieben auf
   // der Uhr, ohne dass irgendetwas ihre IDs noch kannte: unloeschbar, und der
   // neue Plan legte sein Training daneben. Genau die gemeldeten Duplikate.
-  const restored = await restoreGarminSession(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
-  if ("error" in restored) {
+  const zugang = await oeffneUhr(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
+  if ("error" in zugang) {
     await merkeWatchWaisen(userId, withSchedule);
     return;
   }
 
   const offen: typeof withSchedule = [];
   for (const [i, w] of withSchedule.entries()) {
+    if (opts.bisMs != null && Date.now() > opts.bisMs) {
+      offen.push(...withSchedule.slice(i));
+      break;
+    }
     try {
-      if (w.garminScheduleId) await restored.sdk.workouts.unschedule(w.garminScheduleId);
-      if (w.garminWorkoutId) await restored.sdk.workouts.delete(w.garminWorkoutId);
+      if (w.garminScheduleId) await zugang.uhr.ausplanen(w.garminScheduleId);
+      if (w.garminWorkoutId) await zugang.uhr.loeschen(w.garminWorkoutId);
     } catch (err) {
       if (schonWeg(err)) continue; // in Garmin bereits weg — nichts zu merken
       // Beim Rate-Limit aufhoeren, aber ALLE noch offenen merken: sie sind
       // nicht geloescht, und niemand sonst kennt sie danach.
-      if (err instanceof GarminRateLimitError) {
+      if (istRatenlimit(err)) {
         offen.push(...withSchedule.slice(i));
         break;
       }
@@ -803,8 +937,8 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
     .slice(-MAX_WAISEN);
   if (waisen.length === 0) return 0;
 
-  const restored = await restoreGarminSession(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
-  if ("error" in restored) return 0;
+  const zugang = await oeffneUhr(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
+  if ("error" in zugang) return 0;
 
   // ERLEDIGTE sammeln statt OFFENE.
   //
@@ -817,8 +951,8 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
   let entfernt = 0;
   for (const w of waisen) {
     try {
-      if (w.scheduleId) await restored.sdk.workouts.unschedule(w.scheduleId);
-      if (w.workoutId) await restored.sdk.workouts.delete(w.workoutId);
+      if (w.scheduleId) await zugang.uhr.ausplanen(w.scheduleId);
+      if (w.workoutId) await zugang.uhr.loeschen(w.workoutId);
       erledigt.push(w);
       entfernt++;
     } catch (err) {
@@ -829,7 +963,7 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
         continue;
       }
       // Beim Rate-Limit sofort aufhoeren: alles Restliche bleibt in der Liste.
-      if (err instanceof GarminRateLimitError) break;
+      if (istRatenlimit(err)) break;
     }
   }
   await entferneWatchWaisen(userId, erledigt);
@@ -863,7 +997,19 @@ export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: s
   const zeilen = await getGepushteUhrZeilen(userId, fenster.von, fenster.bis);
   if (zeilen.length === 0) return false;
   const lage = await schwellenLage(userId);
-  return zeilen.some((w) => uhrNachbesserungNoetig(w, lage.schwellen));
+  return zeilen.some((w) => stehtFalschAufDerUhr(w, lage));
+}
+
+/**
+ * Muss eine Einheit, die schon auf der Uhr liegt, noch einmal hin? Ja bei einem Fehler in der gespeicherten
+ * Struktur, und seit dem 29.12.2026 auch, wenn der Code aus demselben Text belegt, dass sie falsch ist (R-135).
+ * Konvergiert: gespeichert wird danach genau das, was auf die Uhr geht.
+ */
+export function stehtFalschAufDerUhr(
+  w: { title: string; detail: string; date?: string; sessionTyp?: string | null; durationMin?: number | null; arbeitMin?: number | null; watchEligible: boolean; watchPlan: WatchPlan | null },
+  lage: SchwellenLage,
+): boolean {
+  return uhrNachbesserungNoetig(w, lage.schwellen) || neuerAblauf(w, { schwellen: lage.schwellen, fuehrt: vorgabeFuer(lage, w).fuehrt }) !== null;
 }
 
 // Nach einer erfolgreichen Regenerierung aufgerufen, wenn der Nutzer
@@ -907,7 +1053,6 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile — schon vor
   // der Auswahl, weil die Nachbesserung sie braucht.
   const lage = await schwellenLage(userId);
-  const thresholds = lage.text;
   // "pushed" ueberspringen (steht schon richtig auf der Uhr), aber ein
   // fehlgeschlagener Versuch wird wiederholt, solange Versuche uebrig sind.
   //
@@ -925,7 +1070,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
           w.watchStatus === "pushed" &&
           w.date > today &&
           w.date <= endIso &&
-          uhrNachbesserungNoetig(w, lage.schwellen),
+          stehtFalschAufDerUhr(w, lage),
       )
       .map((w) => w.id),
   );
@@ -947,17 +1092,17 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   // WERFEN statt {error} zu liefern (z.B. GarminSessionExpiredError, wenn gar
   // kein Refresh-Token vorliegt) — ohne das catch blieben die Einheiten dann
   // stumm auf "pending_approval" statt sichtbar auf "push_failed".
-  let restored: Awaited<ReturnType<typeof restoreGarminSession>>;
+  let zugang: Awaited<ReturnType<typeof oeffneUhr>>;
   try {
-    restored = await restoreGarminSession(userId);
+    zugang = await oeffneUhr(userId);
   } catch (err) {
-    restored = {
+    zugang = {
       error: `Garmin-Sitzung nicht wiederherstellbar: ${err instanceof Error ? err.message : "unbekannter Fehler"} — bitte auf /verbindungen neu verbinden.`,
     };
   }
-  if ("error" in restored) {
+  if ("error" in zugang) {
     for (const w of eligible) {
-      await merkeUhrFehlschlag(w.id, restored.error);
+      await merkeUhrFehlschlag(w.id, zugang.error);
     }
     return;
   }
@@ -993,11 +1138,23 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
     // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
     // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
-    const resolved = await ensureWatchPlan(w, thresholds, userId, {
-      schwellen: lage.schwellen,
-      neuBeiUnvollstaendig: "einmal",
-      bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),
-    });
+    //
+    // Der Renntag geht seinen eigenen Weg (renntagStruktur). Gehoert dort nichts auf die Uhr, faellt weg,
+    // was von frueher noch liegt, und sonst gibt es nichts zu tun.
+    const renntag = await renntagStruktur(userId, w);
+    if (renntag && !renntag.auf) {
+      if (w.garminWorkoutId || w.garminScheduleId) await removeWorkoutFromWatch(userId, w);
+      continue;
+    }
+    const vorgabe = vorgabeFuer(lage, w);
+    const resolved = renntag
+      ? { ok: true as const, watchPlan: renntag.plan, erzeugt: true }
+      : await ensureWatchPlan(w, vorgabe.text, userId, {
+          fuehrt: vorgabe.fuehrt,
+          schwellen: lage.schwellen,
+          neuBeiUnvollstaendig: "einmal",
+          bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),
+        });
     if (!resolved.ok) {
       await merkeUhrFehlschlag(w.id, resolved.error);
       continue;
@@ -1006,22 +1163,28 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // nur bereinigte Struktur (ohne die Rad-Watt). Sonst faende
     // uhrNachbesserungNoetig beim naechsten Lauf denselben Befund wieder, und
     // die Einheit ginge bei jedem Lauf neu auf die Uhr.
+    let planInDerZeile = w.watchPlan;
     if (resolved.erzeugt || nachbessern.has(w.id)) {
       try {
-        await saveWatchPlan(w.id, resolved.watchPlan);
+        // Waehrend der Erzeugung umgeschrieben: diese Schritte gehoeren zur
+        // alten Fassung. Der naechste Lauf baut die neue.
+        if (!(await saveWatchPlan(w.id, resolved.watchPlan, { title: w.title, detail: w.detail }))) continue;
+        planInDerZeile = resolved.watchPlan;
       } catch (err) {
         console.error(`pushEligibleWorkoutsToWatch: Speichern der Uhr-Struktur fehlgeschlagen für ${w.id}:`, err);
       }
     }
-    const result = await pushWorkoutWithSdk(restored.sdk, {
+    const result = await pushWorkoutMitSperre(zugang.uhr, {
       id: w.id,
       title: w.title,
+      detail: w.detail,
       date: w.date,
       watchPlan: resolved.watchPlan,
+      planInDerZeile,
       // DIE BEIDEN ZEILEN SIND DER UNTERSCHIED ZWISCHEN EINEM UND VIER
       // TRAININGS AM SELBEN TAG.
       //
-      // pushWorkoutWithSdk raeumt einen bestehenden Eintrag ab, BEVOR es neu
+      // pushWorkoutMitSperre raeumt einen bestehenden Eintrag ab, BEVOR es neu
       // anlegt — aber nur, wenn es dessen IDs kennt. Dieser Aufrufer hat sie
       // nicht uebergeben, also lief das Aufraeumen bei jedem Bulk-Push ins
       // Leere und jeder Durchlauf legte ein weiteres Workout an. Der

@@ -19,12 +19,13 @@
 // Fehlt eine Angabe (Gewicht, Groesse, Geburtsjahr), wird NICHT geraten: die
 // Zahl bleibt leer, und `fehlend` sagt, warum.
 
-import type { EssplanGrundlage } from "@/db/schema";
+import { slotLabel, type EssplanGrundlage } from "@/db/schema";
 import { berechneTdee, fettfreieMasse, type TdeeEinheit } from "./tdee";
 import { tagesFluessigkeit } from "./hydration";
 import { dauerAusText, mastersProteinZiel, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
-import { getHealthMetrics, getLatestWeight, type AthleteProfile } from "./repo";
+import { getActivities, getHealthMetrics, getLatestWeight, type AthleteProfile } from "./repo";
+import { quellenAusNamen, quellenDerEinheiten, quellenDerTage, vereineQuellen } from "./garminNennung";
 import { lesePersonen, planZeitraum, stehtFuerWettkampf } from "./essplan";
 import { mastersRahmenAusProfil } from "./masters";
 import type { Level, Sport } from "./framework";
@@ -59,10 +60,11 @@ export function proteinZielAus(a: { ausZielen: unknown; gewicht: number | null; 
 }
 
 export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfile, start: string): Promise<EssplanGrundlage> {
-  const [sicht, gewichtZeile, gesundheitsTage] = await Promise.all([
+  const [sicht, gewichtZeile, gesundheitsTage, aufzeichnungen] = await Promise.all([
     ladePlanSicht(userId, profile),
     getLatestWeight(userId),
     getHealthMetrics(userId, 30),
+    getActivities(userId, 30),
   ]);
   const gewicht = gewichtZeile?.weightKg ?? null;
   // Frisch gemessen am ersten Plantag — fuer alle sieben Tage dieselbe
@@ -76,7 +78,11 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
     const wettkaempfe = eintraege.flatMap((t) => t.wettkaempfe.filter((w) => !w.abgesagt));
 
     const mitDauer = einheiten.map((u) => ({ u, minuten: u.durationMin ?? dauerAusText(u.title, u.detail) }));
-    const teile = mitDauer.map(({ u, minuten }) => `${u.title}${minuten ? ` (${minuten} Min.)` : ""}`);
+    // Mit der Uhrzeit oder Tageshaelfte (24.12.2026): eine Schwelle um 17:30 bekam das Fruehstueck «1–2 h vor dem Lauf».
+    const teile = mitDauer.map(({ u, minuten }) => {
+      const zusatz = [minuten ? `${minuten} Min.` : "", u.startTime ? `${u.startTime} Uhr` : slotLabel(u.slot)].filter(Boolean).join(", ");
+      return zusatz ? `${u.title} (${zusatz})` : u.title;
+    });
     // Ist eine Einheit des Tages der Wettkampf selbst, steht er nur einmal da
     // (lib/essplan.ts, stehtFuerWettkampf). Hat der Coach eine Einheit als
     // "wettkampf" markiert und gibt es genau einen, ist sie es auch ohne
@@ -137,5 +143,12 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
   // gespeichert, damit Seite und PDF spaeter die Zahl zeigen, fuer die er
   // gerechnet wurde, auch wenn die Einstellung sich inzwischen aendert.
   const personen = lesePersonen(profile.ernaehrungVorlieben?.personen) ?? 1;
-  return { proteinZielG, proteinHerkunft, tage, fehlend: [...fehlend], ...(personen > 1 ? { personen } : {}) };
+  // Aus denselben Gruenden mitgespeichert: woher Gewicht, Naechte und Einheiten
+  // kamen, aus denen Rechnung und Modell den Plan machen.
+  const quellen = vereineQuellen(
+    quellenAusNamen([gewichtZeile?.quelle]),
+    quellenDerTage(gesundheitsTage, ["bodyFatPct", "sleepHours", "hrv", "restingHr"]),
+    quellenDerEinheiten(aufzeichnungen),
+  );
+  return { proteinZielG, proteinHerkunft, tage, fehlend: [...fehlend], ...(personen > 1 ? { personen } : {}), ...(quellen.garmin.length > 0 ? { quellen } : {}) };
 }

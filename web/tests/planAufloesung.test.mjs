@@ -136,13 +136,23 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/planEditTool.ts": "schreibt Zeilen (Werkzeug des Coachs), zeigt nichts an",
     "lib/trainingLogTool.ts": "liest die geplante Dauer, um eine Einheit zu erfassen — zeigt den Plan nicht an",
     "lib/wochenvertragNetz.ts": "traegt die Kraft-Untergrenze in Zeilen ein (letztes Netz), zeigt nichts an",
+    "lib/festeRegelnNetz.ts": "nimmt Zeilen heraus, die gegen eine feste Regel des Athleten stehen (Schreibweg), zeigt nichts an",
+    "lib/krankheitAblauf.ts": "ersetzt Zeilen, die eine offene Krankheit oder der Wiedereinstieg sperrt (Schreibweg), zeigt nichts an",
+    "lib/lastpruefungAblauf.ts": "kuerzt Zeilen, wenn die Last eine Entlastung verlangt (Schreibweg), zeigt nichts an",
+    "lib/planTauschAblauf.ts": "tauscht zwei Tage fuer die Lastpruefung und die Netze der Nacht (Schreibweg), zeigt nichts an",
+    "lib/kalibrierungPflege.ts": "setzt den Test der zweiten Woche in eine Zeile (Schreibweg) und liest, ob er gemacht ist; zeigt den Plan nicht an",
+    "lib/settingsTool.ts": "nennt dem Coach die abgemachten Tage, die der Neuaufbau stehen laesst — keine Plan-Ansicht",
+    "lib/planProtokoll.ts": "zaehlt, was eine bestaetigte Woche noch traegt, mit denselben Zeilen wie die Pruefung (lib/bestaetigteWoche.ts) — zeigt nichts an",
     "lib/beschwerdenAblauf.ts": "ersetzt Zeilen, die eine gemeldete Beschwerde sperrt (Schreibweg), zeigt nichts an",
     "lib/actions.ts": "raeumt Uhr-Eintraege ab, bevor Zeilen verschwinden",
     "lib/calendar/write.ts": "spiegelt Zeilen in einen fremden Kalender",
     "lib/garminKalender.ts": "gleicht Zeilen gegen Garmins Kalender ab",
     "lib/garminWorkouts.ts": "pusht Zeilen auf die Uhr",
     "lib/watchPushTool.ts": "pusht eine einzelne Zeile auf die Uhr",
+    "lib/renntagAblauf.ts": "tauscht aus, was am Renntag auf die Uhr geht (Schreibweg), zeigt nichts an",
+    "lib/auswertungReifAblauf.ts": "liest Distanz und Dauer aus der Zeile des Rennens, um Einlaufen und Rennen zu unterscheiden — zeigt nichts an",
     "lib/verbindungTrennen.ts": "raeumt Uhr-Eintraege beim Trennen ab",
+    "lib/garminOffiziell.ts": "raeumt Uhr-Eintraege ab, wenn der Garmin-Weg oder das Garmin-Konto wechselt",
   };
   const roh = /\bgetPlannedWorkouts(ByDate)?\b/;
   const gefunden = [];

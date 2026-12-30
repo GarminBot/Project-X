@@ -16,7 +16,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { pruefeEpisodisch, eigeneDauerTage, ZUSTAND_VERFALL_TAGE } = await import("../lib/engines/episodisch.ts");
-const { selectRelevantMemory } = await import("../lib/engines/memory.ts");
+const { planungsGedaechtnis } = await import("../lib/engines/memory.ts");
+const { gespraechsGedaechtnis, passendesGedaechtnis } = await import("../lib/engines/gedaechtnisGespraech.ts");
 
 const tag = (iso) => new Date(`${iso}T00:00:00Z`).getTime();
 const am = (iso) => new Date(`${iso}T09:00:00Z`);
@@ -133,13 +134,27 @@ test("C: eine Notiz ueber den Wiedereinstieg ueberlebt ihn nicht — sechs Woche
   assert.equal(pruefe("Wiedereinstieg Fussball ab 15.01.2027", "chat", "2026-11-10", "2026-12-28").abgelaufen, false, "vor dem genannten Datum");
 });
 
+test("Planung: ein Ueberholter verdraengt keinen, der gilt, und Ersetztes kommt nicht", () => {
+  const planung = planungsGedaechtnis(
+    [
+      { id: "vorbei", source: "coach-memo", createdAt: am("2026-10-20"), content: "Longrun am Samstag, vorerst nur 90 Minuten. Gilt bis 01.11.2026." },
+      { id: "gilt", source: "coach-memo", createdAt: am("2026-09-05"), content: "Longrun am Samstag." },
+      { id: "ersetzt", source: "coach-memo", createdAt: am("2026-08-05"), content: "Intervalle am Dienstag.", ersetztAm: "2026-09-05" },
+    ],
+    tag("2026-11-10"),
+  );
+  // Jedes Wort des Gueltigen steht auch im neueren, abgelaufenen: es ist trotzdem keine Wiederholung.
+  assert.deepEqual(planung.eintraege.map((e) => e.id), ["vorbei", "gilt"]);
+  assert.doesNotMatch(planung.text, /Intervalle/);
+});
+
 test("ein ueberholter Eintrag, der noch mitkommt, traegt seine Marke — in der Pflichtmenge steht er nicht mehr", () => {
   const eintraege = [
     { id: "a", source: "coach-memo", createdAt: am("2026-08-18"), content: "[deal] Verteilung 2:2 für die nächsten 8 Wochen, Ausstieg bei VO2max 54+." },
     { id: "b", source: "coach-memo", createdAt: am("2026-09-05"), content: "[praeferenz] Lange Laeufe am Samstag, nie am Sonntag." },
   ];
   // Die Planung fuellt ihr Restbudget mit Ueberholtem auf — vorher ohne jedes Zeichen, dass es nicht mehr gilt.
-  const planung = selectRelevantMemory(eintraege, "", { jetzt: tag("2026-11-10"), pflichtAlle: true, abgelaufeneAuffuellen: true, fassung: "planung" });
+  const planung = planungsGedaechtnis(eintraege, tag("2026-11-10"));
   const zeilen = planung.text.split("\n");
   const alt = zeilen.find((z) => z.includes("Verteilung 2:2"));
   assert.ok(alt, "der Eintrag kommt in der Planung noch mit");
@@ -147,12 +162,14 @@ test("ein ueberholter Eintrag, der noch mitkommt, traegt seine Marke — in der 
   assert.doesNotMatch(zeilen.find((z) => z.includes("Lange Laeufe")), /UEBERHOLT/);
   assert.equal(planung.abgelaufen, 1);
 
-  // Im Chat ohne passende Frage kommt er gar nicht mehr mit.
-  const chat = selectRelevantMemory(eintraege, "wie war mein Schlaf?", { jetzt: tag("2026-11-10"), pflichtAlle: true });
+  // Im Chat ohne passende Frage kommt er gar nicht mehr mit, auf eine Frage hin mit seiner Marke.
+  const chat = gespraechsGedaechtnis(eintraege, tag("2026-11-10"));
   assert.doesNotMatch(chat.text, /Verteilung 2:2/);
   assert.match(chat.text, /Lange Laeufe am Samstag/);
+  assert.equal(passendesGedaechtnis(eintraege, "wie war mein Schlaf?", tag("2026-11-10")), "");
+  assert.match(passendesGedaechtnis(eintraege, "Gilt die Verteilung 2:2 noch bis zum Ausstieg?", tag("2026-11-10")), /Verteilung 2:2.*\[UEBERHOLT/);
   // Innerhalb der acht Wochen war er Pflicht und ohne Marke.
-  const damals = selectRelevantMemory(eintraege, "", { jetzt: tag("2026-09-20"), pflichtAlle: true });
+  const damals = gespraechsGedaechtnis(eintraege, tag("2026-09-20"));
   assert.match(damals.text, /Verteilung 2:2/);
   assert.doesNotMatch(damals.text, /UEBERHOLT/);
 });

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
+import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, BOSSI_ANTEILE, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
 import { baueWochenKontext } from "../lib/planPruefKontext.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
 import { shiftIsoDate } from "../lib/time.ts";
@@ -103,6 +103,26 @@ test("Produktionsprobe 17.11.2026: keine Fehlalarme bei langsamen lockeren Laeuf
   assert.equal(b[0].text.split("Über-Schwelle 230–241 W").length - 1, 1, b[0].text);
 });
 
+test("Eine Klammer gehoert zum Teil davor: das Tempo des Einlaufens ist nicht das der Schwelle (27.12.2026)", () => {
+  const harmlos = [
+    [LAUF, zeile("Schwelle 3×8 Min", "Cruise-Intervalle: 10 Min locker einlaufen (5:10–5:40/km, kurze, schnelle Schritte), dann 3×8 Min an der Schwelle (4:05–4:14/km), dazwischen 2 Min Trab. 7 Min auslaufen.", "schwelle")],
+    [LAUF, zeile("Bossi-Variation", "Bossi-Variation: 10 Min einlaufen (5:10–5:40/km), dann 6×5 Min im VO2max-Band 3:50–4:00/km")],
+    [LAUF, zeile("Schwelle 3×8 Min", "10 Min einlaufen, 5:10–5:40/km, dann 3×8 Min an der Schwelle 4:05–4:14/km", "schwelle")],
+    [RAD, zeile("Longride mit Block", "90 Min locker, in der zweiten Hälfte 18 Min knapp unter der Schwelle (ca. 200–210 W)", "z1z2")],
+  ];
+  for (const [b, z] of harmlos) assert.deepEqual(pruefe(b, z, b === RAD ? "rad" : "lauf"), [], z.detail);
+  assert.deepEqual(pruefe(RAD, zeile("VO2max 4×4 Min", "4×4 Min VO2max bei 245–260 W, danach 5 Sprints (400–450 W), 10 Min ausrollen"), "rad"), [], "Sprints haben kein Band, auch nicht in der Klammer");
+  assert.deepEqual(pruefe(RAD, zeile("Rad VO2max", "15 Min einrollen (120–150 W), 4×4 Min bei 245–260 W"), "rad"), [], "«VO2max.» am Ende des Titels ist keine Abkuerzung wie «max.»");
+  // Was in der Klammer steht, wird weiter geprueft, gegen das Band seines Teils.
+  const gemischt = pruefe(RAD, zeile("Schwelle und VO2max", "2×10 Min an der Schwelle (245–260 W), dann 4×3 Min VO2max (245–260 W)"), "rad");
+  assert.equal(gemischt.length, 1);
+  assert.match(gemischt[0].text, /245–260 W liegt ausserhalb des gerechneten Bands \(Schwelle/, "gemessen an der Schwelle, nicht am VO2max daneben");
+  assert.match(pruefe(LAUF, zeile("Schwelle 3×8 Min", "10 Min locker einlaufen (5:10–5:40/km), dann 3×8 Min an der Schwelle (3:50–3:55/km)", "schwelle"), "lauf")[0].text, /3:50–3:55\/km liegt ausserhalb des gerechneten Bands \(Schwelle/);
+  assert.match(pruefe(LAUF, zeile("Schwelle 4×8 Min", "15 Min einlaufen, 4×8 Min an der Schwelle, Pause 90 s (3:50–3:55/km), 10 Min auslaufen", "schwelle"), "lauf")[0].text, /3:50–3:55\/km/, "die Klammer hinter der Pause meint die Arbeit");
+  assert.match(pruefe(RAD, zeile("Longride", "90 Min locker (150–190 W), am Ende 4 Antritte", "z1z2"), "rad")[0].text, /150–190 W/);
+  assert.match(pruefe(RAD, zeile("Longride mit Block", "90 Min locker, darin 18 Min knapp unter der Schwelle (230–240 W)", "z1z2"), "rad")[0].text, /230–240 W/, "ueber der Schwelle ist es kein Block darunter");
+});
+
 test("Was keinen Zielwert hat, wird nicht geprueft: Tests, Ersatzzeilen, MX, Sprints, Wettkampftempo, Vergangenes", () => {
   assert.deepEqual(pruefe(RAD, zeile("FTP-Test (Rampe)", "Rampe: jede Minute +20 W ab 150 W bis zum Abbruch", "schwelle"), "rad"), [], "Rampe ist Protokoll, der Test hat eigene Regeln");
   assert.deepEqual(pruefe(RAD, zeile("Locker aufs Rad statt «Intervalle»", "60 Min locker 200 W", "z1z2"), "rad"), []);
@@ -148,15 +168,29 @@ test("/plan, Chat und Neuaufbau pruefen gegen dieselben Baender aus dem Pruef-Ko
 });
 
 test("Verdrahtung: Pruef-Kontext, Pruefung, Neuaufbau, Kontext und Edit-Werkzeug", () => {
-  assert.match(lies("../lib/planPruefKontext.ts"), /zielbaender: zielbaenderAus\(sichtbareSchwellen\(profile\.performanceSettings\)\),/);
+  // Seit dem 23.12.2026 mit derselben Sperre wie der Kontext (lib/messbar.ts ohneZielwerteFuer), seit dem
+  // 26.12.2026 an allen Stellen mit dem Profil: ein neues Konto ohne Test bekommt keine Zahl (lib/aufnahme.ts).
+  assert.match(lies("../lib/planPruefKontext.ts"), /const schwellen = sichtbareSchwellen\(profile\.performanceSettings\);[\s\S]{0,1600}zielbaender: zielbaenderAus\(schwellen, ohneZielwerteFuer\(schwellen, gemessen, heute, profile\)\),/);
   assert.match(lies("../lib/planSanity.ts"), /befunde\.push\(\.\.\.pruefeZielwerte\(plan, ctx\)\);/);
   const plan = lies("../lib/plan.ts");
   assert.match(plan, /if \(wochenKontext\.kontext\.zielbaender\) wochenAuftrag \+= zielwertAuftrag\(wochenKontext\.kontext\.zielbaender\);/);
   assert.match(plan, /zielwertBefunde\(r\.workouts, wochenKontext\.kontext\.zielbaender, \{ ab: fenster\.von, hauptFamilie: sportFamilie\(profile\.sport \?\? undefined\) \}\)\.map\(\(b\) => b\.text\)/, "der Zweitversuch zaehlt sie");
-  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen\)\);/);
+  // Eine Rechnung fuer Zielbaender UND Wettkampftempo: «KEINE Pace» und eine Pace im selben Kontext gab es am 26.12.2026.
+  assert.match(lies("../lib/coach.ts"), /const ohneWerte = ohneZielwerteFuer\(schwellen, einheiten, todayIsoZurich\(\), profile\);/);
+  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen, ohneWerte\)\);/);
   assert.match(lies("../lib/coach.ts"), /performanceSettings: schwellen \?\? null,/, "der Chat prueft gegen dieselben Schwellen wie der Block");
   const edit = lies("../lib/planEditTool.ts");
   assert.match(edit, /const zielwert = planGeaendert \? await zielwertVerletzt\(userId, operations\) : "";/);
-  assert.match(edit, /ACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test/);
+  assert.match(edit, /ACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test oder nicht zur Pulsgrenze daneben/);
   assert.match(lies("../lib/wochenvertragNetz.ts"), /export async function zielwertVerstoesseAn\(/);
+});
+
+test("Validator 25: bei Grundlast mit Spitzen liegt das Mittel im Zielband und die Grundlast darunter", () => {
+  // 5-Minuten-Intervall mit drei Spitzen zu 30 s (lib/sessionVarianten.ts): 210 s Grundlast, 90 s Spitze.
+  const mittel = (g, s) => (210 * g + 90 * s) / 300;
+  const [gVon, gBis] = BOSSI_ANTEILE.grundlast;
+  const [sVon, sBis] = BOSSI_ANTEILE.surges;
+  const [von, bis] = RAD_ANTEILE.vo2max;
+  for (const m of [mittel(gVon, sVon), mittel(gBis, sBis)]) assert.ok(m >= von && m <= bis, `Mittel ${m.toFixed(3)} liegt nicht in ${von}–${bis}`);
+  assert.ok(gBis < mittel(gVon, sVon), "auch die hoechste Grundlast liegt unter dem tiefsten Mittel");
 });

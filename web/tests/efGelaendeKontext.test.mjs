@@ -63,7 +63,9 @@ const lauf = (i, huegelig) => ({
   avgHr: 150,
   avgPaceMinPerKm: huegelig ? 7.2 : 6.0,
   elevationGainM: huegelig ? 300 : 40,
-  source: "Strava",
+  // Mit Brustgurt: ohne geprueften Puls gibt es keinen Trend (R-130, tests/pulsPruefung.test.mjs).
+  garminDetail: { sensoren: ["Pulssensor"] },
+  source: "Garmin",
 });
 
 test("Kontext: der Trail-Aufbau meldet keinen Oekonomie-Abfall, sondern warum es keinen Trend gibt", async (t) => {

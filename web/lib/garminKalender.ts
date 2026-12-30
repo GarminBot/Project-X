@@ -19,9 +19,15 @@
 // dazu gefuehrt, dass Schlaf und HRV an ALLEN Tagen scheiterten, weil Garmin
 // fuer einzelne Felder null statt undefined liefert. Beim Aufraeumen waere ein
 // Validierungsfehler besonders bitter: dann sieht der Athlet wieder nichts.
+//
+// Beim offiziellen Weg kommt derselbe Tag aus der Training API
+// (lib/garminTraining.ts leseUhrTag), in derselben Form.
+import { falte } from "./falte";
 import { garminRawGetAny } from "./garminConnect";
-import { markerRef, WORKOUT_MARKER } from "./garminWorkouts";
-import { getPlannedWorkouts } from "./repo";
+import { leseUhrTag } from "./garminTraining";
+import { istOffiziell } from "./garminWeg";
+import { getConnectionOhneToken, getPlannedWorkouts } from "./repo";
+import { gehoertZurZeile, istVonUns } from "./uhr/garminGemeinsam";
 
 export type KalenderEintrag = {
   datum: string;
@@ -54,9 +60,12 @@ function kennung(quelle: Record<string, unknown>, keys: string[]): string | null
   return null;
 }
 
-/** Titel vergleichbar machen: Garmin kuerzt auf 80 Zeichen (buildCreateWorkoutInput). */
+/**
+ * Titel vergleichbar machen: Garmin kuerzt auf 80 Zeichen (buildCreateWorkoutInput). Gefaltet, weil auf
+ * der Uhr noch "Huefte" stehen kann, wenn der Plan schon "Hüfte" sagt (lib/umlaute.ts).
+ */
 function normTitel(titel: string): string {
-  return titel.trim().slice(0, 80).toLowerCase();
+  return falte(titel.trim().slice(0, 80));
 }
 
 function textFeld(quelle: Record<string, unknown>, keys: string[]): string | null {
@@ -90,7 +99,7 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
   if (Number.isNaN(tag.getTime())) return [];
   // Monat NULLBASIERT (Januar = 0) — dieselbe Falle wie im Wochenblock.
   const pfad = `/calendar-service/year/${tag.getUTCFullYear()}/month/${tag.getUTCMonth()}/day/${tag.getUTCDate()}/start/1`;
-  const payload = await garminRawGetAny(userId, pfad);
+  const payload = istOffiziell(await getConnectionOhneToken(userId, "garmin")) ? await leseUhrTag(userId, datum) : await garminRawGetAny(userId, pfad);
 
   // Unsere eigenen IDs EINMAL laden statt pro Eintrag — und ueber ALLE Tage,
   // nicht nur den gefragten: ein Workout, das wir fuer Montag fuehren, aber
@@ -117,7 +126,6 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
   // Vergleich auch auf 80 gekuerzt, sonst faende ein langer Titel nie sein
   // Gegenstueck.
   const unsereTitel = new Set(geplant.map((w) => normTitel(w.title)));
-  const zeilenIds = new Set(geplant.map((w) => w.id));
 
   const gefunden: KalenderEintrag[] = [];
   for (const e of eintraege(payload)) {
@@ -141,14 +149,13 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
     // er sicher von uns — auch wenn seine ID bei uns verlorengegangen ist.
     // Das ist der Fall, in dem der ID-Abgleich allein zu vorsichtig waere.
     const beschreibung = istObj(e.workout) ? textFeld(e.workout, ["description"]) : textFeld(e, ["description"]);
-    const vonUnsErzeugt = beschreibung?.includes(WORKOUT_MARKER) ?? false;
+    const vonUnsErzeugt = istVonUns(beschreibung);
     // Rueckbezug auf die Planzeile: zeigt er auf eine EXISTIERENDE Zeile,
     // gehoert das Workout dorthin — auch wenn die Zeile seine ID nicht kennt
     // (Function-Kill zwischen create und dem Zurueckschreiben). Ohne diese
     // Pruefung waere ausgerechnet das gerade entstandene Training ein
     // Loeschkandidat.
-    const ref = markerRef(beschreibung);
-    const gehoertZuZeile = ref != null && zeilenIds.has(ref);
+    const gehoertZuZeile = geplant.some((w) => gehoertZurZeile(beschreibung, w.id));
 
     gefunden.push({
       datum: eintragsDatum,

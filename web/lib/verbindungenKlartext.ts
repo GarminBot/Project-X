@@ -13,6 +13,7 @@
  *   3. eine seit Tagen stille Quelle,
  *   4. sonst die frischeste Lieferung,
  *   5. und ganz ohne Lieferung: "die ersten kommen mit dem naechsten Abruf"
+ *      (schickt der Dienst von sich aus: "sobald deine Uhr synchronisiert")
  *      — nur, wenn auch kein Abruf gescheitert ist. Vorher stand dieser Satz
  *      auch ueber einer Verbindung, deren Sitzung seit einer Stunde
  *      abgelaufen war.
@@ -26,6 +27,10 @@ export type QuellenLage = {
   abrufFehler?: boolean;
   /** Letzte Lieferung, falls je eine kam. */
   lieferung?: { wann: string; still: boolean; tage: number; at: string } | null;
+  /** Der Coach sieht nichts davon (Strava, lib/stravaGrenze.ts). */
+  nurAnzeige?: boolean;
+  /** Der Dienst schickt neue Daten selbst, hier ruft niemand ab (Garmins offizieller Weg). */
+  schicktSelbst?: boolean;
 };
 
 export type Schlagzeile = { kopf: string; rest: string };
@@ -64,12 +69,22 @@ export function verbindungenSchlagzeile(geraete: QuellenLage[], kanaele: string[
   const still = geraete.find((g) => g.lieferung?.still);
   if (still) return { kopf, rest: `${verb} deine Daten — ${still.name} hat seit ${still.lieferung!.tage} Tagen nichts geliefert.` };
 
+  // Nur Strava verbunden: "liefert deine Daten" klaenge, als haette der Coach sie.
+  if (geraete.every((g) => g.nurAnzeige)) return { kopf, rest: `${geraete.length === 1 ? "ist" : "sind"} verbunden — für deinen Coach fehlt noch deine Uhr.` };
+
   const frischeste = geraete
     .filter((g) => g.lieferung)
     .sort((a, b) => Date.parse(b.lieferung!.at) - Date.parse(a.lieferung!.at))[0];
   if (frischeste) return { kopf, rest: `${verb} deine Daten — zuletzt ${frischeste.lieferung!.wann}.` };
 
-  return { kopf, rest: `${verb} deine Daten — die ersten kommen mit dem nächsten Abruf.` };
+  return { kopf, rest: `${verb} deine Daten — die ersten kommen${geraete.every((g) => g.schicktSelbst) ? ", sobald deine Uhr synchronisiert" : " mit dem nächsten Abruf"}.` };
+}
+
+/** Neben „Verbunden“: wie neue Daten hierher kommen. */
+export function lieferweg(quellen: Pick<QuellenLage, "nurAnzeige" | "schicktSelbst">[]): string {
+  if (quellen.every((q) => q.nurAnzeige)) return "neue Einheiten meldet Strava";
+  if (quellen.every((q) => q.nurAnzeige || q.schicktSelbst)) return "neue Daten kommen von selbst";
+  return "Abruf alle paar Minuten";
 }
 
 /**

@@ -126,7 +126,7 @@ test("Kraft ueber den Push-Pfad", async (t) => {
     assert.equal(p.workoutSegments[0].workoutSteps[1].skipLastRestStep, true);
     assert.equal(p.workoutSegments[0].workoutSteps[1].workoutSteps[1].stepType.stepTypeKey, "rest");
     // Der Marker mit Rueckbezug bleibt — daran haengt das Aufraeumen.
-    assert.equal(gw.markerRef(p.description), r.id);
+    assert.ok(gw.gehoertZurZeile(p.description, r.id));
     assert.equal((await lies(r.id)).watchStatus, "pushed");
     // Alle Uebungen im Katalog: kein "uebung"-Verlust. (Die Kuerzung des
     // 100-Zeichen-Plyometrie-Namens auf 80 ist ein anderer, bestehender
@@ -198,16 +198,23 @@ test("Kraft ueber den Push-Pfad", async (t) => {
     assert.equal(p.steps[1].steps[1].type, "recovery");
   });
 
-  await t.test("eine Ablehnung bei Laufen bleibt ein Fehlschlag — der Rueckfall gilt nur fuer Kraft", async () => {
-    const sdk = attrappe({
-      create: () => {
-        throw ablehnung();
-      },
+  await t.test("Laufen: der zweite Versuch laesst nur den Ablauf in der Beschreibung weg, danach bleibt es ein Fehlschlag", async () => {
+    const versuch = async (create) => {
+      const sdk = attrappe({ create });
+      globalThis.__garminSitzung = async () => ({ sdk });
+      const r = await zeile(userId, { title: "Lauf abgelehnt", watchPlan: LAUF });
+      return { r, erg: await gw.pushWorkoutToWatch(userId, alsPush(r)), log: creates(sdk) };
+    };
+    const am = await versuch((input, n) => {
+      if (input.description.includes("\n")) throw ablehnung();
+      return { workoutId: 400 + n };
     });
-    globalThis.__garminSitzung = async () => ({ sdk });
-    const r = await zeile(userId, { title: "Lauf abgelehnt", watchPlan: LAUF });
-    const erg = await gw.pushWorkoutToWatch(userId, alsPush(r));
-    assert.equal(erg.ok, false);
-    assert.equal(creates(sdk).length, 1);
+    assert.deepEqual(am.erg, { ok: true }, "es fehlt nichts, was der Athlet wissen muss");
+    assert.deepEqual(am.log[1], { ...am.log[0], description: gw.workoutMarker(am.r.id) }, "Schritte und Ziele sind dieselben");
+    const ganz = await versuch(() => {
+      throw ablehnung();
+    });
+    assert.equal(ganz.erg.ok, false);
+    assert.equal(ganz.log.length, 2);
   });
 });

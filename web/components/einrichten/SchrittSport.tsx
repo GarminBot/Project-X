@@ -7,20 +7,30 @@
 
 import { useState } from "react";
 import { patchProfil } from "@/lib/actions";
+import { speichereAufnahme } from "@/lib/einrichtenActions";
 import Navigation from "./Navigation";
-import { Kacheln, Pillen, Quittung, useAktion, useFeld, Vorbelegung, wahlBlockiert, WahlQuittung, type Option } from "./Bausteine";
+import { Kacheln, Pillen, PillenWahl, Quittung, useAktion, useFeld, Vorbelegung, wahlBlockiert, WahlQuittung, type Option } from "./Bausteine";
+
+const ROLLEN: Option[] = [
+  { id: "ernsthaft", name: "besser werden" },
+  { id: "ausgleich", name: "nur Ausgleich" },
+];
 
 export default function SchrittSport({
   sport,
   zweit,
+  rollen,
   optionen,
   vorschlag,
 }: {
   /** null = noch nicht gewaehlt (Vorgabe zaehlt nicht als Wahl). */
   sport: string | null;
   zweit: string[];
+  /** Was er zu seinen Zweitsportarten schon gesagt hat (lib/aufnahme.ts). */
+  rollen: Record<string, string>;
   optionen: Option[];
-  vorschlag: { sport: string; label: string; anzahl: number } | null;
+  /** `nennung`: Garmin als Quelle der gezaehlten Einheiten (lib/garminNennung.ts), sonst null. */
+  vorschlag: { sport: string; label: string; anzahl: number; nennung: string | null } | null;
 }) {
   // Die Wahl gilt erst, wenn sie gespeichert ist: scheitert patchProfil
   // (Funkloch), bleibt "Weiter" gesperrt — sonst ginge es mit der
@@ -31,6 +41,13 @@ export default function SchrittSport({
   const gewaehlt = haupt.wert;
   const [dazu, setDazu] = useState<string[]>(zweit);
   const zweitQ = useAktion();
+  // Ohne die Rolle entsteht kein Plan: «ernsthaft» gibt einer Sportart einen eigenen Aufbau, «Ausgleich» nicht.
+  const rollenF = useFeld<Record<string, string>>(rollen, (r) => (Object.keys(r).length > 0 ? speichereAufnahme({ rollen: r }) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+    gleich: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const offen = dazu.filter((id) => !rollenF.wert[id]);
+  const nameVon = (id: string) => optionen.find((o) => o.id === id)?.name ?? id;
 
   function waehle(id: string) {
     haupt.setze(id);
@@ -41,7 +58,7 @@ export default function SchrittSport({
   return (
     <div className="space-y-6">
       {vorschlag && !gewaehlt ? (
-        <Vorbelegung>
+        <Vorbelegung nennung={vorschlag.nennung}>
           meist {vorschlag.label} ({vorschlag.anzahl} Einheiten in den letzten 90 Tagen).{" "}
           <button type="button" onClick={() => waehle(vorschlag.sport)} className="underline decoration-hairline underline-offset-2 hover:text-ink">
             Übernehmen
@@ -74,7 +91,37 @@ export default function SchrittSport({
         />
       ) : null}
 
-      <Navigation schritt="sport" blockiert={gewaehlt ? wahlBlockiert(haupt) : "Wähle zuerst deine Hauptsportart."} />
+      {gewaehlt && dazu.length > 0 ? (
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+            <span className="text-[12.5px] text-muted">Was willst du dort?</span>
+            <WahlQuittung feld={rollenF} />
+          </div>
+          <ul className="divide-y divide-hairline rounded-2xl border border-hairline bg-surface">
+            {dazu.map((id) => (
+              <li key={id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2">
+                <span className="text-[13.5px] text-ink">{nameVon(id)}</span>
+                <PillenWahl
+                  label={`Was du mit ${nameVon(id)} willst`}
+                  optionen={ROLLEN}
+                  wert={rollenF.wert[id] ?? null}
+                  onWahl={(r) => rollenF.setze({ ...rollenF.jetzt(), [id]: r })}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <Navigation
+        schritt="sport"
+        blockiert={
+          gewaehlt
+            ? wahlBlockiert(haupt) ??
+              (offen.length > 0 ? `Sag noch, was du mit ${offen.map(nameVon).join(" und ")} willst.` : dazu.length > 0 ? wahlBlockiert(rollenF) : null)
+            : "Wähle zuerst deine Hauptsportart."
+        }
+      />
     </div>
   );
 }

@@ -36,6 +36,7 @@
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
 import type { Verlust } from "./abbildung";
+import { laeuftNurMit } from "./koppel";
 
 /** Trainingsarten, bei denen Garmin Uebungen aus dem Katalog kennt. */
 export const KRAFT_FAMILIE: ReadonlySet<WatchSport> = new Set<WatchSport>(["strength", "hiit", "cardio"]);
@@ -362,15 +363,16 @@ export function bereichereKraftPayload<T extends { workoutSegments?: unknown }>(
 /**
  * Was der Athlet ueber die Uebersetzung wissen muss: welche Belastungsschritte
  * KEINEN Katalog-Eintrag haben (sie laufen als Zeitschritt mit Notiz) —
- * eine Meldung, mit den Namen.
+ * eine Meldung, mit den Namen. `finde`: die Training API kennt weniger
+ * Uebungen als die Garmin-Connect-Seite (lib/uhr/garminTraining.ts).
  */
-export function kraftVerluste(plan: WatchPlan): Verlust[] {
+export function kraftVerluste(plan: WatchPlan, finde: (text: string | null | undefined) => GarminUebung | null = findeUebung): Verlust[] {
   if (!istKraftFamilie(plan.sport)) return [];
   const ohne: string[] = [];
   const pruefe = (s: WatchSingleStep) => {
     if (s.stepType !== "interval") return;
     const name = s.uebung?.trim() || s.description?.trim();
-    if (!name || findeUebung(name) || findeUebung(s.description)) return;
+    if (!name || laeuftNurMit(name) || finde(name) || finde(s.description)) return;
     const kurz = name.split(/[:,(–—-]/)[0].trim().slice(0, 30) || name.slice(0, 30);
     if (!ohne.includes(kurz)) ohne.push(kurz);
   };

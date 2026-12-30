@@ -161,24 +161,19 @@ test("Schreibrecht: nur mit erteiltem activity:write — eine alte Verbindung ha
   assert.equal(hatSchreibrecht({ scope: "read,activity:write_all" }), false);
 });
 
-test("der Webhook schreibt die Zeile nach dem Abruf und VOR der Rueckmeldung", () => {
+test("der Webhook schreibt die Zeile nach dem Abruf — und loest keine Rueckmeldung mehr aus", () => {
   // Nicht ausfuehrbar ohne Next (after() braucht den Anfragekontext), deshalb
-  // am Quelltext: im after()-Block muss der Aufruf zwischen dem Strava-Abruf
-  // und der Rueckmeldung stehen. Die Rueckmeldung braucht bis zu einer halben
-  // Minute Modellzeit, und after() teilt sich das Zeitbudget der Function —
-  // dahinter liefe die Zeile Gefahr, abgeschnitten zu werden. Der Weg ueber
-  // den Cron ist in tests/stravaBeschreibungFluss.test.mjs ausgefuehrt.
+  // am Quelltext. Bis zum 23.12.2026 folgte hier die Rueckmeldung des Coachs;
+  // sie haengt nicht mehr an Strava (lib/stravaGrenze.ts). Der Weg ueber den
+  // Cron ist in tests/stravaBeschreibungFluss.test.mjs ausgefuehrt.
   const quelle = readFileSync(new URL("../app/api/webhooks/strava/route.ts", import.meta.url), "utf8");
   const start = quelle.indexOf("after(async () => {");
   assert.ok(start >= 0, "after()-Block nicht gefunden");
   const block = quelle.slice(start);
-  const stellen = {
-    abruf: block.indexOf("syncStravaForUser(userId)"),
-    zeile: block.indexOf("await schreibeStravaBeschreibungen(userId);"),
-    rueckmeldung: block.indexOf("await sendPostWorkoutFeedback(userId);"),
-  };
-  for (const [name, stelle] of Object.entries(stellen)) assert.ok(stelle >= 0, `${name} fehlt im after()-Block`);
-  assert.ok(stellen.abruf < stellen.zeile && stellen.zeile < stellen.rueckmeldung, "Reihenfolge: Abruf, Zeile, Rueckmeldung");
+  const abruf = block.indexOf("syncStravaForUser(userId)");
+  const zeile = block.indexOf("await schreibeStravaBeschreibungen(userId);");
+  assert.ok(abruf >= 0 && zeile > abruf, "Reihenfolge: Abruf, dann Zeile");
+  assert.doesNotMatch(quelle, /sendPostWorkoutFeedback/);
 });
 
 test("die Migration 0111 ist additiv und steht im Journal nach allen frueheren", () => {

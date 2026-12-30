@@ -28,7 +28,7 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
-const { leseWiederholung, beschreibeWiederholung, naechsterTermin, ersterTermin, terminAm, istVerpasst, VERPASST_NACH_MS } = await import(
+const { leseWiederholung, beschreibeWiederholung, naechsterTermin, ersterTermin, terminAm, istVerpasst, VERPASST_NACH_MS, istUnzustellbar, UNZUSTELLBAR_NACH_MS } = await import(
   "../lib/wiederholung.ts"
 );
 const { ortszeitZuDate, shiftIsoDate, zonenTeile } = await import("../lib/time.ts");
@@ -127,6 +127,14 @@ test("verpasst: ein Serientermin nach zwei Stunden, eine einmalige nie", () => {
 });
 
 // ── KONTEXT UND NACHFASS-PRUEFER ───────────────────────────────────────────
+
+test("unzustellbar: erst nach einem Tag, und nur was schon versucht wurde", () => {
+  const um10 = um(tagIn(0), "10:00");
+  const nach = (ms) => new Date(um10.getTime() + ms);
+  assert.equal(istUnzustellbar({ sendAt: um10 }, true, nach(UNZUSTELLBAR_NACH_MS)), false, "zu frueh aufgegeben");
+  assert.equal(istUnzustellbar({ sendAt: um10 }, true, nach(UNZUSTELLBAR_NACH_MS + 1)), true);
+  assert.equal(istUnzustellbar({ sendAt: um10 }, false, nach(5 * UNZUSTELLBAR_NACH_MS)), false, "eine nie versuchte geht auch spaet noch raus");
+});
 
 test("Coach-Kontext: die Termine einer Serie heute und morgen stehen im Block, auch wenn nur einer offen ist", () => {
   // Heute schon zugestellt: offen ist der Termin morgen. Der von uebermorgen
@@ -340,6 +348,84 @@ test("VERPASST: drei Stunden zu spaet faellt der Termin aus, der naechste kommt"
   assert.equal((await offeneZeilen(uid)).length, 1, "der naechste Termin fehlt");
   const chat = await db.select().from(coachMessages).where(eq(coachMessages.userId, uid));
   assert.ok(!chat.some((m) => m.content === "Zeit fuers Mittagessen."), "der verpasste Text steht im Verlauf");
+});
+
+// ── NICHT ZUSTELLBAR (24.12.2026) ───────────────────────────────────────────
+// Der Text kommt VOR dem Senden in den Chat. Scheiterte das Senden, schrieb ihn
+// jeder weitere Lauf noch einmal, alle zehn Minuten und ohne Ende. Gefunden vor
+// der Nachricht zur Garmin-Umstellung: zwei der sechs Empfaenger hatten seit
+// Wochen nichts mehr von sich hoeren lassen.
+const imChat = async (uid, text) => (await db.select().from(coachMessages).where(eq(coachMessages.userId, uid))).filter((m) => m.content === text).length;
+/** Kein Messenger, und seit einem Monat nichts geschrieben: dieses Konto erreicht gerade niemand. */
+async function unerreichbar() {
+  const uid = await konto();
+  await db.update(coachMessages).set({ createdAt: new Date(Date.now() - 30 * 86_400_000) }).where(eq(coachMessages.userId, uid));
+  return uid;
+}
+
+test("UNZUSTELLBAR: weitere Versuche schreiben nichts mehr in den Chat, und sobald er wieder da ist, gilt sie als zugestellt", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { sendeGeplanteNachrichten } = await import("../lib/proactive.ts");
+  const uid = await unerreichbar();
+  const text = "Bitte stell deine Verbindung einmal um.";
+  await db.insert(scheduledMessages).values({ userId: uid, sendAt: new Date(Date.now() - 60_000), text });
+  for (let lauf = 1; lauf <= 3; lauf++) {
+    assert.deepEqual(await sendeGeplanteNachrichten(uid), { gesendet: 0, entfallen: 0 }, `Lauf ${lauf}`);
+    assert.equal(await imChat(uid, text), 1, `nach Lauf ${lauf} steht der Text nicht genau einmal im Chat`);
+  }
+  assert.equal((await offeneZeilen(uid)).length, 1, "die Nachricht ging verloren, statt es weiter zu versuchen");
+
+  await db.insert(coachMessages).values({ userId: uid, role: "user", content: "Bin wieder da" });
+  assert.deepEqual(await sendeGeplanteNachrichten(uid), { gesendet: 1, entfallen: 0 });
+  assert.equal(await imChat(uid, text), 1);
+  assert.equal((await offeneZeilen(uid)).length, 0);
+});
+
+test("UNZUSTELLBAR: nach einem Tag ist Schluss — eine nie versuchte geht aber auch nach drei Tagen noch raus", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { sendeGeplanteNachrichten } = await import("../lib/proactive.ts");
+  const vor = (stunden) => new Date(Date.now() - stunden * 3_600_000);
+
+  const weg = await unerreichbar();
+  const text = "Bitte stell deine Verbindung einmal um.";
+  const [n] = await db.insert(scheduledMessages).values({ userId: weg, sendAt: vor(25), text }).returning();
+  await db.insert(coachMessages).values({ userId: weg, role: "assistant", content: text, createdAt: vor(24.9) });
+  assert.deepEqual(await sendeGeplanteNachrichten(weg), { gesendet: 0, entfallen: 1 });
+  const z = (await zeilen(weg)).find((r) => r.id === n.id);
+  assert.ok(z.canceledAt && !z.sentAt, "sie laeuft weiter oder gilt als gesendet");
+  assert.equal(await imChat(weg, text), 1);
+
+  const da = await konto();
+  await db.insert(scheduledMessages).values({ userId: da, sendAt: vor(72), text });
+  assert.deepEqual(await sendeGeplanteNachrichten(da), { gesendet: 1, entfallen: 0 });
+  assert.equal(await imChat(da, text), 1);
+});
+
+test("UNZUSTELLBAR: auch ein Text, den der Ausgabefilter beim Speichern kuerzt, steht nur einmal da", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { sendeGeplanteNachrichten } = await import("../lib/proactive.ts");
+  const { pruefeAusgabe } = await import("../lib/ausgabeFilter.ts");
+  const uid = await unerreichbar();
+  const roh = "Morgen locker, der Reiz rotiert (R-52).";
+  const gespeichert = pruefeAusgabe(roh).text;
+  assert.notEqual(gespeichert, roh, "der Text ist kein Beispiel mehr: der Filter laesst ihn stehen");
+  await db.insert(scheduledMessages).values({ userId: uid, sendAt: new Date(Date.now() - 60_000), text: roh });
+  await sendeGeplanteNachrichten(uid);
+  await sendeGeplanteNachrichten(uid);
+  assert.equal(await imChat(uid, gespeichert), 1);
+});
+
+test("GLEICHER TEXT, NEUER TERMIN: die Erinnerung von heute steht im Chat, auch wenn die von gestern gleich lautet", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { sendeGeplanteNachrichten } = await import("../lib/proactive.ts");
+  const uid = await konto();
+  const text = "Gleich Mittagessen.";
+  await db.insert(coachMessages).values({ userId: uid, role: "assistant", content: text, createdAt: new Date(Date.now() - 86_400_000) });
+  // Und dieselben Worte vom Athleten zaehlen nicht als Nachricht des Coachs.
+  await db.insert(coachMessages).values({ userId: uid, role: "user", content: text });
+  await db.insert(scheduledMessages).values({ userId: uid, sendAt: new Date(Date.now() - 60_000), text });
+  assert.deepEqual(await sendeGeplanteNachrichten(uid), { gesendet: 1, entfallen: 0 });
+  assert.equal(await imChat(uid, text), 3, "gestern, vom Athleten, heute");
 });
 
 test("STORNO: nurDiesen laesst einen Termin aus, ohne beendet die Serie", async (t) => {

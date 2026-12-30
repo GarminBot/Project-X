@@ -21,7 +21,10 @@ import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminCon
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { fetchGarminSnapshot, formatBestleistung, formatDauer, rekordDisziplin, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
+import { uhrTagKurz } from "./garminTag";
+import { istOffiziell } from "./garminWeg";
 import { shiftIsoDate, todayIsoZurich } from "./time";
+import { NUR_AUF_FRAGE } from "./uhrwerte";
 import { disziplinReihenfolge, hauptSportBucket, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
@@ -33,7 +36,7 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   // steht im enum-Feld darunter, und wann man sie nimmt, im Katalog
   // (lib/werkzeugKatalog.ts).
   description:
-    "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene.",
+    "Live von Garmin lesen (nichts schreiben): VO2max, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, alle Messwerte einer Einheit (Schrittfrequenz, Bodenkontakt, Atmung, Leistung, Runden, Zonen, Verlauf), aeltere Historie, Garmins eigene Plaene. Garmins Urteile (Readiness, Erholungszeit, Body Battery, Trainingsstatus) nur, wenn er danach fragt.",
   input_schema: {
     type: "object",
     properties: {
@@ -68,10 +71,10 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
         // Rest (sleep, hrv, stress, records, ...) ist selbsterklaerend, und
         // jede Zeile hier geht bei jeder Nachricht mit.
         description:
-          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_splits: Runden mit Pace und Puls — Intervall-Soll-Ist. activity_stream: verdichteter Verlauf innerhalb einer Einheit. activity_extra: Runden nach Typ und benutzte Ausruestung. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan MIT date: was an dem Tag auf der Uhr steht, je Eintrag mit id und der Angabe, ob er zum Plan gehoert oder eine Altlast ist — das ist die Kategorie fuer 'was liegt am Freitag' und fuers Aufraeumen. Ohne date: die Workout-Bibliothek ohne Termine.",
+          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_extra: ALLE Messwerte einer Einheit samt Vergleich mit aehnlich schnellen. activity_splits: jede Runde mit Tempo, Puls, Frequenz und Laufdynamik — Intervall-Soll-Ist. activity_stream: dieselben Werte im Verlauf der Einheit. progress: Umfang und Entwicklung dieser Werte ueber Wochen. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan MIT date: was an dem Tag auf der Uhr steht, je Eintrag mit id und der Angabe, ob er zum Plan gehoert oder eine Altlast ist — das ist die Kategorie fuer 'was liegt am Freitag' und fuers Aufraeumen. Ohne date: die Workout-Bibliothek ohne Termine.",
       },
-      date: { type: "string", description: "YYYY-MM-DD. Tageswert-Kategorien (Default heute) und garmin_plan (dort: welcher Tag im Uhr-Kalender)." },
-      days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
+      date: { type: "string", description: "YYYY-MM-DD. Tageswert-Kategorien (Default heute), activity_* (die Einheit dieses Tages) und garmin_plan (dort: welcher Tag im Uhr-Kalender)." },
+      days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28, max 365). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
       activityId: { type: "number", description: "Aktivitäts-ID für activity_*. Ohne Angabe die letzte." },
       start: { type: "number", description: "Nur history: Blätter-Position, Schritte von 20 (Default 0 = neueste)." },
       objectId: { type: "string", description: "Nur garmin_plan: ID eines Workouts oder Plans." },
@@ -155,13 +158,31 @@ async function waehleAktivitaet(
   return { id: treffer.activityId, name: treffer.activityName ?? "", typ: treffer.activityType?.typeKey ?? "" };
 }
 
-export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
+/** Laeuft die Verbindung ueber Garmins offizielle Schnittstelle? Dann antwortet lib/garminLesen.ts. */
+async function offiziellVerbunden(userId: string): Promise<boolean> {
+  const { getConnectionOhneToken } = await import("./repo");
+  return istOffiziell(await getConnectionOhneToken(userId, "garmin"));
+}
+
+/**
+ * `urteil`: darf die Antwort enthalten, was Garmin selbst ueber seine Erholung und Form urteilt? Nur, wenn er
+ * danach gefragt hat (R-142). Sonst zaehlt seine eigene Erholung, und die steht im Kontext.
+ */
+export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput, urteil = true): Promise<string> {
+  if (!urteil && (input.category === "readiness" || input.category === "body_battery")) return NUR_AUF_FRAGE;
   // Die Garmin-eigenen Trainingskennzahlen laufen ueber lib/garminMetrics.ts
   // (eigene Endpunkte, nicht im SDK enthalten) — deshalb VOR dem
   // Session-Restore des SDK behandelt.
   const kennzahlKategorien = ["training_status", "readiness", "race_predictions", "thresholds", "records", "all"];
+  const offiziell = await offiziellVerbunden(userId);
+  if (offiziell) {
+    const lesen = await import("./garminLesen");
+    const ohne = lesen.nichtOffiziell(input.category);
+    if (ohne) return ohne;
+    if (!kennzahlKategorien.includes(input.category)) return lesen.liesOffiziell(userId, input, urteil);
+  }
   if (kennzahlKategorien.includes(input.category)) {
-    return kennzahlen(userId, input);
+    return kennzahlen(userId, input, offiziell, urteil);
   }
 
   const restored = await restoreGarminSession(userId);
@@ -329,7 +350,7 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
       case "activity_extra":
         return activityExtra(userId, sdk, input, dateIso);
       case "day_detail":
-        return dayDetail(userId, sdk, dateIso);
+        return dayDetail(userId, sdk, dateIso, urteil);
       case "progress":
         return progress(userId, input, dateIso);
       case "history":
@@ -487,7 +508,7 @@ async function activityExtra(
 }
 
 /** Herzfrequenz-Tagesverlauf, Body-Battery-Ereignisse und Tagesereignisse. */
-async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisplayName: () => Promise<string> } }, dateIso: string): Promise<string> {
+async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisplayName: () => Promise<string> } }, dateIso: string, urteil: boolean): Promise<string> {
   const teile: string[] = [];
 
   const displayName = await sdk.user.getDisplayName();
@@ -504,7 +525,7 @@ async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisp
     if (werte.length) teile.push(`Puls: ${werte.join(", ")} bpm`);
   }
 
-  const bb = await garminRawGetAny(userId, `/wellness-service/wellness/bodyBattery/events/${dateIso}`).catch(() => null);
+  const bb = urteil ? await garminRawGetAny(userId, `/wellness-service/wellness/bodyBattery/events/${dateIso}`).catch(() => null) : null;
   if (Array.isArray(bb) && bb.length) {
     const zeilen = (bb as Record<string, unknown>[]).slice(0, 8).map((e) => {
       const art = String(feld(e, ["eventType", "event"]) ?? "Ereignis");
@@ -751,11 +772,15 @@ async function profileSettings(userId: string): Promise<string> {
  * Werkzeug-Aufruf mit "all" den vollen Block von 17 Anfragen, beliebig oft im
  * selben Gespraech.
  */
-async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<string> {
+async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell: boolean, urteil: boolean): Promise<string> {
   const datum = input.date ?? todayIso();
-  const snap = input.date
-    ? await fetchGarminSnapshot(userId, datum)
-    : await syncGarminSnapshot(userId, { force: input.category === "all" });
+  const snap = offiziell
+    ? await (await import("./garminLesen")).gespeicherterSchnappschuss(userId, input.date)
+    : input.date
+      ? await fetchGarminSnapshot(userId, datum)
+      : await syncGarminSnapshot(userId, { force: input.category === "all" });
+  const nochNichts = "Dazu hat Garmin noch nichts geschickt. Neue Werte kommen von selbst, kurz nachdem die Uhr synchronisiert hat.";
+  if (!snap && offiziell) return nochNichts;
   if (!snap) return "Deine Uhr hat aktuell keine Kennzahlen geliefert (moeglicherweise noch nicht synchronisiert).";
 
   const teile: string[] = [];
@@ -775,11 +800,11 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
   nimm(
     alles || c === "training_status",
     [
-      snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
+      urteil && snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
       ...(radZuerst ? vo2.reverse() : vo2),
       snap.fitnessAge != null && `Fitnessalter ${snap.fitnessAge}`,
-      snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
-      snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
+      urteil && snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
+      urteil && snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
       snap.enduranceScore != null && `Endurance Score ${snap.enduranceScore}`,
       snap.hillScore != null && `Hill Score ${snap.hillScore}`,
     ]
@@ -788,7 +813,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
   );
 
   nimm(
-    alles || c === "readiness",
+    urteil && (alles || c === "readiness"),
     [
       snap.readinessScore != null && `Training Readiness ${snap.readinessScore}/100`,
       snap.readinessLevel && `Stufe ${snap.readinessLevel}`,
@@ -850,12 +875,14 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
         snap.averageStress != null && `Stress ${snap.averageStress}`,
         snap.respirationAvg != null && `Atmung ${snap.respirationAvg}/min`,
         snap.spo2Avg != null && `SpO2 ${snap.spo2Avg}%`,
+        ...uhrTagKurz(snap.tag),
       ]
         .filter(Boolean)
         .join(", ") || null,
     );
   }
 
+  if (teile.length === 0 && offiziell) return nochNichts;
   if (teile.length === 0) {
     // Ehrlich benennen, WARUM nichts kam — nicht jedes Garmin-Geraet rechnet
     // jede Kennzahl (Hill Score und Endurance Score z.B. nur auf neueren
@@ -863,5 +890,8 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
     const grund = snap.fehlgeschlagen.length > 0 ? ` (${snap.fehlgeschlagen.slice(0, 2).join("; ")})` : "";
     return `Fuer ${datum} liefert Garmin dazu keinen Wert${grund}. Abgefragt wurden: ${snap.erfolgreich.join(", ") || "nichts"}.`;
   }
-  return `Garmin (${snap.date}): ${teile.join(" | ")}`;
+  // Offiziell gibt es Trainingsstatus, Readiness, Prognosen und Rekorde nicht —
+  // sonst haelt der Coach das Fehlen fuer eine Luecke von heute.
+  const ohne = offiziell && (alles || c === "training_status") ? " | Trainingsstatus, Readiness, Prognosen und Bestleistungen gibt Garmin über die offizielle Verbindung nicht weiter." : "";
+  return `Garmin (${snap.date}): ${teile.join(" | ")}${ohne}`;
 }

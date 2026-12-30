@@ -26,14 +26,21 @@ import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
 import { darfScreeningRaus, pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { testSperreAusRegel } from "./festeRegeln";
 import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
-import { schlafNorm } from "./engines/schlafGuete";
+import { istBestaetigt, schlafNorm } from "./engines/schlafGuete";
+import { aktivitaetAmMorgen, nachtTraegt } from "./nachtLage";
+import { nachreichenFaellig, nachreichText } from "./nachtNachreichen";
 import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
+import { ladeErholung } from "./erholungLaden";
+import { erholungText } from "./readiness";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
+import { nochTraining } from "./tagesStand";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
@@ -59,6 +66,7 @@ import { modellRuht, probezeitFuer } from "./probezeit";
 import { datumText } from "./abo";
 import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
+import { antwortZuerst } from "./antwortZuerst";
 
 const NUTRITION_CHECK_HOUR = 18;
 
@@ -101,6 +109,9 @@ export function darfAlarmRaus(p: {
   stunde: number;
 }): "wartet" | "uebersprungen" | "pruefen" {
   if (!p.wachBereit && !p.fensterZu) return "wartet";
+  // Kommt der Morgengruss noch, ist er die Nachricht ueber diese Nacht (R-141): zweimal, am 02.11. und
+  // am 16.12.2026, ging der Alarm Sekunden davor raus, mit denselben Zahlen.
+  if (p.briefing === "wartet") return "wartet";
   if (p.stunde >= ALARM_LETZTE_STUNDE) return "uebersprungen";
   // Kein Alarm direkt nach dem Morgengruss: beide beurteilen dieselbe Nacht aus
   // denselben Zahlen, und der Morgengruss hat die Ueberlastungs-Pruefung als
@@ -171,6 +182,8 @@ export type ProactiveOutcome = {
   korrektur?: "gesendet" | "schon-gesendet" | "fehler";
   /** Warum keine Korrektur kam — im Klartext, sichtbar auf /admin. */
   korrekturGrund?: string;
+  /** Die Nacht traf nach einem Bericht ohne sie ein und wurde nachgereicht (R-143). */
+  nachgereicht?: "gesendet" | "fehler";
   /** KI-Zweitmeinung zur Belastung (lib/zweitmeinung.ts): Status dieses Laufs. */
   zweitmeinung?: string;
   /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
@@ -317,6 +330,15 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   } catch (err) {
     console.error(`Beschwerden-Sperre fuer ${userId} fehlgeschlagen:`, err);
   }
+  // Ebenso eine Krankheit und der Wiedereinstieg danach (lib/krankheitAblauf.ts): Symptome aus
+  // Apple Health kommen ohne Werkzeug, und der Stopp wandert mit jedem Tag ohne Freigabe. Wirft nie.
+  const { setzeKrankheitDurch } = await import("./krankheitAblauf");
+  await setzeKrankheitDurch(userId);
+  // Was sich an HEUTE geaendert hat, erfaehrt er heute (lib/planMeldungPflege.ts). Den Rest meldet der
+  // Planlauf dreimal am Tag. Wirft nie, ohne offene Aenderung eine kleine Abfrage.
+  const { pflegePlanMeldung } = await import("./planMeldungPflege");
+  const planMeldung = await pflegePlanMeldung(userId, todayIsoZurich(), { nurWennHeute: true });
+  if (planMeldung) console.log(`Proaktiv ${userId}: ${planMeldung}`);
 
   // ── Aufhol-Netz fuer die Uhr ─────────────────────────────────────────────
   // Bereitstehende Einheiten ("pending_approval") koennen liegenbleiben, wenn
@@ -474,6 +496,8 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   ]);
   const cfg = state?.settings ?? (await ladeEngineSettings());
   const wunschZeit = zeitAus(profile.morningBriefingTime);
+  const spaetestens = zeitAus(profile.morningBriefingLatest);
+  const aktivitaetHeute = aktivitaetAmMorgen(state?.activities ?? [], todayIso, cfg.wakeNachtSchutzStunde);
   // Norm aus der eigenen Historie — nur fuer die Teil-Scan-Erkennung. Der
   // heutige Tag bleibt aussen vor: er ist ja der zu pruefende Wert.
   const norm = schlafNorm((state?.healthDays ?? []).filter((h) => h.date !== todayIso).map((h) => h.sleepHours));
@@ -505,7 +529,20 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
     zeitzone: profile.timezone,
     schlafNormStunden: norm,
+    spaetestensMin: spaetestens ? spaetestens.stunde * 60 + spaetestens.minute : null,
+    aktivitaetHeute,
+    ohneUhr: heutigerWert?.nachtMeldung?.art === "ohne_uhr",
   });
+  // Die Aufwach-Pruefung sieht mehr als die Tageszeilen (waechst der Wert noch?). Haelt sie die
+  // Nacht fuer unfertig, rechnet auch der Zustand ohne sie — sonst entstuende aus einem Teilwert
+  // ein Warnhinweis (R-143). Nur laden, wenn in diesem Lauf etwas rausgehen kann.
+  if (state && nachtTraegt(state.nacht) && !nachtTraegt(wake.nacht) && (wake.bereit || wake.fensterZu === true)) {
+    try {
+      state = await loadAthleteState(userId, { profile, nacht: wake.nacht });
+    } catch (err) {
+      console.error(`Tresor-Zustand ohne die Nacht für ${userId} nicht ladbar:`, err);
+    }
+  }
   if (wake.neuerZustand) {
     try {
       await updateAthleteProfile(userId, { wakeState: wake.neuerZustand });
@@ -526,27 +563,34 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // Ohne Modellaufruf: der Inhalt steht fest (alter Wert, neuer Wert,
   // Differenz), da gibt es nichts zu formulieren, nur eine Zahl
   // richtigzustellen.
-  const korrektur = pruefeKorrektur({
+  const korrekturLage = {
     gemeldet: profile.wakeState?.gemeldetStunden,
     aktuell: heutigerWert?.sleepHours,
     status: heutigerWert?.sleepStatus,
     briefingGesendet: profile.morningBriefingLastSentDate === todayIso,
     schonKorrigiert: profile.wakeState?.korrekturGesendet === true,
     alarmGesendet: await hatHeuteSchlafAlarm(userId, todayIso),
-  });
+    noch: state ? nochTraining({ datum: todayIso, plan: state.plan, aktivitaeten: state.rawActivities }) : null,
+  };
+  const korrektur = pruefeKorrektur(korrekturLage);
   out.korrekturGrund = korrektur.grund;
   if (korrektur.faellig && korrektur.text) {
     const key = `schlaf-korrektur-${todayIso}`;
     if (await claimNotification(userId, "schlaf-korrektur", key)) {
       try {
         const wege = await zustellwege(userId);
-        const r = await zustellen(wege, korrektur.text, "Schlaf-Korrektur");
+        // Was der neue Wert fuer heute heisst, sagt nur seine eigene Erholung (R-142). Ohne sie bleibt es bei der Zahl.
+        const e = await ladeErholung(userId, { zone: profile.timezone ?? null }).catch(() => null);
+        const erholung = e?.erholung.datum === todayIso ? erholungText(e.erholung) : null;
+        const text = mitQuelle(pruefeKorrektur({ ...korrekturLage, erholung }).text ?? korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        await antwortZuerst(userId);
+        const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {
           await confirmNotification(userId, "schlaf-korrektur", key);
           const basis = wake.neuerZustand ?? profile.wakeState;
           if (basis) await updateAthleteProfile(userId, { wakeState: nachKorrektur(basis) });
           const { addCoachMessage } = await import("./repo");
-          await addCoachMessage(userId, "assistant", korrektur.text).catch(() => {});
+          await addCoachMessage(userId, "assistant", text).catch(() => {});
           out.korrektur = "gesendet";
         } else {
           await releaseNotification(userId, "schlaf-korrektur", key);
@@ -560,6 +604,63 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       }
     } else {
       out.korrektur = "schon-gesendet";
+    }
+  }
+
+  // ── Die Nacht nachreichen (R-143, lib/nachtNachreichen.ts) ───────────────
+  //
+  // Ging der Bericht heute ohne die Nacht raus und ist sie jetzt da, bekommt er die Werte: einmal,
+  // ohne Modellaufruf, ohne Urteil. Danach gibt es heute keine Schlaf-Korrektur mehr.
+  if (
+    nachreichenFaellig({
+      zustand: profile.wakeState,
+      heute: todayIso,
+      berichtHeuteGesendet: profile.morningBriefingLastSentDate === todayIso,
+      nacht: wake.nacht,
+      sleepHours: heutigerWert?.sleepHours ?? null,
+      vonHand: heutigerWert?.quellen.sleepHours === MANUAL_SOURCE,
+      ruhig: istBestaetigt(heutigerWert?.sleepStatus) || heutigerWert?.quellen.sleepHours === APPLE_HEALTH_QUELLE || wake.neuerZustand == null,
+      stunde: aktuelleStunde,
+    })
+  ) {
+    const werte = nachreichText(
+      heutigerWert ?? {},
+      (state?.healthDays ?? []).filter((h) => h.date < todayIso).slice(0, 30),
+      korrekturLage.noch,
+    );
+    const key = `nacht-nachreichen-${todayIso}`;
+    if (werte && (await claimNotification(userId, "nacht-nachreichen", key))) {
+      // Je Wert die Quelle, aus der er stammt: Schlaf und Ruhepuls koennen von zwei Geraeten kommen.
+      const q = heutigerWert?.quellen;
+      const text = mitQuelle(
+        werte,
+        coachQuelle({
+          tage: [
+            { source: q?.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours },
+            { source: q?.restingHr ?? "", restingHr: heutigerWert?.restingHr },
+            { source: q?.hrv ?? "", hrv: heutigerWert?.hrv },
+          ],
+        }),
+      );
+      try {
+        await antwortZuerst(userId);
+        const r = await zustellen(await zustellwege(userId), text, "Nacht nachgereicht");
+        if (r.ok) {
+          await confirmNotification(userId, "nacht-nachreichen", key);
+          const basis = wake.neuerZustand ?? profile.wakeState;
+          if (basis) await updateAthleteProfile(userId, { wakeState: { ...nachKorrektur(basis), ohneNacht: false } });
+          const { addCoachMessage } = await import("./repo");
+          await addCoachMessage(userId, "assistant", text).catch(() => {});
+          out.nachgereicht = "gesendet";
+        } else {
+          await releaseNotification(userId, "nacht-nachreichen", key);
+          out.nachgereicht = "fehler";
+        }
+      } catch (err) {
+        await releaseNotification(userId, "nacht-nachreichen", key).catch(() => {});
+        out.nachgereicht = "fehler";
+        console.error(`Nachreichen der Nacht für ${userId} fehlgeschlagen:`, err);
+      }
     }
   }
 
@@ -602,7 +703,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     out.briefingGrund = "Zu wenig Zeit in diesem Lauf — der nächste übernimmt den Morgengruss.";
   } else {
     try {
-      const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt);
+      const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt, wake.nacht);
       out.briefing = briefingStatusAus(result);
       // Den Stand EINFRIEREN, mit dem die Nachricht rausging. Ohne das laesst
       // sich spaeter nicht feststellen, dass sich der Wert geaendert hat —
@@ -614,7 +715,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
             await updateAthleteProfile(userId, {
               wakeState: {
                 ...basis,
-                gemeldetStunden: heutigerWert?.sleepHours ?? null,
+                // Ohne die Nacht wurde kein Wert gemeldet: dann gibt es nichts zu korrigieren,
+                // sondern etwas nachzureichen.
+                gemeldetStunden: nachtTraegt(wake.nacht) ? (heutigerWert?.sleepHours ?? null) : null,
+                ohneNacht: !nachtTraegt(wake.nacht),
                 gemeldetAm: new Date().toISOString(),
                 korrekturGesendet: false,
               },
@@ -645,6 +749,13 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   }
 
+  // ── Die Frage nach der Krankheit, wenn keine Morgennachricht sie stellt (lib/krankheitsFrage.ts) ──
+  const { frageAnStelleDerMorgennachricht, pflegeKrankheitsFrage } = await import("./krankheitsFrage");
+  if (frageAnStelleDerMorgennachricht(out.briefing, aktuelleStunde)) {
+    const gefragt = await pflegeKrankheitsFrage(userId, todayIso);
+    if (gefragt) console.log(`Krankheits-Nachfrage ${userId}: ${gefragt}`);
+  }
+
   // ── Sync-Anstoss (lib/syncAnstoss.ts) ────────────────────────────────────
   //
   // Wartet die Morgennachricht auf eine Nacht, die nur die Sync-App bringen
@@ -661,7 +772,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       schlafHeute: heutigerWert?.sleepHours ?? null,
       morgennachrichtBereit: wake.bereit,
       fensterZu: wake.fensterZu === true,
-      schonEineNachricht: out.briefing === "gesendet" || out.korrektur === "gesendet",
+      schonEineNachricht: out.briefing === "gesendet" || out.korrektur === "gesendet" || out.nachgereicht === "gesendet",
     });
     if (anstoss) out.syncAnstoss = `${anstoss.status} (${anstoss.grund})`;
   } catch (err) {
@@ -807,6 +918,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       // reicht nicht — es ist seit der TDEE-Runde ein eigenes Feld fuer die
       // Kalorienrechnung und sagt nichts ueber eine Einwilligung.
       zyklusEinwilligung: profile.cycleConsentAt != null,
+      testAusgeschlossen: testSperreAusRegel(profile.trainingSkeleton?.festeRegeln, todayIso, profile.sport === "radsport" ? "rad" : "lauf") != null,
     });
     // Hoechstens EINES pro Lauf — und zwar das erste, dessen Turnus-Schluessel
     // noch frei ist (siehe waehleAngebot; die Auswahl steht dort, damit sie
@@ -817,6 +929,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     } else {
       try {
         const wege = await zustellwege(userId);
+        await antwortZuerst(userId);
         const r = await zustellen(wege, a.text, `Screening: ${a.art}`);
         if (r.ok) {
           await confirmNotification(userId, a.kind, a.dedupKey);
@@ -914,7 +1027,7 @@ export async function sendeGeplanteNachrichten(
     nurEntfallen?: boolean;
   } = {},
 ): Promise<{ gesendet: number; entfallen: number }> {
-  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht } = await import("./repo");
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht, kuerzeNachricht, stehtImVerlauf } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
   if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
   if (opts.nurEntfallen) {
@@ -940,7 +1053,7 @@ export async function sendeGeplanteNachrichten(
   // die Zeile bleibt als Spur stehen (canceledAt). Die Regel steht in
   // lib/einheitNachfrage.ts, damit sie ausfuehrbar geprueft ist.
   const { nachfrageErsetzbar, nachfrageErledigt } = await import("./einheitNachfrage");
-  const { istVerpasst } = await import("./wiederholung");
+  const { istUnzustellbar, istVerpasst } = await import("./wiederholung");
   const nachfragen = faellig.filter(nachfrageErsetzbar);
   let zone = "Europe/Zurich";
   let einheiten: (Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>>[number] & { besprochen: boolean })[] = [];
@@ -963,28 +1076,50 @@ export async function sendeGeplanteNachrichten(
   }
 
   const { zustellen, zustellwege } = await import("./deliver");
+  const { durchsFrageTor, durchsVorliebenTor } = await import("./gespraechsStand");
   const wege = await zustellwege(userId);
   let gesendet = 0;
   let entfallen = 0;
   for (const n of faellig) {
     try {
+      // Steht der Text schon im Chat, ist das ein weiterer Versuch: Der vorige
+      // kam bei keinem Messenger an und gab die Nachricht wieder frei. Er
+      // schreibt nichts mehr in den Verlauf — wer den Bot blockiert hat, haette
+      // dort sonst alle zehn Minuten denselben Text (24.12.2026).
+      const stehtImChat = await stehtImVerlauf(userId, n.text, n.sendAt).catch(() => false);
       // Entfaellt nur DIESER Termin: eine Serie (lib/wiederholung.ts) geht mit
       // dem naechsten weiter. Ein Termin einer Serie, der mehr als zwei Stunden
       // zu spaet waere (Probezeit vorbei, Messenger blockiert), kommt nicht mehr
-      // — "Zeit fuers Mittagessen" um halb drei hilft niemandem.
-      if (nachfrageErledigt(n, einheiten, zone) || istVerpasst(n)) {
+      // — "Zeit fuers Mittagessen" um halb drei hilft niemandem. Und was einen
+      // Tag lang niemand annahm, wird nicht weiter versucht (istUnzustellbar).
+      if (nachfrageErledigt(n, einheiten, zone) || istVerpasst(n) || istUnzustellbar(n, stehtImChat)) {
         await entfalleNachricht(userId, n.id);
         entfallen++;
         continue;
       }
+      // Was sie fragt, kann seit dem Einplanen beantwortet sein (R-141, R-151): dann faellt die Frage weg,
+      // und mit ihr die Nachricht, wenn sie sonst nichts sagt. Eine Serie hat er so bestellt.
+      const offen = n.wiederholung || stehtImChat ? n.text : (await durchsFrageTor(userId, n.text, { nurNach: n.createdAt })).text;
+      // Seine Textvorlieben gelten auch hier (R-136), nur die Menge in einer Serie hat er selbst bestellt.
+      const text = stehtImChat ? offen : await durchsVorliebenTor(userId, offen, { bestellt: Boolean(n.wiederholung) });
+      if (!text) {
+        await entfalleNachricht(userId, n.id);
+        entfallen++;
+        continue;
+      }
+      // Ein zweiter Zustellversuch sucht den Text im Verlauf (oben): er muss der sein, der dort steht.
+      if (text !== n.text) await kuerzeNachricht(userId, n.id, text);
       // Erst in den Verlauf, dann zustellen: bei kanal "web" laeuft gar kein
       // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
       // schon im Chat steht. Ein Fehler hier darf den Versand nicht
       // verhindern — die Nachricht ist wichtiger als ihr Protokoll.
-      await addCoachMessage(userId, "assistant", n.text).catch((err) =>
-        console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
-      );
-      const r = await zustellen(wege, n.text, "geplant");
+      await antwortZuerst(userId);
+      if (!stehtImChat) {
+        await addCoachMessage(userId, "assistant", text).catch((err) =>
+          console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
+        );
+      }
+      const r = await zustellen(wege, text, "geplant");
       if (!r.ok) {
         await gibNachrichtFrei(n.id);
         console.warn(`Geplante Nachricht ${n.id} nicht zustellbar: ${r.fehler ?? "unbekannt"}`);

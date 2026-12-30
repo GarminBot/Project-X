@@ -154,7 +154,7 @@ test("Die Planpflege holt einen gescheiterten Neuaufbau nach einer Absage nach",
   const { planRefreshNeed } = await import("../lib/plan.ts");
   const geplant = new Date("2026-11-21T10:00:00Z");
   const profil = (verfuegbarkeit, o = {}) => ({ coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null, verfuegbarkeit, ...o });
-  const need = (p) => planRefreshNeed(p, "2026-11-29", HEUTE, "ok", [], [], false, [{ date: "2026-11-22" }], 5, [], null, []);
+  const need = (p) => planRefreshNeed(p, "2026-11-29", HEUTE, [], [], false, [{ date: "2026-11-22" }], 5, [], null, []);
   assert.equal(need(profil([])).needed, false);
   assert.equal(need(profil([e("2026-11-25", false, { am: "2026-11-21T08:00:00.000Z" })])).needed, false, "vor der letzten Planung: schon eingeplant");
   const neu = need(profil([e("2026-11-25", false, { am: "2026-11-22T18:00:00.000Z" })]));

@@ -104,8 +104,26 @@ test("OAuth-Rueckwege", async (t) => {
     // und ignorierte den gemerkten Rueckweg, kam der Athlet aus dem Chat.
     const s = callback("garmin");
     assert.ok(!/APP_URL/.test(s), "Garmin baut die Adresse wieder selbst");
-    assert.match(s, /rueckwegUrl\(\{ connected: "garmin" \}\)/, "der Erfolgsweg fuehrt nicht ueber rueckwegUrl");
+    // Was dabei herauskommt, prueft tests/garminAnmeldung.test.mjs an der echten Route.
+    assert.match(s, /new URL\(await rueckwegUrl\(params, /, "der Erfolgsweg fuehrt nicht ueber rueckwegUrl");
+    assert.match(s, /return zurueck\(user\.sub, .*\{ connected: "garmin" \}/);
   });
+});
+
+test("wer aus der Einrichtung zum Verbinden kommt, landet danach wieder in der Einrichtung", async () => {
+  // Bis zum 24.12.2026 trug auf /verbindungen nur das Passwort-Formular den Rueckweg weiter. Wer sich
+  // beim Anbieter anmeldete, blieb danach auf /verbindungen stehen, mitten in der Einrichtung.
+  const { anmeldeWeg, istErlaubterRueckweg } = await import("../lib/oauthReturn.ts");
+  const link = anmeldeWeg("/api/connections/garmin/authorize", "/einrichten?schritt=geraete");
+  const gelesen = new URL(link, "https://app.example").searchParams.get("zurueck");
+  assert.equal(gelesen, "/einrichten?schritt=geraete");
+  assert.ok(istErlaubterRueckweg(gelesen));
+  assert.equal(anmeldeWeg("/api/connections/garmin/authorize", null), "/api/connections/garmin/authorize");
+  // Jeder Link der Seite geht durch diese Funktion, und jede Anmeldung merkt sich den Rueckweg.
+  const seite = datei("../app/verbindungen/page.tsx");
+  assert.equal(seite.split("href={anmelden(").length - 1, 7);
+  assert.doesNotMatch(seite, /href=\{(GARMIN_ANMELDEN|p\.authorizeHref)\}/);
+  for (const a of ANBIETER) assert.match(datei(`../app/api/connections/${a}/authorize/route.ts`), /await merkeRueckweg\(req\)/, a);
 });
 
 test("Anzeige dekodiert nicht ein zweites Mal", async (t) => {

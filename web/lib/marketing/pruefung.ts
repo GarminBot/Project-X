@@ -1,11 +1,12 @@
-// Marke & Recht — der Teil der Pruefung, der im Code steht.
+// Marke & Recht — die Pruefung von Texten, die nach aussen gehen.
 //
-// Jeder Text, der nach aussen geht (Beitrag, Artikel, Anzeige, Nachricht),
-// laeuft zuerst hier durch. Was hier „sperren“ ergibt, geht nie hinaus — auch
-// nicht mit deinem Ja: eine Anzeige mit einem erfundenen Rabatt ist kein
-// Geschmacksfehler, sondern unlauter (UWG Art. 3). Danach gibt die Rolle
-// „Marke & Recht“ ihre zweite Meinung (lib/marketing/aktionenRepo.ts) — fuer
-// das, was sich nicht als Muster schreiben laesst.
+// Was hier „sperren“ ergibt, geht nie hinaus: eine Anzeige mit einem
+// erfundenen Rabatt ist kein Geschmacksfehler, sondern unlauter (UWG Art. 3).
+//
+// Seit dem 28.12.2026 (das Marketing-Team laeuft ausserhalb der App) ruft die
+// App selbst diese Datei nicht mehr auf. Sie bleibt hier, weil sie an Preisen,
+// Probezeit, Geraetestand und Trainingsgrundlagen DIESES Codes haengt und
+// video/ seine Beschriftungen damit prueft (video/werkzeug/kampagne-pruefen.mjs).
 //
 // Die Verbotsliste ist dieselbe wie die der Website (site/tests/zusagen.test.mjs)
 // — was dort nicht stehen darf, darf auch in keiner Anzeige stehen.
@@ -80,7 +81,7 @@ const SUPERLATIV = /\b(der|die|das)\s+(beste|bester|bestes|schnellste|klügste|g
 
 /** Eigene Adressen — ein Link anderswohin geht nie hinaus. */
 const EIGENE_HOSTS = /^(?:[a-z0-9-]+\.)*sniixx\.com$/;
-/** So viele Hashtags laesst Instagram seit dem 19.12.2025 je Beitrag zu — rollen.ts und marketing-arbeiter nennen dieselbe Zahl. */
+/** So viele Hashtags laesst Instagram seit dem 19.12.2025 je Beitrag zu */
 export const INSTAGRAM_HASHTAGS_MAX = 5;
 
 /**
@@ -156,10 +157,9 @@ export function pruefeText(
   }
 
   // ── Interne Trainingsgrundlagen ─────────────────────────────────────────
-  // Die Rollen lesen sie (regeln_lesen) und sollen es auch — nach aussen geht
-  // aber weder ein Verweis darauf noch ihr Wortlaut (Entscheid des Inhabers,
-  // 13.10.2026; lib/internesWissen.ts, lib/marketing/grundlagenSchutz.ts).
-  // Hier im Code, weil eine Grenze im Prompt keine ist.
+  // Nach aussen geht weder ein Verweis darauf noch ihr Wortlaut (Entscheid
+  // des Inhabers, 13.10.2026; lib/internesWissen.ts,
+  // lib/marketing/grundlagenSchutz.ts).
   const nennung = nenntGrundlagen(text);
   if (nennung) {
     befunde.push({

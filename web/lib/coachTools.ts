@@ -14,7 +14,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { leseVerbrauch } from "./pricing";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
+import { neuaufbauZuViel } from "./umfangPruefung";
+import { imGespraech } from "./planProtokoll";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
+import { nurProbe } from "./werkzeugListe";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
 import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "./watchPushTool";
 import { SETTINGS_TOOL, executeSettingsTool, type SettingsToolInput } from "./settingsTool";
@@ -37,12 +40,19 @@ import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./t
 import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
 import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } from "./stravaTextTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
-import { CALENDAR_PROVIDERS, getAthleteProfile, getCoachMessages } from "./repo";
+import { CALENDAR_PROVIDERS, getActivityByDateAndTitle, getActivityById, getAthleteProfile, getCoachMessages } from "./repo";
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
 import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
+import { VORGABEN_FELDER, vorgabenTor } from "./planVorgabe";
 import { LEVELS, type Level } from "./framework";
+import { todayIsoZurich } from "./time";
+import { fragtNachUhrwert, uhrwertIm } from "./uhrwerte";
+import { belegAus } from "./wertBeleg";
+import { nurBelegteWerte } from "./wertBelegWerkzeuge";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
+import { fragtNachZweiZahlen, offeneStrecke } from "./engines/gespraechsFaden";
+import { leseMarker } from "./chatMarker";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -109,8 +119,7 @@ const BRAUCHT_APP: Record<string, readonly string[]> = {
   // Export-App schreiben nur die abgebildeten Spalten) — ohne apple_health
   // gaebe es nichts zu lesen.
   get_health_samples: ["apple_health"],
-  // Schreibt in die Beschreibung einer Strava-Aktivitaet — ohne Strava gibt
-  // es keine.
+  // Der Schalter fuer die Zeile in der Strava-Beschreibung.
   edit_strava_description: ["strava"],
 };
 
@@ -301,7 +310,7 @@ export function merkeVerbrauch(
 // weiter ("Wie sehen die id aus? Ich sehe nichts"). Werkzeug-Ergebnisse
 // werden nicht persistiert: was er hier nicht ausspricht, ist danach weg.
 const CLOSING_REQUEST =
-  "Antworte jetzt dem Athleten. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
+  "Antworte jetzt dem Athleten, nur mit Text und ohne weiteren Werkzeug-Aufruf. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
 
 /**
  * Derselbe Abschluss, aber fuer eine UNGEFRAGTE Nachricht.
@@ -373,8 +382,10 @@ export async function dispatchMitBeilagen(
   toolUse: Anthropic.ToolUseBlock,
   athletenText: string | undefined,
   beilagen: string[],
+  /** Kam in diesem Zug ein Foto oder Dokument mit? Messwerte koennen daraus stammen (lib/wertBeleg.ts). */
+  anhang = false,
 ): Promise<string> {
-  const { text, beilagen: neu } = trenneBeilagen(await dispatchCoachTool(userId, toolUse, athletenText));
+  const { text, beilagen: neu } = trenneBeilagen(await dispatchCoachTool(userId, toolUse, athletenText, anhang));
   beilagen.push(...neu);
   return text;
 }
@@ -394,18 +405,96 @@ async function vorigeCoachNachricht(userId: string): Promise<string> {
   }
 }
 
+/**
+ * Darf ein Werkzeug zeigen, was sein Geraet selbst ueber seine Erholung urteilt (R-142)? Nur, wenn er danach
+ * fragt. Ohne Nachricht von ihm (KI-App) sieht er seine Daten selbst an: dann ohne Einschraenkung.
+ */
+async function uhrurteilErlaubt(userId: string, athletenText: string | undefined, bild: boolean): Promise<boolean> {
+  return athletenText === undefined || fragtNachUhrwert(athletenText, "", bild) || fragtNachUhrwert(athletenText, await vorigeCoachNachricht(userId));
+}
+
+/**
+ * Unter welchem Namen ein Aufruf in diesem Zug zaehlt. Rechnet edit_planned_workouts nur durch
+ * (nurPruefen), hat es am Plan nichts geaendert: fuer die Nachpruefungen ist es ein Nachsehen, sonst
+ * gaelte «ist eingetragen» als gedeckt.
+ */
+export const nameImZug = (t: { name: string; input: unknown }): string => (t.name === PLAN_EDIT_TOOL.name && nurProbe(t.input) ? "get_plan_probe" : t.name);
+
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
   athletenText?: string,
+  anhang = false,
+): Promise<string> {
+  // Was ein Werkzeug am Plan aendert, sagt der Coach in dieser Antwort selbst (lib/planProtokoll.ts).
+  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText, anhang));
+}
+
+/**
+ * Fuehrt ein Werkzeug aus, das Werte des Athleten eintraegt: vorher faellt jede Zahl weg, die er
+ * nicht genannt hat (R-146, lib/wertBelegWerkzeuge.ts). Ohne Nachricht des Athleten kommt der Aufruf
+ * aus einer KI-App, und ist der Verlauf nicht lesbar, wird nichts abgelehnt.
+ */
+/**
+ * Steht seit seiner letzten Nachricht eine Frage nach der Anstrengung UND eine nach einer Beschwerde
+ * offen (R-138, R-146)? Die Skala, die er schon angetippt hat, zaehlt nicht mehr: davon steht nichts
+ * im Verlauf, nur an der Einheit.
+ */
+async function zweiZahlenOffen(userId: string, verlauf: readonly { role: string; content: string }[]): Promise<boolean> {
+  const { von, bis } = offeneStrecke(verlauf);
+  const texte = verlauf.slice(von, bis).map((m) => m.content);
+  if (!fragtNachZweiZahlen(texte)) return false;
+  const rpe = new Map<string, number>();
+  for (const id of texte.map((t) => leseMarker(t).rpe)) {
+    const wert = id ? (await getActivityById(userId, id).catch(() => null))?.rpe : null;
+    if (id && wert != null) rpe.set(id, wert);
+  }
+  return fragtNachZweiZahlen(texte, { rpe }) != null;
+}
+
+async function mitBeleg(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+  athletenText: string | undefined,
+  anhang: boolean,
+  ausfuehren: (input: unknown) => Promise<string>,
+): Promise<string> {
+  if (athletenText === undefined) return ausfuehren(toolUse.input);
+  const verlauf = await getCoachMessages(userId, 3, 24).catch(() => null);
+  if (!verlauf) return ausfuehren(toolUse.input);
+  const beleg = belegAus(athletenText, verlauf, anhang);
+  beleg.doppelfrage = await zweiZahlenOffen(userId, beleg.verlauf);
+  // Steht die Zahl schon an der Einheit (von der Uhr), braucht es weder Eintrag noch Rueckfrage.
+  const { action, activityId, date, title, rpe } = (toolUse.input ?? {}) as TrainingLogToolInput;
+  if (toolUse.name === TRAINING_LOG_TOOL.name && action === "rate" && rpe != null) {
+    const einheit = activityId ? getActivityById(userId, activityId) : getActivityByDateAndTitle(userId, date ?? todayIsoZurich(), title);
+    beleg.eingetragenesRpe = (await einheit.catch(() => null))?.rpe ?? null;
+  }
+  const { input, abgelehnt, leer } = nurBelegteWerte(toolUse.name, toolUse.input, beleg);
+  const sonst = leer ? "" : await ausfuehren(input);
+  return [sonst, ...abgelehnt].filter(Boolean).join("\n");
+}
+
+async function fuehreWerkzeugAus(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+  athletenText?: string,
+  anhang = false,
 ): Promise<string> {
   try {
     if (toolUse.name === PLAN_EDIT_TOOL.name) {
-      return await executePlanEditTool(userId, toolUse.input as PlanEditToolInput);
+      return await executePlanEditTool(userId, toolUse.input as PlanEditToolInput, athletenText);
     }
     if (toolUse.name === PLAN_TOOL.name) {
-      const input = toolUse.input as { instruction?: string };
-      return await executePlanTool(userId, input.instruction ?? "");
+      const { instruction = "" } = toolUse.input as { instruction?: string };
+      // Ein Wert der Uhr begruendet keinen neuen Plan (R-142). Nennt er ihn selbst, ist es sein Wunsch.
+      const uhrwert = uhrwertIm(instruction);
+      if (uhrwert && !(await uhrurteilErlaubt(userId, athletenText, anhang))) {
+        return `Abgelehnt, es wurde nichts geändert: «${uhrwert}» ist ein Wert seines Geräts und begründet keine Planänderung. Es zählt seine Erholung aus "## Gesundheitsdaten". Spricht sie auch dafür, ruf das Werkzeug mit ihr als Grund noch einmal auf.`;
+      }
+      const zuViel = await neuaufbauZuViel(userId, athletenText);
+      if (zuViel) return zuViel;
+      return await executePlanTool(userId, instruction);
     }
     if (toolUse.name === PERFORMANCE_TOOL.name) {
       return await executePerformanceTool(userId, toolUse.input as PerformanceToolInput);
@@ -459,12 +548,36 @@ export async function dispatchCoachTool(
           input = rest;
         }
       }
+      // Ein vorgegebener Plan (lib/planVorgabe.ts, R-127): was aus einem Dokument oder von seinem Trainer
+      // kommt, gilt erst nach seiner Bestaetigung, und gegen den Plan des Trainers fragt der Coach einmal.
+      if (athletenText !== undefined && VORGABEN_FELDER.some((f) => input[f] != null)) {
+        const [profil, nachrichten] = await Promise.all([getAthleteProfile(userId).catch(() => null), getCoachMessages(userId, 3, 24).catch(() => [])]);
+        const beleg = belegAus(athletenText, nachrichten, anhang);
+        const skelett = profil?.trainingSkeleton;
+        const nein = vorgabenTor(input, {
+          bestand: skelett?.makroplan,
+          regeln: skelett?.festeRegeln,
+          verlauf: beleg.verlauf,
+          athletenText,
+          anhang: beleg.anhang === true,
+          mitFahrtagen: profil?.sport === "mx" || profil?.secondarySports.includes("mx") === true,
+          heute: todayIsoZurich(),
+        });
+        if (nein) {
+          // Auch hier ohne Begruendung: sonst stuende im Gedaechtnis, was noch nicht gilt.
+          const rest: SettingsToolInput = { ...input };
+          for (const f of VORGABEN_FELDER) delete rest[f];
+          delete rest.reasoning;
+          abgelehnt.push(nein);
+          input = rest;
+        }
+      }
       if (abgelehnt.length === 0) return await executeSettingsTool(userId, input);
       const sonst = Object.keys(input).length > 0 ? await executeSettingsTool(userId, input) : "";
       return [sonst, ...abgelehnt].filter(Boolean).join("\n");
     }
     if (toolUse.name === LIVE_GARMIN_TOOL.name) {
-      return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput);
+      return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput, await uhrurteilErlaubt(userId, athletenText, anhang));
     }
     if (toolUse.name === MEAL_LOG_TOOL.name) {
       return await executeMealTool(userId, toolUse.input as MealToolInput, athletenText);
@@ -486,16 +599,16 @@ export async function dispatchCoachTool(
     if (toolUse.name === TRAINING_LOG_TOOL.name) {
       // Die Nachricht des Athleten: "super gefühlt, 10 von 10" ist kein RPE
       // (lib/trainingLogTool.ts, empfindenStattAnstrengung).
-      return await executeTrainingLogTool(userId, toolUse.input as TrainingLogToolInput, athletenText);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeTrainingLogTool(userId, input as TrainingLogToolInput, athletenText));
     }
     if (toolUse.name === MEMORY_TOOL.name) {
-      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
+      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput, athletenText);
     }
     if (toolUse.name === HEALTH_LOG_TOOL.name) {
-      return await executeHealthLogTool(userId, toolUse.input as HealthLogToolInput);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeHealthLogTool(userId, input as HealthLogToolInput, athletenText));
     }
     if (toolUse.name === INJURY_TOOL.name) {
-      return await executeInjuryTool(userId, toolUse.input as InjuryToolInput);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeInjuryTool(userId, input as InjuryToolInput));
     }
     if (toolUse.name === NUTRITION_TOOL.name) {
       return await executeNutritionTool(userId, toolUse.input as NutritionToolInput);
@@ -515,7 +628,7 @@ export async function dispatchCoachTool(
     if (toolUse.name === STRAVA_TEXT_TOOL.name) {
       return await executeStravaTextTool(userId, toolUse.input as StravaTextToolInput);
     }
-    const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
+    const live = LIVE_PROVIDER[toolUse.name] === undefined ? null : await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input, await uhrurteilErlaubt(userId, athletenText, anhang));
     if (live !== null) return live;
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

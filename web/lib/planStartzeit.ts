@@ -33,8 +33,9 @@
 const MESSWERT =
   /\b(pace|tempo|hf\b|puls|bpm|watt|kadenz|zone|z1|z2|z3|z4|z5|schnitt|ftp|lt1|lt2|stryd|schwelle|intervall|block|serie|wiederholung|steigerung|trittfrequenz)/i;
 
-/** Eine Einheit direkt hinter der Zahl — dann ist es keine Uhrzeit. */
-const EINHEIT_DAHINTER = /^\s*(\/\s*(km|100\s*m|h)|min\b|minuten\b|std\b|h\b|%|bpm|w\b|km\b|m\b|s\b|sek)/i;
+/** Eine Einheit direkt hinter der Zahl — dann ist es keine Uhrzeit. Kein `\b`: vor einem Umlaut
+ *  waere das "H" in "19:30 Hügellauf" sonst eine Stunde. */
+const EINHEIT_DAHINTER = /^\s*(\/\s*(km|100\s*m|h)|(?:min|minuten|std|h|w|km|m|s)(?![\wäöüß])|%|bpm|sek)/i;
 
 /** "6x 3:00" — ein Faktor davor macht aus der Zahl eine Dauer. */
 const FAKTOR_DAVOR = /\d\s*[x×]\s*$/i;

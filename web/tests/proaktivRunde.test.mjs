@@ -14,6 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUGE } from "../lib/proaktivRunde.ts";
+import { todayIsoZurich } from "../lib/time.ts";
 
 const antwort = (content, stop = "end_turn") => ({
   content,
@@ -61,6 +62,7 @@ test("ohne tool_use: genau EIN Aufruf, Text kommt durch, Werkzeuge gehen mit", a
 
 test("mit tool_use: dispatcht, Abschluss traegt tools + tool_choice none + Closing-Note", async () => {
   const f = fakes();
+  const operation = { action: "clear", date: todayIsoZurich(), vereinbart: false };
   const r = await proaktiveWerkzeugRunde({
     userId: "u1",
     label: "test",
@@ -73,7 +75,7 @@ test("mit tool_use: dispatcht, Abschluss traegt tools + tool_choice none + Closi
       if (f.aufrufe.length === 1) {
         return antwort([
           { type: "text", text: "   " }, // leerer Block — muss beim Echo rausfliegen
-          { type: "tool_use", id: "t1", name: "edit_planned_workouts", input: { operations: [] } },
+          { type: "tool_use", id: "t1", name: "edit_planned_workouts", input: { operations: [operation] } },
         ]);
       }
       return antwort([{ type: "text", text: "Plan angepasst, Ruhetag morgen." }]);
@@ -83,7 +85,7 @@ test("mit tool_use: dispatcht, Abschluss traegt tools + tool_choice none + Closi
 
   assert.equal(f.aufrufe.length, 2);
   assert.equal(f.dispatched.length, 1);
-  assert.deepEqual(f.dispatched[0], { userId: "u1", name: "edit_planned_workouts", input: { operations: [] } });
+  assert.deepEqual(f.dispatched[0], { userId: "u1", name: "edit_planned_workouts", input: { operations: [operation] } });
 
   const zweiter = f.aufrufe[1];
   // Session-38-Regel: tools MUESSEN mit, tool_choice none verhindert eine
@@ -103,6 +105,25 @@ test("mit tool_use: dispatcht, Abschluss traegt tools + tool_choice none + Closi
   assert.equal(r.text, "Plan angepasst, Ruhetag morgen.");
   assert.deepEqual(r.benutzteWerkzeuge, ["edit_planned_workouts"]);
   assert.equal(r.aufrufe.length, 2);
+});
+
+test("eine leere Liste fragt nur nach dem Stand der Wochen: der Aufruf gilt nicht als Planaenderung", async () => {
+  const f = fakes();
+  const r = await proaktiveWerkzeugRunde({
+    userId: "u1",
+    label: "test",
+    model: "m",
+    maxTokens: 1000,
+    system: "sys",
+    messages: [{ role: "user", content: "hallo" }],
+    aufruf: async (a) => {
+      f.aufrufe.push(a);
+      return f.aufrufe.length === 1 ? antwort([{ type: "tool_use", id: "t1", name: "edit_planned_workouts", input: { operations: [] } }]) : antwort([{ type: "text", text: "Diese Woche passt so." }]);
+    },
+    dispatch: f.dispatch,
+  });
+  assert.deepEqual(f.dispatched[0].input, { operations: [], nurPruefen: true });
+  assert.deepEqual(r.benutzteWerkzeuge, ["get_plan_probe"]);
 });
 
 test("tools: [] schickt gar kein tools-Feld (Wiederholung ohne Doppel-Aktion)", async () => {

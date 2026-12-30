@@ -23,7 +23,7 @@ export type LeistungsEinheit = {
   title: string;
   /** Normalisierte Leistung (sonst Ø-Watt) der ganzen Fahrt. */
   watts: number;
-  /** false: von Strava geschaetzt, zaehlt nicht. */
+  /** false: vom Anbieter geschaetzt, zaehlt nicht. */
   gemessen: boolean;
   durationMin: number;
   distanceKm: number | null;
@@ -74,7 +74,7 @@ export default function Leistungsprofil({
     return (
       <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
         Noch keine Leistungsdaten. Sobald eine Radfahrt mit Leistungsmesser synchronisiert ist oder Garmin eine FTP kennt, steht sie hier.
-        {geschaetzt > 0 ? ` ${geschaetzt} Fahrten haben nur von Strava geschätzte Watt — die zählen bewusst nicht.` : ""}
+        {geschaetzt > 0 ? ` ${geschaetzt} Fahrten haben nur geschätzte Watt — die zählen bewusst nicht.` : ""}
       </p>
     );
   }
@@ -177,7 +177,7 @@ export default function Leistungsprofil({
           Athleten gilt: wie viele Fahrten nicht zaehlen. */}
       {geschaetzt > 0 ? (
         <p className="text-[12px] text-faint">
-          {geschaetzt} {geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur von Strava geschätzte Watt und {geschaetzt === 1 ? "zählt" : "zählen"} hier nicht.
+          {geschaetzt} {geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur geschätzte Watt und {geschaetzt === 1 ? "zählt" : "zählen"} hier nicht.
         </p>
       ) : null}
     </div>

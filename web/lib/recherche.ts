@@ -338,7 +338,7 @@ export async function recherchiere(a: RechercheAnfrage): Promise<Rechercheergebn
   // und damit gaebe es die Websuche gar nicht.
   const wahl = await routeFuerAthlet(a.userId, "profile_update", undefined, { fremdErlaubt: true });
   if (!schluesselVorhanden(wahl.model)) {
-    return leer(art, "Fuer das eingestellte Modell fehlt der API-Schluessel.");
+    return leer(art, "Die Recherche ist gerade nicht eingerichtet.");
   }
 
   const ergebnis = art === "wissenschaft" ? await ueberLiteratur(a, wahl) : await ueberWeb(a, wahl);
@@ -418,7 +418,7 @@ async function fachWeb(a: RechercheAnfrage, wahl: Wahl, vorher?: string): Promis
     leer("wissenschaft", [vorher, grund].filter(Boolean).join(" ").trim() || grund);
 
   if (anbieterVon(wahl.model) !== "openrouter") {
-    return nichts("In der Fachliteratur (Europe PMC) war nichts Passendes, und die Websuche steht mit dem eingestellten Modell nicht zur Verfuegung.");
+    return nichts("In der Fachliteratur (Europe PMC) war nichts Passendes, und die Websuche steht gerade nicht zur Verfuegung.");
   }
   const antwort = await frag(a, wahl, ANWEISUNG_FACHWEB, `Frage: ${a.frage}`, { nurFachdomains: true });
   if (!antwort) return nichts("Auch die Suche in Fachquellen brachte nichts.");
@@ -441,7 +441,7 @@ async function ueberWeb(a: RechercheAnfrage, wahl: Wahl): Promise<Rechercheergeb
   // dann ist ein ehrliches "geht gerade nicht" richtig, nicht ein Aufruf, der
   // stillschweigend ohne Suche antwortet und trotzdem wie recherchiert aussieht.
   if (anbieterVon(wahl.model) !== "openrouter") {
-    return leer("sache", "Die freie Websuche steht mit dem aktuell eingestellten Modell nicht zur Verfuegung.");
+    return leer("sache", "Die freie Websuche steht gerade nicht zur Verfuegung.");
   }
   // Freie Suche, KEIN Fachdomain-Filter: hier geht es um Ausruestung, Termine
   // und Veranstaltungen — die stehen nicht auf PubMed. Dass eine

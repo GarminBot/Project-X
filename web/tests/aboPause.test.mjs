@@ -16,6 +16,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { pausenDurchgangExklusiv } from "./aboDurchgangSperre.mjs";
 
 process.env.APP_URL = "https://sniixx.com";
 process.env.SESSION_SECRET ??= "test-sitzung-abo-pause";
@@ -412,14 +413,14 @@ test("planRefreshNeed: nach dem Ende der Pause einmal neu planen", () => {
     settingsChangedAt: null,
   });
   const ende = mitternacht("2027-02-03");
-  const r = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-04", "ok", [], [], false, [], 0, [], ende);
+  const r = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-04", [], [], false, [], 0, [], ende);
   assert.equal(r.needed, true);
   assert.match(r.reason, /^Abo-Pause vorbei/);
-  const schon = planRefreshNeed(profil(new Date("2027-02-03T02:00:00Z")), "2027-02-20", "2027-02-04", "ok", [], [], false, [], 0, [], ende);
+  const schon = planRefreshNeed(profil(new Date("2027-02-03T02:00:00Z")), "2027-02-20", "2027-02-04", [], [], false, [], 0, [], ende);
   assert.doesNotMatch(schon.reason, /Abo-Pause/, "nach dem Neuaufbau ist der Fall erledigt");
-  const laeuft = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-01", "ok", [], [], false, [], 0, [], ende);
+  const laeuft = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-01", [], [], false, [], 0, [], ende);
   assert.doesNotMatch(laeuft.reason, /Abo-Pause/, "waehrend der Pause wird nicht neu geplant");
-  const ohne = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-04", "ok", [], [], false, [], 0, [], null);
+  const ohne = planRefreshNeed(profil(new Date("2026-10-20T03:00:00Z")), "2027-02-20", "2027-02-04", [], [], false, [], 0, [], null);
   assert.doesNotMatch(ohne.reason, /Abo-Pause/);
 });
 
@@ -780,7 +781,9 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     assert.equal(zeile.sentAt, null);
   });
 
-  await t.test("Erinnerung: einmal, drei Tage vor dem Ende, mit Datum und Betrag", async () => {
+  await t.test("Erinnerung: einmal, drei Tage vor dem Ende, mit Datum und Betrag", async (u) => {
+    // Derselbe Durchgang laeuft in tests/aboKuendigung.test.mjs, und er nimmt alle Konten.
+    u.after(await pausenDurchgangExklusiv());
     const chat = 8_800_000_000 + Math.floor(Math.random() * 99_999_999);
     const k = await konto({ pause: { ab: -40, bis: 3 }, telegramChat: chat });
     PZ.probezeitCacheLeeren();

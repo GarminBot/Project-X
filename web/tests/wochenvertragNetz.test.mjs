@@ -119,10 +119,41 @@ test("Kraft-Netz: eine vereinbarte Kraftpause (Wochenregel min 0) und eine unvol
   assert.deepEqual(await ergaenzeKraftNetz(halb, HEUTE), [], "Fr bis So sind noch nicht geplant — die Woche plant der Coach, nicht das Netz");
 });
 
-test("Kraft-Netz: Fitness hat keine Kraft-Untergrenze (dort IST Kraft die Sportart)", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: Fitness bekommt zwei Krafteinheiten je Woche, in einer Nacht und mit Abstand (R-157)", { skip: !LOKAL }, async () => {
+  const kraftTage = async (id) => (await getPlannedWorkouts(id, HEUTE, TAGE[6])).filter((w) => w.sessionTyp === "kraft").map((w) => w.date).sort();
+  const ohne = await konto({ sport: "fitness" });
+  await schreibeWoche(ohne);
+  const hinweise = await ergaenzeKraftNetz(ohne, HEUTE);
+  assert.equal(hinweise.length, 2);
+  assert.deepEqual(await kraftTage(ohne), [TAGE[0], TAGE[6]]);
+  // Der Montag liegt vor der Schwelle vom Dienstag: dort steht die leichte Fassung.
+  assert.match((await getPlannedWorkoutsByDate(ohne, TAGE[0]))[0].title, /leicht/);
+  assert.deepEqual(await ergaenzeKraftNetz(ohne, HEUTE), [], "die Untergrenze steht: in der naechsten Nacht passiert nichts mehr");
+
+  // Eine steht schon: es fehlt eine, und sie kommt nicht direkt daneben.
+  const eine = await konto({ sport: "fitness" });
+  await schreibeWoche(eine);
+  await setPlannedWorkout(eine, TAGE[6], { day: "So", title: "Kraft", detail: "Kniebeuge", sessionTyp: "kraft", durationMin: 50, vereinbart: false, note: "Test" });
+  assert.equal((await ergaenzeKraftNetz(eine, HEUTE)).length, 1);
+  assert.deepEqual(await kraftTage(eine), [TAGE[0], TAGE[6]]);
+
+  // Die anderen Sportarten bleiben bei einer.
+  const lauf = await konto();
+  await schreibeWoche(lauf);
+  await ergaenzeKraftNetz(lauf, HEUTE);
+  assert.deepEqual(await kraftTage(lauf), [TAGE[6]]);
+});
+
+test("Kraft-Netz: bleibt fuer die zweite kein Tag, steht eine, und das Netz haengt sich nicht auf", { skip: !LOKAL }, async () => {
   const id = await konto({ sport: "fitness" });
   await schreibeWoche(id);
-  assert.deepEqual(await ergaenzeKraftNetz(id, HEUTE), []);
+  for (const i of [0, 2, 3, 5]) {
+    const [typ, min, titel] = WOCHE[i];
+    await setPlannedWorkout(id, TAGE[i], { day: "Mo", title: titel, detail: titel, sessionTyp: typ, durationMin: min, vereinbart: true, note: "Test" });
+  }
+  const hinweise = await ergaenzeKraftNetz(id, HEUTE);
+  assert.equal(hinweise.length, 1, "nur der Sonntag ist frei, alles andere ist vereinbart, hart oder der einzige Ruhetag");
+  assert.match(hinweise[0], /2026-11-22/);
 });
 
 /** Die Woche als Zeilenliste, wie der Neuaufbau sie nach der Normalisierung hat. */
@@ -192,6 +223,25 @@ test("Neuaufbau: das Netz arbeitet auf der Zeilenliste, BEVOR geschrieben wird",
   const drei = await netzFuerNeuaufbau(id, mitKraft, HEUTE, []);
   assert.deepEqual(drei.eingetragen, []);
   assert.deepEqual(drei.zeilen, mitKraft);
+});
+
+test("Neuaufbau: bei Fitness fuellt das Netz bis zwei auf, sonst bis eine (R-157)", { skip: !LOKAL }, async () => {
+  const kraft = (r) => r.zeilen.filter((w) => w.sessionTyp === "kraft").map((w) => w.date).sort();
+  const id = await konto({ sport: "fitness" });
+  const keine = await netzFuerNeuaufbau(id, liste(), HEUTE, []);
+  assert.equal(keine.eingetragen.length, 2);
+  assert.deepEqual(kraft(keine), [TAGE[0], TAGE[6]]);
+  assert.equal(keine.zeilen.length, 7, "ersetzt, nicht angehaengt");
+
+  const mit = (...i) => liste().map((w, n) => (i.includes(n) ? { ...w, sessionTyp: "kraft", title: "Kraft" } : w));
+  const eine = await netzFuerNeuaufbau(id, mit(3), HEUTE, []);
+  assert.equal(eine.eingetragen.length, 1);
+  assert.deepEqual(kraft(eine), [TAGE[3], TAGE[6]]);
+  const zwei = await netzFuerNeuaufbau(id, mit(0, 3), HEUTE, []);
+  assert.deepEqual(zwei.eingetragen, []);
+  assert.deepEqual(zwei.zeilen, mit(0, 3));
+
+  assert.equal((await netzFuerNeuaufbau(await konto(), mit(3), HEUTE, [])).eingetragen.length, 0, "Laufsport: eine genuegt");
 });
 
 test("Neuaufbau: ein Fehler im Netz kostet nie den Plan", { skip: !LOKAL }, async () => {

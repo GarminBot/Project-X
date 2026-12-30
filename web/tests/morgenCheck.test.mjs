@@ -128,7 +128,8 @@ test("die Kontext-Zeile nennt die Rohwerte (R-50)", () => {
   assert.match(z, /Motivation 3\/5/);
   assert.match(z, /38\.4 cm/);
   // Die Leserichtung muss dabeistehen, sonst liest das Modell Motivation falsch.
-  assert.match(z, /Motivation umgekehrt/);
+  // «Motivation umgekehrt» hiess es bis zum 25.12.2026: das liess sich auch als «1 = viel Lust» lesen.
+  assert.match(z, /bei Muedigkeit und Muskelkater ist 5 schlecht, bei Motivation ist 5 gut/);
 
   assert.equal(morgenCheckZeile(null), "");
   assert.equal(morgenCheckZeile({}), "");

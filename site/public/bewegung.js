@@ -1,16 +1,7 @@
 /*
-  Das eine Skript der Website, ohne Framework, unter 7 KB (tests/design).
-  1. html.bewegt: erst dann versteckt globals.css die .hebe.
-  2. Zeigt .hebe, sobald sie im Bild sind.
-  3. Zaehlt data-zaehler hoch (ausser bei prefers-reduced-motion).
-  4. Kampagne, Flyer-Code und verweisender Host an die Knoepfe in die App,
-     fuer den Tab in sessionStorage. Wie web/lib/marketing/herkunft.ts.
-  5. Hinweis.tsx: dauerhaft nur sx_hinweis. Nach „Nicht merken" nichts aus 4.
-  6. Film.tsx: Klick aufs Titelbild startet, Drehen wechselt das Format.
-  7. Gueltiger Aktionscode in der Adresse (einladung, Folgeseiten aktion):
-     Aktionsband.tsx, Tage auf Knoepfe und [data-angebot], weiter an Links
-     der Website und an die App. Nach „Nicht merken" keine Links.
-  8. Held.tsx: Knopf haelt das Video an.
+  Das eine Skript der Website, unter 7 KB. Was jeder Punkt tut: README.md
+  1 html.bewegt · 2 .hebe · 3 data-zaehler · 4 Herkunft · 5 Hinweis · 6 Film
+  7 Aktionscode · 8 Besuche zaehlen · 9 Held.tsx: Video anhalten
 */
 (function () {
   var d = document;
@@ -51,6 +42,20 @@
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
       });
+    }
+  } catch {}
+  // Vor dem Zaehlen faellt alles ausser Pfad und utm_ weg: Klick-Kennungen
+  // und Codes gehen nicht an Vercel (tests/messung).
+  try {
+    if (wahl !== "nein") {
+      var utm = teile.filter(function (t) { return !t.indexOf("utm_"); }).join("&");
+      window.vaq = [["beforeSend", function (e) {
+        e.url = location.origin + location.pathname + (utm && "?" + utm);
+        return e;
+      }]];
+      var z = d.createElement("script");
+      z.src = "/_vercel/insights/script.js";
+      d.head.appendChild(z);
     }
   } catch {}
   try {

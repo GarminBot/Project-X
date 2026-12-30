@@ -66,12 +66,15 @@ const istTest = (z: ArbeitszeitZeile) => istLeistungstest({ title: z.title ?? ""
  * Der Stand aus den vergangenen Planzeilen (vor `heute`): je Reizart die juengste Kalenderwoche,
  * in der sie mit Dosis stand, und ob danach eine Entlastungswoche oder ein Test lag — dann darf
  * die naechste Woche eine Stufe tiefer beginnen. `ausnahmeAm(montag)`: hebt eine Ausnahme die
- * Qualitaet dieser Woche auf (Entlastung, Taper, Krankheit …)?
+ * Qualitaet dieser Woche auf (Entlastung, Taper, Krankheit …)? `ausfallAm(montag)`: war er in dieser
+ * Woche krank oder lag sie weit unter dem Ueblichen (lib/wochenumfang.ts)? Auch danach geht es eine Stufe
+ * zurueck; was er in ihr trotzdem gemacht hat, zaehlt.
  */
 export function arbeitszeitStand(
   vergangen: readonly ArbeitszeitZeile[],
   heute: string,
   ausnahmeAm: (montag: string) => boolean,
+  ausfallAm: (montag: string) => boolean = () => false,
 ): ArbeitszeitStand {
   const vorher = vergangen.filter((z) => z.date < heute);
   const wochen = [...new Set(vorher.map((z) => wochenMontag(z.date)))].sort();
@@ -93,7 +96,7 @@ export function arbeitszeitStand(
         .at(-1)!;
       const spaeter = wochen.slice(i + 1);
       const nachEntlastung =
-        spaeter.some((m) => ausnahmeAm(m)) ||
+        spaeter.some((m) => ausnahmeAm(m) || ausfallAm(m)) ||
         vorher.some((z) => z.date > letzte && istTest(z)) ||
         ausnahmeAm(wochenMontag(heute));
       stand[art] = { woche: montag, arbeitMin: max, nachEntlastung };
@@ -162,7 +165,7 @@ export function arbeitszeitBefunde(
           art,
           text:
             `Woche ab ${kurz(montag)}: ${NAME[art]} mit hoechstens ${max} Min Arbeitszeit — zuletzt waren es ${erreicht} Min (Woche ab ${kurz(erreichtWoche)}). ` +
-            `Ein neues Format beginnt mit der erreichten Arbeitszeit, nicht bei der Mindestdosis; eine Stufe zurueck nur nach einer Entlastungswoche oder einem Test. ` +
+            `Ein neues Format beginnt mit der erreichten Arbeitszeit, nicht bei der Mindestdosis; eine Stufe zurueck nur nach einer Entlastungswoche, einem Test oder einer ausgefallenen Woche. ` +
             `Ist die Ruecknahme gewollt (Muedigkeit, Wiedereinstieg), sag ihm warum.`,
           athletenText:
             `In der Woche ab ${kurz(montag)} ist die ${art === "schwelle" ? "Schwellenarbeit" : "VO2max-Arbeit"} kürzer geplant als zuletzt (${max} statt ${erreicht} Minuten). ` +
@@ -191,7 +194,7 @@ export function arbeitszeitAuftrag(stand: ArbeitszeitStand, mitStufen: boolean):
     teile.push(
       `${NAME[art]} zuletzt ${s.arbeitMin} Min (Woche ab ${kurz(s.woche)})` +
         (s.nachEntlastung
-          ? `, danach Entlastung oder Test: eine Stufe zurueck, also ${ziel} Min`
+          ? `, danach Entlastung, Test, Krankheit oder Ausfall: eine Stufe zurueck, also ${ziel} Min`
           : mitStufen
             ? `, als naechste Stufe ${ziel} Min`
             : `, also mindestens ${ziel} Min`),

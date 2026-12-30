@@ -278,6 +278,24 @@ test("der Ausdauer-Satz nennt den Zeitraum vor der Zahl — er ist ein Schnitt, 
   assert.match(satz, /^Ausdauer: im Schnitt der letzten \d+ Tage \d+\.\d Laufkilometer pro Woche \(/, satz);
 });
 
+test("wer erst seit drei Wochen aufzeichnet, liest keinen Wochenschnitt ueber zehn Wochen", () => {
+  // Probe mit dem echten Modell, 24.12.2026: drei Wochen zu 32 km, und der Coach sprach von «rund 10 Laufkilometern im Wochenschnitt».
+  const kurz = rechne(grundlage({ wochen: 3, abstand: 2, km: 9 }));
+  assert.ok(kurz.ok);
+  assert.equal(kurz.prognose.ausdauer.erstSeit, tag(-21));
+  const saetze = M.eigenePrognoseGrundlage(kurz.prognose).join("\n");
+  assert.match(saetze, /^Ausdauer: Läufe sind erst seit dem 02\.09\. aufgezeichnet, längster 9\.0 km/m);
+  assert.match(saetze, /bist du vorher schon gelaufen, ist deine Marathonform höher als die gerechneten \d+ %/);
+  assert.doesNotMatch(saetze, /Laufkilometer pro Woche|der Umfang fehlt/);
+  assert.match(saetze, /ob der Umfang wirklich fehlt, zeigt sich nach 70 Tagen Aufzeichnung/);
+  // Ab dem siebzigsten Tag ist es ein Schnitt, und dann steht er da.
+  const genug = rechne(grundlage({ wochen: 10, abstand: 3, km: 9, bisTag: 0 }).map((l, i) => (i === 0 ? { ...l, date: tag(-69) } : l)));
+  assert.equal(genug.prognose.ausdauer.erstSeit, null);
+  assert.match(M.eigenePrognoseGrundlage(genug.prognose).join("\n"), /^Ausdauer: im Schnitt der letzten 70 Tage \d+\.\d Laufkilometer pro Woche/m);
+  const knapp = rechne(grundlage({ wochen: 10, abstand: 3, km: 9, bisTag: 0 }).filter((l) => l.date > tag(-69)));
+  assert.notEqual(knapp.prognose.ausdauer.erstSeit, null);
+});
+
 test("der Deckel: vom Halbmarathon zum Marathon hoechstens Riegel-Exponent 1.2", () => {
   const lage = rechne([...grundlage({ abstand: 4 }), feldtest(-20)]);
   assert.ok(lage.ok);
@@ -434,16 +452,17 @@ test("die schlanke Abfrage: nur Laeufe, Detailwerte nur als Zahlen, und eine kap
       // Ein Maximalpuls als TEXT im JSON: ein Cast auf float8 wuerde die ganze Abfrage scheitern lassen.
       zeile(userId, lauf({ date: tag(-5), km: 6, sek: 2200, hr: 150, title: "Kaputt" }), { maxHr: "hoch", hoehenmeter: 30, runden: "keine Liste" }),
       zeile(userId, lauf({ date: tag(-400), km: 6, sek: 2200, hr: 150, title: "Zu alt" })),
-      // Strava traegt Hoehenmeter seit dem 23.09.2026 in der Spalte, nie im Detail.
-      { ...zeile(userId, lauf({ date: tag(-6), km: 10, sek: 3000, title: "Strava-Trail", source: "Strava", type: "Lauf" }), null), elevationGainM: 420 },
+      // Polar traegt Hoehenmeter in der Spalte, nie im Detail. Strava steht daneben und faellt weg (lib/stravaGrenze.ts).
+      { ...zeile(userId, lauf({ date: tag(-6), km: 10, sek: 3000, title: "Polar-Trail", source: "Polar", type: "Lauf" }), null), elevationGainM: 420 },
+      zeile(userId, lauf({ date: tag(-4), km: 10, sek: 3000, title: "Nur auf Strava", source: "Strava", type: "Lauf" }), null),
     ]);
     const rows = await getLaeufeFuerPrognose(userId, tag(-365));
-    assert.deepEqual(rows.map((r) => r.title).sort(), ["FTP-Test Lauf", "Kaputt", "Laufrad", "Strava-Trail"], "die SQL-Vorauswahl ist eine OBERMENGE — ueber das Laufrad entscheidet classifySport");
+    assert.deepEqual(rows.map((r) => r.title).sort(), ["FTP-Test Lauf", "Kaputt", "Laufrad", "Polar-Trail"], "die SQL-Vorauswahl ist eine OBERMENGE — ueber das Laufrad entscheidet classifySport");
     const kaputt = rows.find((r) => r.title === "Kaputt");
     assert.equal(kaputt.maxHr, null);
     assert.equal(kaputt.hoehenmeter, 30);
     assert.equal(kaputt.runden, null);
-    assert.equal(rows.find((r) => r.title === "Strava-Trail").hoehenmeter, 420, "die Spalte zaehlt, sonst waere ein Strava-Trail flach");
+    assert.equal(rows.find((r) => r.title === "Polar-Trail").hoehenmeter, 420, "die Spalte zaehlt, sonst waere ein Trail ohne Garmin-Detail flach");
     assert.equal(rows.find((r) => r.title === "FTP-Test Lauf").hoehenmeter, 38, "ohne Spalte das Detail");
     const t = rows.find((r) => r.title === "FTP-Test Lauf");
     assert.equal(t.maxHr, 200);
@@ -542,7 +561,7 @@ test("Seite und Coach lesen ueber den einen Lader; der Parameter ist Pflicht; de
   assert.match(seite, /\{eigene\.lage\.grund\}/);
   const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   assert.match(coach, /\n  eigenePrognose: EigenePrognoseKontextDaten \| null;\n/, "Pflicht, nicht optional — ein optionales Feld vergessen die Aufrufer still");
-  assert.match(coach, /Das sind ZWEI Rechnungen: nenn sie getrennt/);
+  assert.match(readFileSync(new URL("../lib/blockRegeln.ts", import.meta.url), "utf8"), /Das sind ZWEI Rechnungen: nenn sie getrennt/, "beim Block (lib/blockRegeln.ts)");
   // Wer ihn bewusst weglaesst, sagt warum.
   for (const datei of ["lib/meal.ts", "lib/nutrition.ts", "lib/nutritionStore.ts", "lib/healthAlert.ts"]) {
     assert.match(readFileSync(new URL(`../${datei}`, import.meta.url), "utf8"), /eigenePrognose: null \/\* bewusst weggelassen: /, datei);

@@ -15,6 +15,7 @@
 // Rueckfall. Wer einen neuen Ausgabeweg baut, muss durch eine der beiden —
 // sonst steht woertlich "[[antworten: ...]]" in der Nachricht.
 
+import { mitGarminDaten } from "./garminNennung";
 import { RPE_HINWEIS } from "./rpeSkala";
 import { istPdfArt, PDF_NAMEN, type PdfArt } from "./essplanDatei";
 import { sucheAdresse, videoAdresse } from "./uebungVideos";
@@ -78,6 +79,12 @@ export type MarkerErgebnis = {
    * wenn das Werkzeug kein Video anhaengen konnte. Ehrlich als Suche beschriftet.
    */
   videoSuchen: string[];
+  /**
+   * Von welchen Garmin-Geraeten die Messwerte dieser Nachricht stammen
+   * ([[quelle: Garmin Forerunner 965]]). Setzt nur der Code (lib/coachQuelle.ts,
+   * dort auch, warum).
+   */
+  quelle: string | null;
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -120,6 +127,10 @@ const RE_ABO = /\[\[\s*abo-aktivieren\s*\]\]/gi;
 const RE_VIDEO = /\[\[\s*video\s*:\s*([A-Za-z0-9_-]{11})\s+(liste|suche)\s*\|([^\]|]{0,150})\|([^\]|]{0,90})\]\]/gi;
 const RE_VIDEOSUCHE = /\[\[\s*videosuche\s*:\s*([^\]|]{2,120}?)\s*\]\]/gi;
 
+// Seit dem 23.12.2026: die Quelle der Messwerte. Nur Garmin — ein anderer Name
+// ist kein Marker von uns und faellt mit RE_RESTMARKER weg.
+const RE_QUELLE = /\[\[\s*quelle\s*:\s*(Garmin[^\]|]{0,140}?)\s*\]\]/g;
+
 /** Hoechstens so viele Videos und Suchlinks je Nachricht. */
 const MAX_VIDEOS = 3;
 const MAX_VIDEOSUCHEN = 2;
@@ -151,6 +162,11 @@ export function videoMarker(v: ChatVideo): string {
 export function videoSucheMarker(begriff: string): string {
   const b = markerFeld(begriff, 100);
   return b.length >= 2 ? `[[videosuche: ${b}]]` : "";
+}
+
+/** Der Marker zur Quelle der Messwerte ("Garmin Forerunner 965") — leer ohne Garmin. */
+export function quellenMarker(geraete: string | null): string {
+  return geraete ? `[[quelle: ${markerFeld(geraete, 140)}]]` : "";
 }
 
 /** Der Marker fuer den Knopf „Abo wieder aktivieren“ — gebaut nur hier, gelesen nur in leseMarker(). */
@@ -204,17 +220,31 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
 }
 
 /**
+ * Was nur er weiss: Jahrgang, Groesse, Gewicht. Auf die Frage danach bot der Coach drei solche Werte als
+ * Knopf an, alle erfunden (26.12.2026). Im Messenger schickt ein Tipp den Knopf sofort ab, und dann steht
+ * es als seine Angabe im Profil. Ein Ziel («5 kg abnehmen», «Kniebeuge 100 kg») und eine Auswahl unter
+ * [[antworten: …]] («70–72 kg | 72–74 kg») bleiben.
+ */
+const KOERPERANGABE =
+  /\bjahrgang\b|\bgeb(?:oren|urtsjahr|urtsdatum)\b|\b\d{2} ?jahre? alt\b|\b1\d{2} ?cm\b|\b1[.,]\d{2} ?m\b|^(?:ich wiege |(?:mein )?gewicht:? )?(?:ca\.? ?|etwa |rund |~ ?)?\d{2,3}(?:[.,]\d)? ?kg$/i;
+const vorschlaegeAus = (roh: string): Antwortchip[] => zerlege(roh, false).filter((c) => !KOERPERANGABE.test(c.text));
+
+/** «Für den Bedarf: [[vorschlaege: …]]»: faellt jeder Vorschlag weg, faellt dieser Anlauf mit weg. */
+const RE_ANLAUF = /(?:^|\n)[ \t]*(?:f(?:\u00fc|ue)r|zum beispiel|z\. ?b\.|beispiel|etwa)[^\n:?[\]]{0,22}:[ \t]*\n{0,2}\[\[\s*vorschl(?:ae|\u00e4|a\u0308|a)gen?\s*:([^\]]{0,300}?)\]\]/gi;
+const ohneLeerenAnlauf = (ganz: string, liste: string): string => (zerlege(liste, false).length > 0 && vorschlaegeAus(liste).length === 0 ? "" : ganz);
+
+/**
  * Trennt Marker vom Text. `imFluss` fuer teilweise empfangene Antworten
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   if (!inhalt) {
-    return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [], aboAktivieren: false, videos: [], videoSuchen: [] };
+    return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [], aboAktivieren: false, videos: [], videoSuchen: [], quelle: null };
   }
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
-  for (const m of inhalt.matchAll(RE_VORSCHLAEGE)) chips.push(...zerlege(m[1], false));
+  for (const m of inhalt.matchAll(RE_VORSCHLAEGE)) chips.push(...vorschlaegeAus(m[1]));
 
   const verbinden = RE_VERBINDEN.test(inhalt);
   RE_VERBINDEN.lastIndex = 0; // test() auf einem /g-Regex merkt sich die Position
@@ -260,11 +290,16 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     if (begriff && !videoSuchen.includes(begriff)) videoSuchen.push(begriff);
   }
 
+  let quelle: string | null = null;
+  for (const m of inhalt.matchAll(RE_QUELLE)) quelle = m[1].trim();
+
   let text = inhalt
+    .replace(RE_QUELLE, "")
     .replace(RE_VIDEO, "")
     .replace(RE_VIDEOSUCHE, "")
     .replace(RE_ABO, "")
     .replace(RE_ANTWORTEN, "")
+    .replace(RE_ANLAUF, ohneLeerenAnlauf)
     .replace(RE_VORSCHLAEGE, "")
     .replace(RE_VERBINDEN, "")
     .replace(RE_RPE, "")
@@ -291,8 +326,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   //
   // Der Marker steht laut Anleitung am Ende der Nachricht — also genau dort,
   // wo max_tokens schneidet. Abgeschnittene Antworten sind in diesem Projekt
-  // keine Theorie (Session 37 drehte sich vollstaendig darum), und die
-  // Budget-Drossel senkt max_tokens ab 60 % zusaetzlich. Ein unterminiertes
+  // keine Theorie (Session 37 drehte sich vollstaendig darum). Ein unterminiertes
   // "[[" am Ende eines FERTIGEN Textes ist per Definition ein kaputter Marker
   // und niemals gewollter Inhalt.
   text = text.replace(RE_ANGEFANGEN, "");
@@ -325,6 +359,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     aboAktivieren,
     videos: videos.slice(0, MAX_VIDEOS),
     videoSuchen: videoSuchen.slice(0, MAX_VIDEOSUCHEN),
+    quelle,
   };
 }
 
@@ -361,6 +396,7 @@ export function ohneCodeMarker(inhalt: string): string {
   // Auch die Videos: das Modell sieht nie eine Video-Kennung, sonst schriebe es
   // sie als Link ab — dann ohne Pruefung, ob es das Video gibt.
   return inhalt
+    .replace(RE_QUELLE, "")
     .replace(RE_VIDEO, "")
     .replace(RE_VIDEOSUCHE, "")
     .replace(RE_RPE, "")
@@ -369,6 +405,7 @@ export function ohneCodeMarker(inhalt: string): string {
     .replace(RE_PDF, "")
     .replace(RE_BEWERTUNG, "")
     .replace(RE_FAHRTAG, "")
+    .replace(RE_RAD_FRAGE, "")
     .replace(RE_ESSPLAN_FRAGE, "")
     .replace(RE_ABO, "")
     .trimEnd();
@@ -378,6 +415,10 @@ export function ohneCodeMarker(inhalt: string): string {
 // (lib/fahrtagPlanB.ts). Setzt nur der Code; ahmte das Modell ihn nach, gaelte ein
 // «Klappt nicht» danach als Absage eines Tages, nach dem niemand gefragt hat.
 const RE_FAHRTAG = /\[\[\s*fahrtag-frage\s*:[^\]]{0,40}\]\]/gi;
+
+// Seit dem 28.12.2026: nach welcher Sperre «kein Rad» der Coach am letzten Tag fragt (lib/radFrage.ts). Setzt nur
+// der Code; ahmte das Modell ihn nach, verlaengerte ein «Noch nicht» danach eine Sperre, nach der niemand gefragt hat.
+const RE_RAD_FRAGE = /\[\[\s*rad-frage\s*:[^\]]{0,80}\]\]/gi;
 
 // Seit dem 09.12.2026: nach welchem Plan die Frage vor dem naechsten Essplan fragt
 // (lib/essplanFrage.ts). Setzt nur der Code; ahmte das Modell ihn nach, setzte ein
@@ -427,11 +468,16 @@ export function videoZeilen(m: Pick<MarkerErgebnis, "videos" | "videoSuchen">): 
   return zeilen;
 }
 
-/** Die Zeilen, die strippeMarker unter den Text schreibt — Videos, Antworten, Skala, Verweise. */
+/** Die Quelle der Messwerte als Zeile — steht direkt unter dem Text, vor jeder Frage. */
+export function quellenZeilen(m: Pick<MarkerErgebnis, "quelle">): string[] {
+  return m.quelle ? [mitGarminDaten(m.quelle)] : [];
+}
+
+/** Die Zeilen, die strippeMarker unter den Text schreibt — Videos, Quelle, Antworten, Skala, Verweise. */
 export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
   // Die Videos zuerst: sie gehoeren zum Inhalt der Antwort, die Antworten
   // darunter sind schon die naechste Frage.
-  const zusatz: string[] = videoZeilen(m);
+  const zusatz: string[] = [...videoZeilen(m), ...quellenZeilen(m)];
   if (m.chips.length > 0) zusatz.push(m.chips.map((c) => c.text).join(" · "));
   // "1 bis 10" im Satz: daran erkennt die Schnellantwort eine getippte Zahl
   // als Antwort (lib/engines/quickReply.ts), auch ohne Knoepfe.

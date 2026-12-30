@@ -32,26 +32,31 @@ test("Wortlaut und Farbe wie in Stravas Richtlinien", () => {
   assert.equal(STRAVA_ORANGE, "#FC5200");
 });
 
-test("die Detailansicht und die Strava-Karte benutzen die Links, und die Zuschreibung ist nicht ausgeblendet", () => {
-  const panel = lies("components/ActivitiesPanel.tsx");
-  assert.match(panel, /const stravaLink = stravaAktivitaetUrl\(activity\);/);
-  assert.match(panel, /<a href=\{stravaLink\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>\s*\{VIEW_ON_STRAVA\}/);
+test("die Strava-Liste und die Strava-Karte benutzen die Links, und die Zuschreibung ist nicht ausgeblendet", () => {
+  // Der einzige Ort mit Strava-Daten (lib/stravaGrenze.ts): dort steht der Link je Einheit.
+  const liste = lies("components/StravaEinheiten.tsx");
+  assert.match(liste, /const url = stravaAktivitaetUrl\(a\);/);
+  assert.match(liste, /<a href=\{url\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>\s*\{VIEW_ON_STRAVA\}/);
 
-  const seite = lies("app/verbindungen/page.tsx");
-  assert.match(seite, /stravaAthletUrl\(connection\.externalId\)/);
+  assert.match(lies("app/verbindungen/page.tsx"), /stravaAthletUrl\(connection\.externalId\)/);
+  for (const seite of [liste, lies("app/verbindungen/page.tsx")]) zuschreibung(seite);
+});
+
+/** «Powered by Strava» ueberall, wo Strava-Daten oder die Verbindung stehen. */
+function zuschreibung(seite) {
   // "Powered by Strava" als Logo: die Huelle darf auf keiner Breite
   // ausgeblendet sein (bis zum 24.09.2026 "hidden sm:block"), das helle Logo
   // zeigt sich ohne dark:, das weisse nur mit.
   const hell = seite.indexOf("src={STRAVA_GRAFIK.poweredHell.src}");
   const dunkel = seite.indexOf("src={STRAVA_GRAFIK.poweredDunkel.src}");
-  assert.ok(hell > 0 && dunkel > hell, "das Logo „Powered by Strava“ steht nicht mehr auf /verbindungen");
+  assert.ok(hell > 0 && dunkel > hell, "das Logo „Powered by Strava“ fehlt");
   const huelle = seite.slice(seite.lastIndexOf("<span", hell), hell);
   assert.match(huelle, /<span className="shrink-0">/, "die Huelle des Logos ist nicht mehr auf jeder Breite sichtbar");
   const bild = (i) => seite.slice(i, seite.indexOf("/>", i));
   assert.match(bild(hell), /className="block h-3.5 w-auto dark:hidden"/);
   assert.match(bild(dunkel), /className="hidden h-3.5 w-auto dark:block"/);
   assert.doesNotMatch(seite, /\?\s*"Powered by Strava"|>\s*Powered by Strava\s*</, "der Text daneben waere eine zweite Zuschreibung");
-});
+}
 
 // ── Die offiziellen Grafiken (24.09.2026) ────────────────────────────────
 
@@ -83,7 +88,7 @@ test("der Knopf ist Stravas Grafik in 48 px und fuehrt zu Stravas Anmeldung — 
   const i = seite.indexOf("src={STRAVA_GRAFIK.verbinden.src}");
   assert.ok(i > 0, "der offizielle Knopf fehlt auf /verbindungen");
   const anker = seite.slice(seite.lastIndexOf("<a ", i), i);
-  assert.match(anker, /href=\{p\.authorizeHref\}/, "der Knopf fuehrt nicht zur Anmeldung");
+  assert.match(anker, /href=\{anmelden\(p\.authorizeHref\)\}/, "der Knopf fuehrt nicht zur Anmeldung");
   assert.match(seite.slice(i, seite.indexOf("/>", i)), /className="block h-12 w-auto"/, "der Knopf ist nicht 48 px hoch");
   assert.doesNotMatch(seite, /#FC4C02/i, "der Nachbau im alten Orange steht noch da");
   assert.match(seite, /authorizeHref: "\/api\/connections\/strava\/authorize"/);

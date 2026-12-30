@@ -388,6 +388,70 @@ test("Die Saat fuellt leere Tage und laesst belegte in Ruhe", async (t) => {
   });
 });
 
+test("Krank gemeldet: die Saat legt kein Training in den Stopp und nichts Hartes in den Plan", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const { healthMetrics } = await import("../db/schema.ts");
+  await db.insert(healthMetrics).values({ userId, source: "Manuell", date: HEUTE, tagesDetail: { symptome: { Fieber: 3 } } });
+  const profile = await profilVon(userId);
+
+  // Gegenstueck: ohne die Meldung hat derselbe Rhythmus harte Tage.
+  const HART = new Set(["schwelle", "hit"]);
+  const ohne = await standardplanErwartet(profile, shiftIsoDate(HEUTE, SAAT - 1));
+  assert.ok(ohne.some((p) => HART.has(p.sessionTyp)), "der Standardplan haette sonst harte Einheiten");
+
+  const sicht = await getExtendedPlan(userId, profile);
+  const alle = await zeilen(userId);
+  assert.equal(alle.length, SAAT, "jeder Tag hat weiter genau eine Zeile");
+  assert.deepEqual(alle.filter((z) => HART.has(z.sessionTyp)).map((z) => z.title), []);
+  for (const tag of [HEUTE, shiftIsoDate(HEUTE, 1)]) {
+    assert.equal(alle.find((z) => z.date === tag).sessionTyp, "ruhe", `${tag}: kein Training mit Fieber`);
+  }
+  assert.ok(alle.every((z) => z.herkunft === "standard"), "es bleibt der Standardplan");
+  assert.ok(alle.filter((z) => z.sessionTyp === "ruhe").every((z) => z.watchPlan === null), "ein Ruhetag geht nicht auf die Uhr");
+  assert.deepEqual([...sicht.plan, ...sicht.roughPlan].filter((p) => HART.has(p.sessionTyp)).map((p) => p.title), []);
+  // Keine Meldung ueber eine Aenderung: er hat die harten Einheiten nie gesehen.
+  const { setzeKrankheitDurch } = await import("../lib/krankheitAblauf.ts");
+  assert.deepEqual(await setzeKrankheitDurch(userId, { ohneUhr: true }), [], "das Netz dahinter findet nichts mehr");
+  const { ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
+  assert.deepEqual(await ungemeldeteAenderungen(userId), []);
+});
+
+test("Solange er im Kennenlernen ist, zeigt auch der gerechnete Rhythmus krank nichts Hartes", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: false });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const { healthMetrics } = await import("../db/schema.ts");
+  await db.insert(healthMetrics).values({ userId, source: "Manuell", date: HEUTE, tagesDetail: { symptome: { Fieber: 3 } } });
+  const sicht = await getExtendedPlan(userId, await profilVon(userId));
+  const tage = [...sicht.plan, ...sicht.roughPlan];
+  assert.ok(tage.length > 0);
+  assert.deepEqual(tage.filter((p) => ["schwelle", "hit"].includes(p.sessionTyp)).map((p) => p.title), []);
+  assert.equal(tage.find((p) => p.date === HEUTE).sessionTyp, "ruhe");
+  assert.equal((await zeilen(userId)).length, 0, "gespeichert wird dabei nichts");
+});
+
+test("Eine pausierte Sportart steht nicht in der Saat, der Ersatz traegt seine eigene Uhr-Sportart", async (t) => {
+  const userId = await testkonto({
+    coachIntroCompleted: true,
+    secondarySports: ["radsport"],
+    beschwerden: [{ id: "b1", art: "schmerz", ort: "linke Wade", seit: HEUTE, stufe: "pause", sportarten: ["lauf"], status: "offen", verlauf: [{ datum: HEUTE, text: "Stich beim Laufen", schmerz: 5 }] }],
+  });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const { normalisiereBeschwerden, sperreAus } = await import("../lib/beschwerden.ts");
+  const profile = await profilVon(userId);
+  assert.equal(sperreAus(normalisiereBeschwerden(profile.beschwerden), HEUTE).leer, false, "Voraussetzung: die Beschwerde sperrt");
+  await getExtendedPlan(userId, profile);
+  const aktiv = (await zeilen(userId)).filter((z) => !["ruhe", "kraft"].includes(z.sessionTyp));
+  assert.ok(aktiv.length > 0);
+  assert.deepEqual(aktiv.filter((z) => z.watchPlan?.sport === "running").map((z) => z.title), [], "kein Lauf auf die Uhr");
+});
+
 test("Ein Sportartwechsel wirft die Saat weg, nicht die Abmachungen", async (t) => {
   const userId = await testkonto({ coachIntroCompleted: true });
   t.after(async () => {
@@ -691,7 +755,8 @@ test("REVIEW-BEFUND: Verschieben in einem Plan des Coachs laesst kein Loch und s
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { planRefreshNeed } = await import("../lib/plan.ts");
 
-  await executePlanEditTool(userId, { operations: [{ action: "move", date: HEUTE, toDate: shiftIsoDate(HEUTE, 1) }] });
+  // Morgen steht schon eine Einheit: sie faellt nur weg, wenn er es sagt (R-148) — hier sagt er es.
+  await executePlanEditTool(userId, { operations: [{ action: "clear", date: shiftIsoDate(HEUTE, 1) }, { action: "move", date: HEUTE, toDate: shiftIsoDate(HEUTE, 1) }] });
   const sicht = await ladePlanSicht(userId, profile);
   const alle = await zeilen(userId);
 

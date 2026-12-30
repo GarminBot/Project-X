@@ -16,6 +16,9 @@
 import Link from "next/link";
 import type { ProtokollEintrag } from "@/lib/protokoll";
 import { uhrzeit } from "@/lib/zeitformat";
+import { entferneFormat } from "@/lib/textFormat";
+import FormatierterText from "@/components/FormatierterText";
+import GarminNennung from "@/components/GarminNennung";
 import LiveUhr from "@/components/LiveUhr";
 import ProtokollChat from "./ProtokollChat";
 
@@ -25,6 +28,7 @@ export default function Protokoll({
   coachName,
   zeitzone,
   stand,
+  nennung,
 }: {
   eintraege: ProtokollEintrag[];
   /** Welche Geraete den Tag beliefern — die zweite Kopfzeile. */
@@ -34,6 +38,8 @@ export default function Protokoll({
   zeitzone?: string | null;
   /** Serverstand dieses Renderns — siehe ProtokollChat. */
   stand: string;
+  /** Woher die Messwerte in seinen Nachrichten kommen, wie im Kopf von /coach. */
+  nennung: string | null;
 }) {
   return (
     /* GENAU SO HOCH WIE DIE LINKE SPALTE. Auf dem Desktop fuellt die Sektion
@@ -55,6 +61,7 @@ export default function Protokoll({
         <p className="text-[11.5px] leading-tight text-muted">
           Dein Coach{verbunden.length > 0 ? ` · verbunden mit ${verbunden.join(", ")}` : " · noch kein Gerät verbunden"}
         </p>
+        <GarminNennung text={nennung} />
       </div>
 
       <ProtokollChat coachName={coachName} stand={stand} zeitzone={zeitzone}>
@@ -149,13 +156,13 @@ function Inhalt({ e, coachName }: { e: ProtokollEintrag; coachName: string }) {
   return (
     <Link
       href="/coach"
-      aria-label={`${eigen ? "Du" : coachName}: ${e.text}`}
+      aria-label={`${eigen ? "Du" : coachName}: ${eigen ? e.text : entferneFormat(e.text)}`}
       className={[
         "line-clamp-5 block rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed",
         eigen ? "bg-brand/12 text-ink" : "bg-surface-2 text-ink",
       ].join(" ")}
     >
-      {e.text}
+      {eigen ? e.text : <FormatierterText text={e.text} />}
     </Link>
   );
 }

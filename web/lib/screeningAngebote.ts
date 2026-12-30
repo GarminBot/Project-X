@@ -83,6 +83,8 @@ export type ScreeningEingabe = {
   level: Level;
   sport: string;
   zweitsportarten: string[];
+  /** Er hat Tests bis zu einem Tag ausgeschlossen (lib/festeRegeln.ts testSperreAusRegel): dann steht diese Woche keiner an. */
+  testAusgeschlossen?: boolean;
   /**
    * Liegt eine Einwilligung in die Zyklus-Erfassung vor
    * (athlete_profiles.cycleConsentAt)?
@@ -211,7 +213,7 @@ export function pruefeScreeningAngebote(e: ScreeningEingabe): ScreeningAngebot[]
   // Ankern nur ZWEIMAL zusammen. Der Eroeffnungssatz "diese Woche steht dein
   // Leistungstest an" war damit fast immer falsch.
   const test = testLage(e.level, e.memberSince, e.heute);
-  if (test.faellig) {
+  if (test.faellig && !e.testAusgeschlossen) {
     const ausdauer =
       AUSDAUER_SPORTARTEN.has(e.sport) || e.zweitsportarten.some((s) => AUSDAUER_SPORTARTEN.has(s));
     // SCHLUESSEL AUS DEM INTERVALL, NICHT AUS DEM KALENDER.

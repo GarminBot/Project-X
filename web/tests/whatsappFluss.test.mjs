@@ -281,6 +281,36 @@ test("die Skala nach dem Training: ein Tipp speichert das Empfinden — nur fuer
   assert.equal(gesendet()[0].rumpf.text.body, "Diese Einheit gibt es nicht mehr.");
 });
 
+test("passt die Zahl nicht zum Puls, fragt EINE Nachricht mit derselben Skala nach, der zweite Tipp bestaetigt (R-130)", async () => {
+  neu();
+  const a = await athlet({ letzteEingehende: stundenHer(1) });
+  await db.update(athleteProfiles).set({ performanceSettings: { lthrRun: 180 } }).where(eq(athleteProfiles.userId, a.id));
+  const [e] = await db
+    .insert(activities)
+    .values({ userId: a.id, externalId: `t-${randomUUID()}`, source: "Garmin", type: "Lauf", title: "Lauf", date: "2026-09-26", durationMin: 45, distanceKm: 8, avgHr: 140 })
+    .returning({ id: activities.id });
+  const tippe = (liste) =>
+    handleWhatsAppUpdate(eingang(a.to, { type: "interactive", context: { id: liste }, interactive: { type: "list_reply", list_reply: { id: `r:${e.id}:10`, title: "10" } } }));
+  const quelle = async () => (await db.select({ rpe: activities.rpe, q: activities.rpeSource }).from(activities).where(eq(activities.id, e.id)))[0];
+
+  await tippe("wamid.skala");
+  assert.deepEqual(await quelle(), { rpe: 10, q: "knopf" });
+  // Die Skala ist auf WhatsApp immer eine eigene Liste unter dem Text.
+  const [frage, skala, ...mehr] = gesendet();
+  assert.match(frage.rumpf.text.body, /Stimmt die Zahl\?/);
+  assert.equal(skala.rumpf.interactive.type, "list");
+  assert.equal(mehr.length, 0, "eine Frage, nicht mehr");
+  // Derselbe Tipp auf derselben Liste zaehlt nicht als Antwort auf die Frage.
+  await tippe("wamid.skala");
+  assert.equal((await quelle()).q, "knopf");
+  // Auf der Liste der Rueckfrage schon.
+  neu();
+  await tippe("wamid.rueckfrage");
+  assert.deepEqual(await quelle(), { rpe: 10, q: "bestaetigt" });
+  assert.equal(gesendet().length, 1);
+  assert.doesNotMatch(JSON.stringify(gesendet()[0].rumpf), /Stimmt die Zahl/);
+});
+
 test("die Morgen-Karte: Schritt fuer Schritt als Liste, ein doppelter Tipp zaehlt einmal, am Ende der Haken", async () => {
   neu();
   const a = await athlet({ letzteEingehende: stundenHer(1) });
@@ -304,6 +334,24 @@ test("die Morgen-Karte: Schritt fuer Schritt als Liste, ein doppelter Tipp zaehl
   neu();
   await handleWhatsAppUpdate(tipp("m:2026-01-05:3"));
   assert.equal(gesendet()[0].rumpf.text.body, "Dieser Morgen ist vorbei.");
+});
+
+test("die Morgen-Karte: passt eine Zahl nicht zum Rest, kommt EINE Rueckfrage als Liste, dann der Haken (R-130)", async () => {
+  neu();
+  const a = await athlet({ letzteEingehende: stundenHer(1) });
+  const heute = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
+  const tipp = (id) => eingang(a.to, { type: "interactive", interactive: { type: "list_reply", list_reply: { id, title: id.slice(-1) } } });
+  for (const ziffern of ["1", "11", "111"]) await handleWhatsAppUpdate(tipp(`m:${heute}:${ziffern}`));
+  neu();
+  await handleWhatsAppUpdate(tipp(`m:${heute}:1111`));
+  const [frage, ...mehr] = gesendet();
+  assert.equal(mehr.length, 0);
+  assert.equal(frage.rumpf.interactive.type, "list");
+  assert.match(frage.rumpf.interactive.body.text, /Stimmt die 1\?/);
+  assert.deepEqual(frage.rumpf.interactive.action.sections[0].rows.map((r) => r.id), [1, 2, 3, 4, 5].map((n) => `n:${heute}:3:${n}`));
+  neu();
+  await handleWhatsAppUpdate(tipp(`n:${heute}:3:1`));
+  assert.equal(gesendet()[0].rumpf.text.body, "✓ Notiert: Müdigkeit 1 · Muskelkater 1 · Stress 1 · Motivation 1");
 });
 
 test("Antwort-Knopf: eine ueberholte Frage kostet keinen Modellaufruf, zwei Tipps loesen EINE Antwort aus", async () => {

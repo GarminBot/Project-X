@@ -2,16 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { GarminActivityDetail, PerformanceSettings, StravaSegmentErgebnis } from "@/db/schema";
+import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
+import { frequenzName } from "@/lib/einheitDetail";
+import { sportName } from "@/lib/einheitBildDaten";
 import { berechneExecution } from "@/lib/execution";
+import { rpeBestaetigung } from "@/lib/rpeSkala";
 import { ortszeitAusStempel } from "@/lib/time";
-import { hatSpur, type Route } from "@/lib/route";
+import { istPistentag } from "@/lib/pistentag";
+import { wetterDerEinheit } from "@/lib/wetterPlausibel";
+import { darfAufUhr, hatSpur, type Route } from "@/lib/route";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
-import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAktivitaetUrl } from "@/lib/stravaMarke";
-import StravaBeschreibungBlock from "@/components/StravaBeschreibungBlock";
+import { StreckeAufUhr } from "@/components/StreckeAufUhr";
+import { sendeEinheitStreckeAction } from "@/lib/actions";
+import GarminNennung from "@/components/GarminNennung";
+import { ausGarminDaten, garminDerEinheit, gemeinsameNennung, quelleDerEinheit, quellenDerEinheiten } from "@/lib/garminNennung";
 
 /**
  * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
@@ -19,8 +26,10 @@ import StravaBeschreibungBlock from "@/components/StravaBeschreibungBlock";
  * Die zweite Haelfte dieser Felder lag seit Monaten in der Datenbank und war
  * auf keiner Seite sichtbar: Startzeit (445 von 808 Zeilen), Leistung samt
  * Normalized Power (396), Garmins Detailansicht mit Zonenminuten und Runden
- * (411), Strava-Segmente (246), RPE und Empfinden (11, und die nur auf
- * /admin). Der Coach hat sie im Kontext, der Athlet sah sechs Felder.
+ * (411), RPE und Empfinden (11, und die nur auf /admin). Der Coach hat sie im Kontext, der Athlet sah sechs Felder.
+ *
+ * Strava-Einheiten stehen seit dem 23.12.2026 nicht mehr hier, sondern allein
+ * auf /analytics (components/StravaEinheiten.tsx).
  *
  * Alles davon ist optional, und das ist keine Nachlaessigkeit: was vorliegt,
  * haengt an Quelle, Geraet und Sportart. Fehlt ein Wert, faellt genau seine
@@ -36,8 +45,8 @@ type Activity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
-  /** Kennung beim Anbieter; bei Strava die Aktivitaets-ID fuer "View on Strava". */
-  externalId?: string | null;
+  /** Garmin-Aufzeichnungen derselben Einheit, die eine andere Zeile fuehrt (mergeDuplicateActivities). */
+  garminDabei?: string[] | null;
   coachNote?: string | null;
   startedAt?: string | null;
   avgWatts?: number | null;
@@ -49,7 +58,6 @@ type Activity = {
   feeling?: string | null;
   manualFields?: string[] | null;
   garminDetail?: GarminActivityDetail | null;
-  stravaSegments?: StravaSegmentErgebnis[] | null;
   route?: Route | null;
 };
 
@@ -87,6 +95,7 @@ export default function ActivitiesPanel({
   last7Dates,
   performanceSettings = null,
   nurListe = false,
+  streckeAufUhr = false,
 }: {
   activities: Activity[];
   last7Dates: string[];
@@ -97,6 +106,8 @@ export default function ActivitiesPanel({
    * waeren dieselbe Groesse ein zweites Mal.
    */
   nurListe?: boolean;
+  /** «Strecke auf die Uhr» anbieten (streckenMoeglich, lib/garminWeg.ts). */
+  streckeAufUhr?: boolean;
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
@@ -139,6 +150,9 @@ export default function ActivitiesPanel({
 
   const visibleActivities = showAll ? activities : activities.slice(0, 3);
   const activitiesForSelectedDate = selectedDate ? activities.filter((a) => a.date === selectedDate) : [];
+  // Kommt alles vom selben Garmin-Geraet, steht es einmal im Kopf; sonst nennt
+  // jede Zeile ihre Quelle (lib/garminNennung.ts).
+  const imKopf = gemeinsameNennung(visibleActivities);
 
   return (
     <>
@@ -180,7 +194,10 @@ export default function ActivitiesPanel({
 
       <section className={nurListe ? "" : "md:col-span-2"}>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="abschnitt-titel">Letzte Aktivitäten</h2>
+          <div className="min-w-0">
+            <h2 className="abschnitt-titel">Letzte Aktivitäten</h2>
+            <GarminNennung text={imKopf} className="mt-0.5" />
+          </div>
           {activities.length > 3 && (
             <button type="button" onClick={() => setShowAll((s) => !s)} className="text-xs text-brand hover:underline">
               {showAll ? "Weniger anzeigen" : `Alle anzeigen (${activities.length})`}
@@ -192,9 +209,9 @@ export default function ActivitiesPanel({
             {visibleActivities.map((a) => (
               <li key={a.id} className="border-b border-surface-border pb-3 last:border-0 last:pb-0">
                 <button type="button" onClick={() => openDetail(a)} className="w-full text-left">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium hover:text-brand">{a.title}</span>
-                    <span className="text-xs text-faint">{a.source}</span>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 font-medium hover:text-brand">{a.title}</span>
+                    {imKopf ? null : <span className="max-w-[60%] shrink-0 text-right text-xs text-muted">{quelleDerEinheit(a)}</span>}
                   </div>
                   <div className="text-sm text-muted">
                     {a.date} · {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
@@ -220,6 +237,7 @@ export default function ActivitiesPanel({
         <ActivityDetailModal
           activity={detailActivity}
           settings={performanceSettings}
+          streckeAufUhr={streckeAufUhr}
           onClose={() => {
             setDetailActivity(null);
             setSelectedDate(null);
@@ -230,7 +248,7 @@ export default function ActivitiesPanel({
   );
 }
 
-function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function ModalShell({ title, nennung, onClose, children }: { title: string; /** Garmin als Quelle, direkt unter dem Titel (lib/garminNennung.ts). */ nennung?: string | null; onClose: () => void; children: React.ReactNode }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -252,8 +270,11 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 overflow-y-auto p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">{title}</h3>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">{title}</h3>
+              <GarminNennung text={nennung} />
+            </div>
             <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
               ✕
             </button>
@@ -276,8 +297,9 @@ function DayModal({
   onClose: () => void;
   onSelectActivity: (a: Activity) => void;
 }) {
+  const imKopf = gemeinsameNennung(activities);
   return (
-    <ModalShell title={date} onClose={onClose}>
+    <ModalShell title={date} nennung={imKopf} onClose={onClose}>
       <ul className="space-y-2">
         {activities.map((a) => (
           <li key={a.id}>
@@ -286,9 +308,9 @@ function DayModal({
               onClick={() => onSelectActivity(a)}
               className="w-full rounded-2xl bg-surface border border-surface-border p-3 text-left text-sm hover:border-brand"
             >
-              <div className="flex items-baseline justify-between">
-                <span className="font-medium">{a.title}</span>
-                <span className="text-xs text-faint">{a.source}</span>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-medium">{a.title}</span>
+                {imKopf ? null : <span className="max-w-[60%] shrink-0 text-right text-xs text-muted">{quelleDerEinheit(a)}</span>}
               </div>
               <div className="text-muted">
                 {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
@@ -326,10 +348,11 @@ function Zeile({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Block({ titel, children }: { titel: string; children: React.ReactNode }) {
+function Block({ titel, nennung, children }: { titel: string; nennung?: string | null; children: React.ReactNode }) {
   return (
     <section className="mt-4 border-t border-surface-border pt-3">
       <h4 className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{titel}</h4>
+      <GarminNennung text={nennung} className="-mt-1.5 mb-2" />
       {children}
     </section>
   );
@@ -372,10 +395,12 @@ function Zonen({ zonen, einheitLabel }: { zonen: NonNullable<GarminActivityDetai
 function ActivityDetailModal({
   activity,
   settings,
+  streckeAufUhr,
   onClose,
 }: {
   activity: Activity;
   settings: PerformanceSettings | null;
+  streckeAufUhr: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -389,8 +414,8 @@ function ActivityDetailModal({
   }
 
   const d = activity.garminDetail ?? null;
-  const segmente = activity.stravaSegments ?? [];
   const runden = d?.runden ?? [];
+  const rundenWatt = classifySport(activity.type) === "ride" && runden.some((r) => r.watt);
   const kraft = d?.kraftSaetze ?? [];
   const zonen = d?.zonenMinuten?.filter((z) => z.minuten > 0) ?? [];
   const leistungsZonen = d?.leistungsZonenMinuten?.filter((z) => z.minuten > 0) ?? [];
@@ -404,7 +429,9 @@ function ActivityDetailModal({
     activity.manualFields?.includes(feld) ? <span className="ml-1 text-xs text-faint">(korrigiert)</span> : null;
   const exec = berechneExecution(
     {
+      date: activity.date,
       type: activity.type,
+      title: activity.title,
       durationMin: activity.durationMin,
       distanceKm: activity.distanceKm,
       avgHr: activity.avgHr,
@@ -414,13 +441,15 @@ function ActivityDetailModal({
     },
     settings,
   );
+  // Die Runden entscheiden mit, ob der Puls ein Urteil traegt (R-130): ein Satz dazu erst, wenn sie da sind (openDetail).
+  const pulsGrund = activity.coachNote !== undefined && classifySport(activity.type) !== "other" ? exec.pulsZweifel?.grund : null;
   const hatAusfuehrung =
-    exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null;
+    exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null || Boolean(pulsGrund);
   // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
   // Rueckfall fuer aeltere Garmin-Zeilen.
   const kcal = activity.calories ?? d?.kalorien ?? null;
-  const stravaLink = stravaAktivitaetUrl(activity);
-  const wetter = d?.wetter;
+  // Umgerechnet, wo der alte Garmin-Weg Fahrenheit abgelegt hat, und ohne Wetter bei Einheiten unter Dach.
+  const wetter = wetterDerEinheit(activity);
   const wetterText = wetter
     ? [
         wetter.tempC != null ? `${Math.round(wetter.tempC)} °C` : null,
@@ -434,8 +463,13 @@ function ActivityDetailModal({
         .join(" · ")
     : null;
 
+  // Die Quelle steht beim Titel, nicht als letzte Zeile der Tabelle: dort
+  // sieht sie nur, wer nach unten rollt.
+  const quelle = quelleDerEinheit(activity);
+  const mitGarmin = garminDerEinheit(activity).length > 0;
+
   return (
-    <ModalShell title={activity.title} onClose={onClose}>
+    <ModalShell title={activity.title} nennung={mitGarmin ? quelle : null} onClose={onClose}>
       {/* Die Strecke ganz oben: sie beantwortet "welche Runde war das" auf
           einen Blick, wofuer man sonst Titel und Distanz zusammenreimen muss.
           `undefined` heisst "noch nicht nachgeladen" — dann steht hier nichts,
@@ -451,12 +485,17 @@ function ActivityDetailModal({
           <RouteBild route={activity.route} aktivitaetId={activity.id} />
         </div>
       ) : null}
+      {streckeAufUhr && darfAufUhr(activity.route) ? (
+        <div className="-mt-2 mb-4">
+          <StreckeAufUhr key={activity.id} senden={() => sendeEinheitStreckeAction(activity.id)} />
+        </div>
+      ) : null}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <Zeile label="Datum">
           {activity.date}
           {start ? ` · ${start}` : ""}
         </Zeile>
-        <Zeile label="Typ">{activity.type}</Zeile>
+        <Zeile label="Typ">{sportName(activity.type)}</Zeile>
         <Zeile label="Distanz">
           {activity.distanceKm} km
           {korrigiert("distanceKm")}
@@ -489,8 +528,10 @@ function ActivityDetailModal({
         )}
         {activity.normalizedWatts != null && <Zeile label="Normalisiert">{activity.normalizedWatts} W</Zeile>}
         {activity.maxWatts != null && <Zeile label="Max. Leistung">{activity.maxWatts} W</Zeile>}
-        {d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
-        {d?.trittfrequenz != null && <Zeile label="Ø Trittfrequenz">{Math.round(d.trittfrequenz)} /min</Zeile>}
+        {istPistentag(activity)
+          ? d?.hoehenmeterAb != null && <Zeile label="Abfahrt">{Math.round(d.hoehenmeterAb)} m</Zeile>
+          : d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
+        {d?.trittfrequenz != null && <Zeile label={`Ø ${frequenzName(activity.type)}`}>{Math.round(d.trittfrequenz)} /min</Zeile>}
         {kcal != null && <Zeile label="Kalorien">{Math.round(kcal)} kcal</Zeile>}
         {(d?.trainingseffektAerob != null || d?.trainingseffektAnaerob != null) && (
           <Zeile label="Trainingseffekt">
@@ -503,34 +544,18 @@ function ActivityDetailModal({
           </Zeile>
         )}
         {wetterText && <Zeile label="Wetter">{wetterText}</Zeile>}
-        <Zeile label="Quelle">{activity.source}</Zeile>
+        {mitGarmin ? null : <Zeile label="Quelle">{quelle}</Zeile>}
       </dl>
-      {stravaLink && (
-        // Stravas Markenrichtlinien: genau dieser Text, als Link erkennbar
-        // (fett, unterstrichen, Strava-Orange) — lib/stravaMarke.ts.
-        <p className="text-sm">
-          <a href={stravaLink} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: STRAVA_ORANGE }}>
-            {VIEW_ON_STRAVA}
-          </a>
-        </p>
-      )}
-
       {(activity.rpe != null || activity.feeling) && (
         <Block titel="Deine Einschätzung">
-          {activity.rpe != null && (
-            <p className="text-sm">
-              <span className="font-medium tnum">RPE {activity.rpe}/10</span>
-              <span className="ml-2 text-faint">
-                {activity.rpe <= 3 ? "sehr locker" : activity.rpe <= 5 ? "locker" : activity.rpe <= 7 ? "fordernd" : "hart"}
-              </span>
-            </p>
-          )}
+          {activity.rpe != null && <p className="text-sm font-medium tnum">{rpeBestaetigung(activity.rpe)}</p>}
           {activity.feeling && <p className="mt-1 text-sm text-muted">{activity.feeling}</p>}
         </Block>
       )}
 
       {hatAusfuehrung && (
-        <Block titel="Ausführung">
+        // Diese Zahlen rechnen wir (lib/execution.ts) — aus Garmins Daten, nicht von Garmin.
+        <Block titel="Ausführung" nennung={ausGarminDaten(quellenDerEinheiten([activity]))}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {exec.intensityFactor != null && <Zeile label="Intensität (IF)">{exec.intensityFactor.toFixed(2)}</Zeile>}
             {exec.variabilityIndex != null && <Zeile label="Gleichmässigkeit (VI)">{exec.variabilityIndex.toFixed(2)}</Zeile>}
@@ -541,11 +566,12 @@ function ActivityDetailModal({
             )}
             {exec.decouplingPct != null && <Zeile label="Aerobe Drift">{exec.decouplingPct.toFixed(1)} %</Zeile>}
           </dl>
-          {exec.hinweise.length > 0 && (
+          {(exec.hinweise.length > 0 || pulsGrund) && (
             <ul className="mt-2 space-y-1 text-xs text-muted">
               {exec.hinweise.map((h) => (
                 <li key={h}>· {h}</li>
               ))}
+              {pulsGrund ? <li>· Die Effizienz fehlt, weil der Puls nicht geprüft ist: {pulsGrund}.</li> : null}
             </ul>
           )}
         </Block>
@@ -574,6 +600,7 @@ function ActivityDetailModal({
                   <th className="py-1 text-right font-medium">Distanz</th>
                   <th className="py-1 text-right font-medium">Zeit</th>
                   <th className="py-1 text-right font-medium">Tempo</th>
+                  {rundenWatt && <th className="py-1 text-right font-medium">Watt</th>}
                   <th className="py-1 text-right font-medium">Puls</th>
                 </tr>
               </thead>
@@ -586,43 +613,12 @@ function ActivityDetailModal({
                     <td className="py-1 text-right">
                       {r.paceMinProKm != null ? formatTempo(r.paceMinProKm, activity.type) : "—"}
                     </td>
+                    {rundenWatt && <td className="py-1 text-right">{r.watt ?? "—"}</td>}
                     <td className="py-1 text-right">{r.puls != null ? `${r.puls}` : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </details>
-        </Block>
-      )}
-
-      {segmente.length > 0 && (
-        <Block titel={`Strava-Segmente (${segmente.length})`}>
-          <details>
-            <summary className="cursor-pointer text-xs text-brand hover:underline">Segmente anzeigen</summary>
-            <ul className="mt-2 space-y-2 text-xs">
-              {segmente.map((s, i) => (
-                <li key={`${s.name}-${i}`} className="border-t border-surface-border pt-2 first:border-0 first:pt-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{s.name}</span>
-                    {s.prRang != null && s.prRang <= 3 && (
-                      <span className="shrink-0 rounded-full bg-brand-tint px-2 py-0.5 text-[10px] font-semibold text-ink">
-                        {s.prRang === 1 ? "Bestzeit" : `${s.prRang}. beste`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="tnum text-muted">
-                    {(s.distanzM / 1000).toFixed(2)} km · {dauerText(s.sekunden)}
-                    {s.steigungProzent != null ? ` · ${s.steigungProzent.toFixed(1)} %` : ""}
-                    {s.puls != null ? ` · ${s.puls} bpm` : ""}
-                    {s.watt != null ? ` · ${s.watt} W` : ""}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {/* Der Rang ist eine Momentaufnahme vom Upload, kein Live-Rang —
-                Strava schreibt ihn beim Hochladen fest. Das gehoert dazu, sonst
-                liest der Athlet "Bestzeit" als "ist es heute noch". */}
-            <p className="mt-2 text-[11px] text-faint">Rang von Strava beim Hochladen berechnet.</p>
           </details>
         </Block>
       )}
@@ -659,12 +655,6 @@ function ActivityDetailModal({
           </p>
         </div>
       )}
-
-      {/* Was Sniixx in die Strava-Beschreibung geschrieben hat — laedt sich
-          selbst und zeigt nichts, wenn die Einheit nicht auf Strava liegt.
-          Den Link "View on Strava" nur, wenn die Karte ihn oben nicht schon
-          traegt (dort nur fuer Zeilen, die selbst von Strava stammen). */}
-      <StravaBeschreibungBlock key={activity.id} activityId={activity.id} zeigeLink={!stravaLink} />
 
       <div className="mt-4 border-t border-surface-border pt-4">
         <label className="mb-1 block text-xs text-faint">Frage zu dieser Einheit an den Coach</label>

@@ -112,7 +112,12 @@ test("Beurteilbarkeit: eine angebrochene Woche weiss nichts ueber ihren vergange
   assert.equal(kraftBefund(geplant), null);
   // ... gemeldet ausgefallen, fehlt sie.
   const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[1] ? z(TAGE[1], "kraft", { outcome: "ausgefallen" }) : r));
-  assert.ok(kraftBefund(wochenBilanzen({ zeilen: ausgefallen, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true })[0]));
+  const [fehlt] = wochenBilanzen({ zeilen: ausgefallen, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true });
+  assert.match(kraftBefund(fehlt).athletenText, /Ausgefallen ist sie am Di 17\.11\.$/);
+  // Ein Tag, an dem nichts weichen muss: das Datum endet schon mit einem Punkt.
+  const leer = kraftBefund({ ...fehlt, netz: [{ datum: TAGE[6], modus: "frei" }] });
+  assert.match(leer.athletenText, /Am ehesten passt sie auf So 22\.11\. Ausgefallen ist sie/);
+  assert.match(leer.text, /Am ehesten passt sie auf: So 22\.11\.(?!\.)/);
 });
 
 test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein HINWEIS", () => {
@@ -146,6 +151,45 @@ test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein H
 
   const erhalt = kraftBefund(voll, { erhalt: true });
   assert.match(erhalt.text, /Erhaltungsdosis/);
+});
+
+// Eine Untergrenze ueber eins: Fitness (R-157) oder vereinbart.
+const ZWEI = { ...SOLL, kraft: { min: 2, ziel: 2, grund: "Test" } };
+const mitKraftAm = (...i) => OHNE_KRAFT.map((r, n) => (i.includes(n) ? z(r.date, "kraft") : r));
+
+test("zwei Krafteinheiten verlangt: der Befund zaehlt sie, und kein Satz sagt, eine genuege", () => {
+  const befund = (zeilen, o) => kraftBefund(bilanz(zeilen, { soll: soll(ZWEI) })[0], o);
+  const eine = befund(mitKraftAm(3));
+  assert.equal(eine.stufe, "warnung");
+  assert.match(eine.text, /1 von mindestens 2 Krafteinheiten geplant\. Verlangt sind in dieser Woche mindestens 2\. Am ehesten passt eine weitere auf: So 22\.11\./);
+  assert.equal(eine.athletenText, "In der Woche ab Mo 16.11. steht 1 von mindestens 2 Krafteinheiten im Plan. Am ehesten passt eine weitere auf So 22.11. (an Stelle der lockeren Einheit).");
+  const keine = befund(OHNE_KRAFT);
+  assert.equal(keine.athletenText, "In der Woche ab Mo 16.11. steht keine Krafteinheit im Plan. Vorgesehen sind mindestens 2. Am ehesten passen sie auf So 22.11. (an Stelle der lockeren Einheit).");
+  for (const f of [eine, keine, befund(mitKraftAm(3), { erhalt: true })]) {
+    assert.doesNotMatch(`${f.text} ${f.athletenText}`, /[Ee]ine Einheit pro Woche|1x\/Woche/);
+    assert.doesNotMatch(f.athletenText, /R-\d|Abschnitt|ae|oe|ue|ß/);
+  }
+  assert.equal(befund(mitKraftAm(0, 3)), null);
+  const ausgefallen = mitKraftAm(3).concat({ ...z(TAGE[2], "kraft"), outcome: "ausgefallen" });
+  assert.match(befund(ausgefallen).athletenText, / Ausgefallen am Mi 18\.11\.$/);
+});
+
+test("die zweite Krafteinheit haelt Abstand zur ersten; nur direkt daneben Platz heisst leicht", () => {
+  const netz = (zeilen) => bilanz(zeilen, { soll: soll(ZWEI) })[0].netz;
+  // Kraft am Samstag: der Sonntag (die kuerzeste lockere) liegt daneben, der Montag nicht.
+  const amSamstag = netz(mitKraftAm(5));
+  assert.equal(amSamstag[0].datum, TAGE[0]);
+  // Kraft am Montag und Donnerstag gepinnt frei: bleibt nur ein Nachbartag, dann in der leichten Fassung.
+  const nurDaneben = netz(mitKraftAm(3).map((r) => (r.date === TAGE[2] || r.sessionTyp === "kraft" ? r : { ...r, pinned: true })));
+  assert.deepEqual(nurDaneben.map((k) => [k.datum, k.vorSchwelle]), [[TAGE[2], true]]);
+  // Zwei Ruhetage: der mit Abstand geht vor, obwohl der andere frueher kommt.
+  const zweiRuhetage = netz(mitKraftAm(3).map((r, i) => (i === 2 || i === 5 ? z(r.date, "ruhe") : r)));
+  assert.deepEqual(zweiRuhetage.filter((k) => k.modus === "ruhetag").map((k) => k.datum), [TAGE[5], TAGE[2], TAGE[4]]);
+  // Auch die Aufzeichnung zaehlt, und der Sonntag vor der Woche.
+  const nachSonntag = bilanz([z(VOR_DER_WOCHE, "kraft"), ...mitKraftAm(3)], { soll: soll(ZWEI) }).find((b) => b.montag === TAGE[0]);
+  assert.ok(!nachSonntag.netz.some((k) => k.datum === TAGE[0]), "der Montag liegt neben der Kraft vom Sonntag");
+  // Ohne Kraft in der Woche bleibt die Reihenfolge, wie sie war.
+  assert.deepEqual(bilanz(OHNE_KRAFT, { soll: soll(ZWEI) })[0].netz, bilanz(OHNE_KRAFT)[0].netz);
 });
 
 test("Ausnahmen nehmen die Kraft aus der Pflicht — der Taper und der Deload nicht", () => {
@@ -304,6 +348,7 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
   assert.match(text, /Kraft mindestens 1 \(die Phase sieht 2 vor\)/);
   assert.match(text, /Qualitaetsreize \(Schwelle\/HIT\) 1 bis 2/);
   assert.match(text, /keine Verhandlungsmasse/);
+  assert.match(wochenvertragAuftrag({ soll: soll(ZWEI), heute: "2026-11-18", tage: 7 }), /Kraft mindestens 2 ·/);
   // 18.11. bis 01.12.: drei Kalenderwochen
   assert.equal((text.match(/^- /gm) ?? []).length, 3);
   const mitAusnahme = wochenvertragAuftrag({
@@ -319,8 +364,10 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
 
 test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als z1z2 getippt ist (MX) —, und nie eine ohne Dauer oder eine ausgefallene", () => {
   // Die Bilanz zaehlt eine MX-Einheit als Qualitaet, egal wie das Modell sie getippt hat. Das Netz fragte das nicht.
-  const istQualitaet = (r) => r.sessionTyp === "hit" || r.sessionTyp === "schwelle" || /moto/i.test(r.title);
-  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Moto Balm", durationMin: 40 }) : r));
+  // Der Titel nennt das Motorrad absichtlich nicht: an einem Fahrtag traegt das Netz seit dem 22.12.2026
+  // ohnehin nie Kraft ein (eigener Test unten), hier geht es um die Frage istQualitaet allein.
+  const istQualitaet = (r) => r.sessionTyp === "hit" || r.sessionTyp === "schwelle" || /kiesgrube/i.test(r.title);
+  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Kiesgrube Balm", durationMin: 40 }) : r));
   assert.equal(kraftNetzTag(bilanz(mx)[0]).datum, TAGE[6], "ohne die Frage waere der Moto-Tag (40 Min) die kuerzeste lockere Einheit");
   const [b] = bilanz(mx, { istQualitaet });
   assert.ok(!b.netz.some((x) => x.datum === TAGE[6]), "der Moto-Tag wird nicht hergegeben");
@@ -328,7 +375,7 @@ test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als 
 
   // Der Tag davor bleibt kraftfrei: Moto am Donnerstag, alle anderen kurzen Einheiten sind lang gemacht.
   const moDo = OHNE_KRAFT.map((r) =>
-    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Moto Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
+    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Kiesgrube Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
   );
   assert.deepEqual(bilanz(moDo, { istQualitaet })[0].netz, [], "Mi (50 Min) laege direkt vor dem Moto-Tag");
   assert.equal(kraftNetzTag(bilanz(moDo)[0]).datum, TAGE[2], "ohne die Frage waere es der Mittwoch");
@@ -339,6 +386,25 @@ test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als 
   // Eine als ausgefallen gemeldete Einheit ist kein Platz, an dem etwas "ersetzt" wird.
   const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, outcome: "ausgefallen" } : r));
   assert.ok(!bilanz(ausgefallen)[0].netz.some((x) => x.datum === TAGE[6]));
+});
+
+test("das Netz traegt nie Kraft an einem Fahrtag ein, am Vorabend nur die leichte Fassung und zuletzt (Fynn, 22.12.2026)", () => {
+  // Der Moto-Tag waere mit 40 Minuten die kuerzeste lockere Einheit der Woche.
+  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Moto Balm", durationMin: 40 }) : r));
+  const netz = bilanz(mx)[0].netz;
+  assert.ok(netz.length > 0, "es gibt einen anderen Platz");
+  assert.ok(!netz.some((x) => x.datum === TAGE[6]), "nie am Fahrtag");
+  // Gefahren, ohne dass es im Plan stand (aufgezeichnet oder Rennen): derselbe Schutz.
+  const ohneMoto = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, durationMin: 40 } : r));
+  assert.ok(bilanz(ohneMoto)[0].netz.some((x) => x.datum === TAGE[6]), "Gegenprobe: ohne Fahrt ist der Tag ein Platz");
+  assert.ok(!bilanz(ohneMoto, { fahrtage: new Set([TAGE[6]]) })[0].netz.some((x) => x.datum === TAGE[6]));
+  // Bleibt nur der Tag davor, ist es die leichte Fassung.
+  const nurDavor = OHNE_KRAFT.map((r) =>
+    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Moto Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
+  );
+  const letzter = kraftNetzTag(bilanz(nurDavor)[0]);
+  assert.equal(letzter.datum, TAGE[2]);
+  assert.equal(letzter.vorSchwelle, true, "vor dem Fahren nur leicht");
 });
 
 test("eine VEREINBARTE Qualitaetszahl bindet auch nach unten — der Standardwert bleibt ein Hinweis", () => {

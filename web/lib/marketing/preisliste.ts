@@ -1,14 +1,14 @@
-// Die Preisliste der Marketing-Zentrale — aus dem Code, nie getippt.
+// Die Preisliste fuer Texte nach aussen — aus dem Code, nie getippt.
 //
 // Jede Zahl, die ein Angebot beschreibt (Preis, Probezeit, Empfehlungsbonus),
 // kommt hier aus ihrer EINEN Quelle: lib/abo.ts, lib/probezeit.ts,
-// lib/empfehlungen.ts. Die Rollen lesen sie im Prompt, Marke & Recht prueft
-// jeden Text dagegen (lib/marketing/pruefung.ts). Ein Rabatt, der hier nicht
-// steht, existiert nicht — und kann deshalb in keiner Anzeige stehen.
+// lib/empfehlungen.ts. Die Textpruefung (lib/marketing/pruefung.ts, auch fuer
+// video/) haelt jeden Text dagegen. Ein Rabatt, der hier nicht steht,
+// existiert nicht — und kann deshalb in keiner Anzeige stehen.
 
 import { PREISE } from "../abo";
 import { PROBEZEIT_TAGE } from "../probezeit";
-import { BONUS_TAGE, WERBER_TAGE } from "../empfehlungen";
+import { BONUS_TAGE } from "../empfehlungen";
 
 export type Preisliste = {
   monatChf: number;
@@ -48,14 +48,4 @@ export function erlaubteTage(p: Preisliste = PREISLISTE): number[] {
  */
 export function erlaubteProbezeitTage(p: Preisliste = PREISLISTE): number[] {
   return [p.probezeitTage];
-}
-
-export function preislisteText(p: Preisliste = PREISLISTE): string {
-  return [
-    "## Preisliste (aus dem Code — die einzigen Zahlen für Angebote)",
-    `- Abo: ${p.monatChf} CHF pro Monat oder ${p.jahrChf} CHF pro Jahr. Zahlung mit TWINT oder Karte (TWINT ist seit Oktober 2026 an der Kasse eingeschaltet), jederzeit kündbar zum Periodenende.`,
-    `- Probezeit: ${p.probezeitTage} Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung.`,
-    `- Empfehlung: Wer mit dem Code eines zahlenden Athleten kommt und ein Abo abschliesst, bekommt nach der ersten Zahlung ${p.bonusTage} Tage gratis dazu (die nächste Zahlung kommt ${p.bonusTage} Tage später; die Probezeit bleibt ${p.probezeitTage} Tage). Schreib es als «${p.bonusTage} zusätzliche Tage» oder «${p.bonusTage} Tage extra» beim Abo, nie als Probetage. Wer wirbt, bekommt ${WERBER_TAGE} Tage gutgeschrieben (ein halber Monatspreis), sobald der Geworbene zum ersten Mal bezahlt hat (nach einer Haltefrist, begrenzte Anzahl pro Jahr).`,
-    "- Es gibt keine Rabatte, Gutscheine, Aktionen oder Gratis-Monate ausser diesen. Erfinde keine.",
-  ].join("\n");
 }

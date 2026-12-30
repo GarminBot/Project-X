@@ -33,10 +33,6 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   // geht der Gruss ohne Nacht erst kurz vor Fensterende, meist um 11 Uhr (lib/engines/wake.ts).
   wakeGeduldStunden: 3,
   wakeStabilMinuten: 12,
-  memoryBasisAnzahl: 10,
-  memoryTrefferAnzahl: 6,
-  memoryMaxZeichen: 400,
-  memoryBudgetZeichen: 2000,
   ernaehrungKalorienAnteil: 0.75,
   ernaehrungKohlenhydratAnteil: 0.7,
   // 0 = nach JEDER Einheit eine Rueckmeldung, 1 = nur bei Auffaelligkeit.
@@ -124,14 +120,6 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Schlafwert gilt als fertig nach",
     hilfe: "So lange muss der Wert unverändert bleiben. Verhindert Nachrichten über einen Zwischenstand.",
     einheit: "Min",
-  },
-  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Einträge" },
-  memoryTrefferAnzahl: { label: "Zusätzlich bei Stichworttreffer", hilfe: "Wenn die Frage konkrete Begriffe enthält.", einheit: "Einträge" },
-  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Zeichen" },
-  memoryBudgetZeichen: {
-    label: "Gedächtnis-Block insgesamt",
-    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).",
-    einheit: "Zeichen",
   },
   ernaehrungKalorienAnteil: {
     label: "Ernährung — Hinweis unter",
@@ -230,10 +218,6 @@ export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   schlafAlarmH: [0.5, 9],
   wakeGeduldStunden: [0, 12],
   wakeStabilMinuten: [0, 240],
-  memoryBasisAnzahl: [1, 100],
-  memoryTrefferAnzahl: [0, 100],
-  memoryMaxZeichen: [100, 5000],
-  memoryBudgetZeichen: [200, 40000],
   ernaehrungKalorienAnteil: [0.1, 1],
   ernaehrungKohlenhydratAnteil: [0.1, 1],
   wakeFruehestensStunde: [0, 12],
@@ -304,9 +288,8 @@ export async function ladeEngineSettings(): Promise<Required<EngineSettings>> {
  * zurueck. Wurde das Ergebnis unveraendert abgelegt, war ab diesem Moment
  * jede Code-Vorgabe von der gespeicherten Zeile ueberstimmt — dauerhaft und
  * unsichtbar. In Produktion ist genau das passiert: die Zeile vom 08.08.
- * trug 27 Schluessel, und vier spaeter im Code angehobene Werte
- * (memoryBudgetZeichen 600 statt 2000, memoryBasisAnzahl 6 statt 10,
- * memoryMaxZeichen 200 statt 400) wirkten nie.
+ * trug 27 Schluessel, und vier spaeter im Code angehobene Werte (die Regler
+ * des Gedaechtnisses, seit R-131 in lib/startwerte.ts) wirkten nie.
  *
  * Jetzt bleibt in der Zeile nur, was der Betreiber tatsaechlich anders will.
  * Alles andere folgt weiterhin dem Code — so, wie es die Oberflaeche mit

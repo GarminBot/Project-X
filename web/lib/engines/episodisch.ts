@@ -50,6 +50,46 @@ import { WIEDEREINSTIEG_PAUSE_TAGE, WIEDEREINSTIEG_WOCHEN } from "../wiedereinst
 /** Ab wann eine Aussage ueber einen Tag als ueberholt gilt. */
 export const VERFALL_TAGE = 3;
 
+// ── ERSETZT UND BEFRISTET (22.12.2026, Fynn: "er soll nie mehr etwas einfach so vergessen") ──
+//
+// Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt am ANFANG den Vermerk
+// "[ersetzt am 22.12.2026]" (am Ende schnitte ihn die Kuerzung der Auswahl ab). Eine eigene
+// Spalte waere sauberer, braucht aber eine Migration; der Vermerk steht dort, wo ihn auch
+// der Athlet auf /profil sieht. Gesetzt wird er nur in markiereErsetzt (lib/repo.ts).
+
+/** Die Quelle des taeglichen Merk-Laufs (lib/merkLauf.ts). Auf /profil "aus dem Chat gemerkt". */
+export const MERK_SOURCE = "aus-chat";
+
+/** Bewusst gemerkt — vom Coach im Gespraech oder vom Merk-Lauf. Solche Eintraege verfallen nicht ueber ihr Datum. */
+export function istGemerkt(quelle: string): boolean {
+  return quelle === "coach-memo" || quelle === MERK_SOURCE;
+}
+
+/**
+ * Was ein neuerer Satz ersetzen darf. Eine Positivliste: von Hand, aus der Einrichtung, vom
+ * Arzt oder aus einem Dokument ist nie dabei — das aendert nur der Athlet selbst.
+ */
+export const ERSETZBARE_QUELLEN = ["chat", "coach-memo", MERK_SOURCE];
+
+const ERSETZT = /^\[ersetzt am (\d{1,2}\.\d{1,2}\.\d{4})\]/;
+
+/** Der Vermerk fuer den Anfang des alten Eintrags; `tagIso` ist YYYY-MM-DD. */
+export function ersetztVermerk(tagIso: string): string {
+  const [j, m, t] = tagIso.split("-");
+  return `[ersetzt am ${t}.${m}.${j}] `;
+}
+
+/** Das Datum, an dem dieser Eintrag ersetzt wurde — oder null. */
+export function ersetztAm(inhalt: string): string | null {
+  return ERSETZT.exec(inhalt)?.[1] ?? null;
+}
+
+/** "Gilt bis 01.01.2027" im Eintrag, als UTC-Tag — oder null. */
+export function giltBis(inhalt: string): number | null {
+  const m = /\bgilt bis (?:zum )?(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(inhalt);
+  return m ? tagAus(Number(m[3]), Number(m[2]), Number(m[1])) : null;
+}
+
 // ── ZUSTAENDE MIT ENDE (Audit Erich, 10.11.2026, F1) ─────────────────────────
 //
 // "coach-memo verfaellt nie, auch nicht ueber ein Datum" — das war fuer FAKTEN
@@ -263,6 +303,8 @@ export function findeDaten(text: string, bezug: Date): number[] {
 
 export type Episodisch = {
   abgelaufen: boolean;
+  /** Durch einen neueren Eintrag ersetzt — anders als ein blosser Zeitablauf hat er einen Nachfolger. */
+  ersetzt?: boolean;
   /** Kurzer Grund fuer /admin und die Diagnose. */
   grund: string | null;
 };
@@ -286,6 +328,11 @@ export function pruefeEpisodisch(
   const n = normalisiere(inhalt);
   const TAG_MS = 86_400_000;
 
+  // Ersetzt geht vor allem anderen, auch vor der Daueraussage: "kein MX unter der Woche,
+  // dauerhaft" gilt nicht mehr, sobald er etwas anderes abgemacht hat.
+  const ersetzt = ersetztAm(inhalt);
+  if (ersetzt) return { abgelaufen: true, ersetzt: true, grund: `am ${ersetzt} durch einen neueren Eintrag ersetzt` };
+
   // Aerztliche Einschraenkungen und Testwerte laufen nie ueber die Zeit ab — die
   // Begruendung steht unten bei ihrer Regel. Sie stehen hier VOR den Zustaenden mit
   // Ende, damit "6 Wochen lang kein Laufen" vom Arzt nicht von selbst verfaellt.
@@ -305,7 +352,7 @@ export function pruefeEpisodisch(
   // Arztfreigabe") oder ein Datum in der Zukunft nennt ("ab 15.01.") — das sind
   // eine Tatsache, eine Auflage und ein Vorhaben, kein laufender Zustand.
   const wiedereinstiegAbgelaufen = ((): Episodisch | null => {
-    if (nieUeberZeit || !(quelle === "chat" || quelle === "coach-memo")) return null;
+    if (nieUeberZeit || !(quelle === "chat" || istGemerkt(quelle))) return null;
     if (!PHASENWORT.test(n) || PHASE_VORBEI.test(n) || PHASE_BEDINGT.test(n)) return null;
     if (findeDaten(n, erstellt).some((d) => d > jetzt)) return null;
     const ende = erstellt.getTime() + WIEDEREINSTIEG_WOCHEN * 7 * TAG_MS;
@@ -317,6 +364,15 @@ export function pruefeEpisodisch(
     };
   })();
   if (wiedereinstiegAbgelaufen) return wiedereinstiegAbgelaufen;
+
+  // Ein ausdruecklich genanntes Ende ("Gilt bis 01.01.2027") entscheidet, in beide
+  // Richtungen und ohne Nachfrist: der letzte Tag gilt noch, der Tag danach nicht mehr.
+  const ende = nieUeberZeit ? null : giltBis(inhalt);
+  if (ende != null) {
+    return ende + TAG_MS <= jetzt
+      ? { abgelaufen: true, grund: `galt ausdruecklich nur bis ${new Date(ende).toISOString().slice(0, 10)}` }
+      : { abgelaufen: false, grund: null };
+  }
 
   // Eine ausdrueckliche Daueraussage ("ab sofort nach jedem Wettkampf 3 Tage nur
   // locker", "kein Alkohol mehr, Tag 1") gewinnt gegen A und B — sonst liefe eine
@@ -353,7 +409,7 @@ export function pruefeEpisodisch(
   // Eintrag selbst — "Wade Tag 4; Kontrolle am 20.10. war unauffaellig", heute
   // geschrieben, galt sonst sofort als abgelaufen.
   const zustandsDaten = findeDaten(n, erstellt);
-  if (!dauerhaft && quelle === "coach-memo" && zustandsDaten.length > 0 && ZUSTAND.some((r) => r.test(n))) {
+  if (!dauerhaft && istGemerkt(quelle) && zustandsDaten.length > 0 && ZUSTAND.some((r) => r.test(n))) {
     const stand = Math.max(erstellt.getTime(), ...zustandsDaten.filter((d) => d <= jetzt));
     if (stand < jetzt - ZUSTAND_VERFALL_TAGE * TAG_MS) {
       const tage = Math.round((jetzt - stand) / TAG_MS);
@@ -378,12 +434,13 @@ export function pruefeEpisodisch(
   // "ich befinde mich aktuell in phase 1 woche 2-3 und kw30" ist 21 Tage alt
   // und tatsaechlich ueberholt. `manual` ist Freitext des Athleten und kann
   // eine Momentaufnahme sein; `coach-memo` entsteht ausschliesslich ueber
-  // manage_memory 'remember' und existiert genau dafuer, dass ein Fakt bestehen
+  // manage_memory 'add' und existiert genau dafuer, dass ein Fakt bestehen
   // bleibt (siehe die Quote-Ausnahme in repo.ts addMemoryEntry).
   //
   // Ueberholt wird ein coach-memo nicht durch Zeitablauf, sondern indem der
-  // Coach ihn mit manage_memory 'forget' entfernt.
-  if (quelle === "coach-memo") return { abgelaufen: false, grund: null };
+  // Coach ihn mit manage_memory 'delete' entfernt, oder indem ein neuerer ihn ersetzt
+  // (ganz oben). Dasselbe gilt fuer den Merk-Lauf: ein Ende schreibt er ausdruecklich hin.
+  if (istGemerkt(quelle)) return { abgelaufen: false, grund: null };
 
   // ZWEI WEITERE QUELLEN, aus je eigenem Grund.
   //

@@ -37,11 +37,13 @@
 // dieselbe Objektreferenz.
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
-import type { Schwellen } from "./abbildung";
+import { schreibeWiederholungenAus, type Schwellen } from "./abbildung";
 import { KRAFT_FAMILIE } from "./garminKraft";
+import { abschnitte, istKoppel, sportDesSchritts } from "./koppel";
 import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
 import { uhrTestOhneZiel } from "./testZiel";
 import { belastungsAbschnitte, gefalteteSchritte, strukturHinweisOderNull } from "../uhrStrukturTreue";
+import { gegenprobe, istKraftSchritt } from "./gegenprobe";
 
 /**
  * Ausdauer: die Uhr fuehrt durch Zeit oder Strecke und ein Ziel. Hier gehoert
@@ -59,6 +61,9 @@ export const AUSDAUER: ReadonlySet<WatchSport> = new Set<WatchSport>([
 ]);
 
 // ── NORMALISIEREN ───────────────────────────────────────────────────────────
+
+/** Ab hier ist ein Schritt der Hauptteil seines Teils, wenn der sonst keinen hat (gekoppelte Einheit). */
+const HAUPTTEIL_AB_MIN = 20;
 
 /**
  * Was ohne Abwaegung zu beheben ist, behebt der Code — bevor geprueft wird und
@@ -81,13 +86,24 @@ export const AUSDAUER: ReadonlySet<WatchSport> = new Set<WatchSport>([
  *     Als Fehler gewertet haette er eine sonst richtige Struktur verworfen
  *     (gemessen: Testkonto, 13.10.). Wo er Teil eines echten Fehlers war
  *     (Fynn, 14.10.: der Hauptsatz doppelt), schlagen Dauer und Beginn an.
+ *   - Ein Wiederholungsblock mit ZWEI Sportarten ("3x 5 Min Rad, 5 Min Lauf")
+ *     wird ausgeschrieben: auf der Uhr ist jeder Teil ein eigener Abschnitt,
+ *     und den kann ein Block nicht ueberspannen (lib/uhr/koppel.ts).
+ *   - In einer gekoppelten Einheit ist der laengste Schritt eines Ausdauerteils
+ *     ohne Belastung ab zwanzig Minuten dessen Hauptteil: „45 Min locker laufen,
+ *     danach Griffkraft“ kam als 40 Min Einlaufen und 5 Min Auslaufen (Probe
+ *     23.12.2026). Zehn Minuten Einrollen vor dem Krafttraining bleiben es.
+ *
+ * In einer gekoppelten Einheit gilt jede dieser Regeln fuer die Sportart des
+ * Schritts: der Kraftteil behaelt seine Wiederholungen, und das Einfahren nach
+ * dem Krafttraining bleibt ein Aufwaermen.
  */
 export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
-  const kraft = KRAFT_FAMILIE.has(plan.sport);
-  const ausdauer = AUSDAUER.has(plan.sport);
   let geaendert = false;
 
   const einzeln = (s: WatchSingleStep): WatchSingleStep => {
+    const kraft = KRAFT_FAMILIE.has(s.sport ?? plan.sport);
+    const ausdauer = AUSDAUER.has(s.sport ?? plan.sport);
     let neu = s;
     const mitKopie = () => (neu === s ? { ...s } : neu);
     if (s.reps !== undefined && (!kraft || !(Number.isInteger(s.reps) && s.reps > 0))) {
@@ -109,6 +125,9 @@ export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
       if (st.iterations === 1) {
         steps.push(...kinder);
         geaendert = true;
+      } else if (new Set(kinder.map((k) => k.sport ?? plan.sport)).size > 1) {
+        steps.push(...schreibeWiederholungenAus([{ ...st, steps: kinder }]));
+        geaendert = true;
       } else {
         steps.push(kinder.every((k, i) => k === st.steps[i]) ? st : { ...st, steps: kinder });
       }
@@ -117,7 +136,7 @@ export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
     }
   }
 
-  if (ausdauer && steps.length === 1 && steps[0].kind === "single" && steps[0].stepType !== "interval") {
+  if (AUSDAUER.has(plan.sport) && steps.length === 1 && steps[0].kind === "single" && steps[0].stepType !== "interval") {
     steps = [{ ...steps[0], stepType: "interval" }];
     geaendert = true;
   }
@@ -127,19 +146,36 @@ export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
   // (Probe 07.11.: "2x leichte Kniebeugen", dann "5 Min Aufwärmen") — das
   // meldet strukturBefunde als Vermutung, statt es umzubenennen.
   let belastungGesehen = false;
-  if (ausdauer) {
-    steps = steps.map((st) => {
-      if (st.kind === "repeat") {
-        if ((st.steps ?? []).some((k) => k.stepType === "interval")) belastungGesehen = true;
-        return st;
-      }
-      if (st.stepType === "interval") belastungGesehen = true;
-      else if (st.stepType === "warmup" && belastungGesehen) {
-        geaendert = true;
-        return { ...st, stepType: "recovery" };
-      }
+  let teil: WatchSport | null = null;
+  steps = steps.map((st) => {
+    const sport = sportDesSchritts(st, plan.sport);
+    if (sport !== teil) {
+      teil = sport;
+      belastungGesehen = false;
+    }
+    if (!AUSDAUER.has(sport)) return st;
+    if (st.kind === "repeat") {
+      if ((st.steps ?? []).some((k) => k.stepType === "interval")) belastungGesehen = true;
       return st;
-    });
+    }
+    if (st.stepType === "interval") belastungGesehen = true;
+    else if (st.stepType === "warmup" && belastungGesehen) {
+      geaendert = true;
+      return { ...st, stepType: "recovery" };
+    }
+    return st;
+  });
+
+  const teile = abschnitte({ sport: plan.sport, steps });
+  if (teile.length > 1) {
+    for (const t of teile) {
+      if (!AUSDAUER.has(t.sport) || t.steps.some((st) => (st.kind === "repeat" ? (st.steps ?? []) : [st]).some((s) => s.stepType === "interval"))) continue;
+      const dauer = (st: WatchStep) => (st.kind === "single" ? geschaetzteMinuten({ sport: t.sport, steps: [st] }) : 0);
+      const laengster = t.steps.reduce((a, b) => (dauer(b) > dauer(a) ? b : a));
+      if (laengster.kind !== "single" || dauer(laengster) < HAUPTTEIL_AB_MIN) continue;
+      steps = steps.map((st) => (st === laengster ? { ...laengster, stepType: "interval" } : st));
+      geaendert = true;
+    }
   }
 
   return geaendert ? { ...plan, steps } : plan;
@@ -157,7 +193,7 @@ export function geschaetzteMinuten(plan: WatchPlan, schwellen?: Schwellen | null
   const minProKm = (s: WatchSingleStep): number => {
     if (s.target?.type === "pace" && s.target.min > 0 && s.target.max > 0) return (s.target.min + s.target.max) / 2;
     const belastung = s.stepType === "interval";
-    switch (plan.sport) {
+    switch (s.sport ?? plan.sport) {
       case "running": {
         const schwelle = schwellen?.thresholdPaceMinPerKm ?? 5;
         return belastung ? schwelle : schwelle * 1.35;
@@ -217,13 +253,19 @@ const DAUER_MINDESTABSTAND_MIN = 8;
 
 // ── BEFUNDE ─────────────────────────────────────────────────────────────────
 
-export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge" | "gefaltet";
+export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge" | "gefaltet" | "gegenprobe";
 /**
  * `schwer`: sicher falsch — neu bauen, und gelingt das nicht, geht der Ersatz
  * auf die Uhr. Sonst eine Vermutung: ein Korrekturversuch, ein Hinweis, aber
  * die Struktur bleibt.
  */
-export type StrukturBefund = { art: StrukturBefundArt; text: string; schwer: boolean };
+export type StrukturBefund = {
+  art: StrukturBefundArt;
+  text: string;
+  schwer: boolean;
+  /** Nur bei "dauer": jede Zahl aus dem Text steht in den Schritten, die geplante Dauer widerspricht also dem Text. */
+  textTreu?: true;
+};
 
 /** Nur die sicheren Fehler. */
 export function schwereBefunde(befunde: StrukturBefund[]): StrukturBefund[] {
@@ -332,8 +374,12 @@ export function saetzeMalWiederholungen(text: string | null | undefined): Saetze
   return bester;
 }
 
-/** Der Befund „Wiederholungen in einem Schritt“ einer Ausdauer-Struktur — oder null. */
-function gefaltetBefund(steps: WatchStep[], detail: string | null | undefined): StrukturBefund | null {
+/**
+ * Der Befund „Wiederholungen in einem Schritt“ einer Ausdauer-Struktur — oder
+ * null. `ausdauer`: in einer gekoppelten Einheit nur deren Ausdauerteil, ein
+ * gefalteter Kraftsatz bleibt dort die Vermutung aus lib/uhrStrukturTreue.ts.
+ */
+function gefaltetBefund(steps: WatchStep[], detail: string | null | undefined, ausdauer: WatchStep[]): StrukturBefund | null {
   const vorhanden = belastungsAbschnitte(steps);
   const satz = saetzeMalWiederholungen(detail);
   if (satz && vorhanden < satz.saetze * satz.wdh) {
@@ -349,7 +395,7 @@ function gefaltetBefund(steps: WatchStep[], detail: string | null | undefined): 
   // Ein anderer Block mit mindestens N Durchgaengen: dann nennt der Name dessen
   // Wiederholungen („Z2 zwischen den 9x 3 Min“), er fasst sie nicht zusammen.
   const groessterBlock = Math.max(0, ...steps.map((s) => (s.kind === "repeat" ? (s.iterations ?? 1) : 0)));
-  const g = gefalteteSchritte(steps).find((x) => x.n > groessterBlock);
+  const g = gefalteteSchritte(ausdauer).find((x) => x.n > groessterBlock);
   if (!g) return null;
   return {
     art: "gefaltet",
@@ -366,6 +412,10 @@ function gefaltetBefund(steps: WatchStep[], detail: string | null | undefined): 
  *
  * Erwartet eine normalisierte Struktur (normalisiereSchritte): ein Block mit
  * einem Durchgang zaehlt hier nicht mehr als Block.
+ *
+ * In einer gekoppelten Einheit (lib/uhr/koppel.ts) gilt die Reihenfolge je Teil:
+ * das Einfahren nach dem Krafttraining steht richtig. Und die Dauer hat das
+ * weite Band der Kraft, weil der Kraftteil seine Satzzeiten schaetzt.
  */
 export function strukturBefunde(
   plan: WatchPlan,
@@ -374,7 +424,10 @@ export function strukturBefunde(
   const befunde: StrukturBefund[] = [];
   const steps = plan.steps ?? [];
   if (steps.length === 0) return befunde;
-  const ausdauer = AUSDAUER.has(plan.sport);
+  const teile = abschnitte(plan);
+  const ausdauerTeile = teile.filter((t) => AUSDAUER.has(t.sport));
+  /** Die ganze Einheit ist Ausdauer: dann gelten deren enge Grenzen fuer die Dauer. */
+  const ausdauer = ausdauerTeile.length === teile.length;
 
   // Aufwaermen oder Ausklang in einem Wiederholungsblock: auf der Uhr kaemen
   // sie so oft wie der Block — 3x 10 Min Einrollen statt 10.
@@ -391,21 +444,26 @@ export function strukturBefunde(
     }
   }
 
-  const flach = steps.flatMap((st) => (st.kind === "repeat" ? (st.steps ?? []) : [st]));
-  const hatBelastung = flach.some((s) => s.stepType === "interval");
+  const flachVon = (liste: WatchStep[]) => liste.flatMap((st) => (st.kind === "repeat" ? (st.steps ?? []) : [st]));
+  const hatBelastung = flachVon(steps).some((s) => s.stepType === "interval");
 
   // Kraft, Zirkel, Yoga: ein Aufwaermen NACH der ersten Uebung. Bei Ausdauer
   // hat normalisiereSchritte es schon zur Erholung gemacht; hier ist es eine
   // Vermutung — ein Korrekturversuch, kein Ersatz.
-  const ersteLast = flach.findIndex((s) => s.stepType === "interval");
-  if (!ausdauer && ersteLast >= 0 && flach.slice(ersteLast + 1).some((s) => s.stepType === "warmup")) {
+  const aufwaermenZuSpaet = teile.some((t) => {
+    if (AUSDAUER.has(t.sport)) return false;
+    const flach = flachVon(t.steps);
+    const ersteLast = flach.findIndex((s) => s.stepType === "interval");
+    return ersteLast >= 0 && flach.slice(ersteLast + 1).some((s) => s.stepType === "warmup");
+  });
+  if (aufwaermenZuSpaet) {
     befunde.push({ art: "reihenfolge", text: "Das Aufwärmen steht nach der ersten Übung — es gehört an den Anfang.", schwer: false });
   }
 
-  if (ausdauer) {
+  if (ausdauerTeile.length > 0) {
     if (!hatBelastung) {
       befunde.push({ art: "hauptteil", text: "Die Schrittfolge hat keinen Hauptteil — nur Aufwärmen, Erholung oder Ausklang.", schwer: true });
-    } else if (opts.detail && AUFWAERM_WORT.test(opts.detail) && istHarterBeginn(steps[0], plan.sport)) {
+    } else if (opts.detail && AUFWAERM_WORT.test(opts.detail) && teile[0] === ausdauerTeile[0] && istHarterBeginn(steps[0], teile[0].sport)) {
       // Nur, wenn der Plan ein Aufwaermen nennt: dann ist eine Uhr, die mit
       // Antritten oder dem Intervallblock beginnt, sicher falsch. Ohne das
       // Wort koennte der Text selbst so gemeint sein.
@@ -418,23 +476,55 @@ export function strukturBefunde(
     // Nie am Ersatz: sein einziger Schritt traegt den Titel, und der nennt oft
     // „3×8“ — er IST mit Absicht ein Block (vereinfachterPlan).
     if (hatBelastung && !plan.vereinfacht) {
-      const gefaltet = gefaltetBefund(steps, opts.detail);
+      const gefaltet = gefaltetBefund(steps, opts.detail, ausdauerTeile.flatMap((t) => t.steps));
       if (gefaltet) befunde.push(gefaltet);
     }
   }
 
+  // Die Gegenprobe (R-135, lib/uhr/gegenprobe.ts): jede Zahl aus dem Text steht in den Schritten, und jede
+  // Belastung kommt aus dem Text. Bis zum 29.12.2026 zaehlte nur die Summe: Steigerungen als 100 m statt 20 s,
+  // eine Gehpause von 30 s statt 2 Min und fehlende Surges gingen so auf die Uhr.
+  const probe =
+    (ausdauer || (plan.sport === "other" && plan.quelle === "code")) && hatBelastung && opts.detail && !plan.vereinfacht && !plan.nurRahmen && !plan.renntag
+      ? gegenprobe(opts.detail, steps, { durationMin: opts.durationMin, gesamtMin: geschaetzteMinuten(plan, opts.schwellen) })
+      : null;
   const soll = opts.durationMin;
+  // Steht schon ein sicherer Fehler fest, sagt sie nichts Neues: das fehlende Einlaufen stuende sonst zweimal da.
+  if (probe && !befunde.some((b) => b.schwer)) {
+    const fehlt = [...new Set([...probe.fehlt, ...probe.offen])];
+    if (fehlt.length > 0) befunde.push({ art: "gegenprobe", text: `Aus dem Plan ${fehlt.length === 1 ? "fehlt" : "fehlen"} auf der Uhr: ${fehlt.join(", ")}.`, schwer: !flachVon(steps).some(istKraftSchritt) });
+  }
+
   if (typeof soll === "number" && soll > 0) {
     const ist = geschaetzteMinuten(plan, opts.schwellen);
     const quote = ist / soll;
     const ausserhalb = ([unten, oben]: [number, number]) => quote < unten || quote > oben;
+    // Steht jeder Schritt mit seiner Zahl im Text, irrt die Dauer der Planzeile und nicht die Uhr: 2 Serien à
+    // 10×40/20 s sind 46 Minuten, auch wenn daneben noch 28 steht. Das ist nie ein Grund fuer den Ersatz. Ist der
+    // Ablauf kuerzer als geplant, muss er dafuer mit dem Aufwaermen beginnen und mit dem Ausklang enden: sonst fehlt
+    // im Text vielleicht nur ein Satz.
+    const [erster, letzter] = [steps[0], steps[steps.length - 1]];
+    const geschlossen = quote >= 0.5 && erster.kind === "single" && erster.stepType === "warmup" && letzter.kind === "single" && letzter.stepType === "cooldown";
+    const textTreu = !!probe?.ausgeschrieben && (quote > 1 || geschlossen);
     if (Math.abs(ist - soll) >= DAUER_MINDESTABSTAND_MIN && ausserhalb(ausdauer ? DAUER_VERMUTUNG_AUSDAUER : DAUER_VERMUTUNG_SONST)) {
       befunde.push({
         art: "dauer",
-        text: `Auf der Uhr ${ist < soll ? "stünden nur" : "stünden"} ${Math.round(ist)} Min, geplant sind ${soll} Min.`,
-        schwer: ausserhalb(ausdauer ? DAUER_FEHLER_AUSDAUER : DAUER_FEHLER_SONST),
+        text: textTreu
+          ? `Der beschriebene Ablauf dauert ${Math.round(ist)} Min, geplant sind ${soll} Min. Auf der Uhr steht der Ablauf.`
+          : `Auf der Uhr ${ist < soll ? "stünden nur" : "stünden"} ${Math.round(ist)} Min, geplant sind ${soll} Min.`,
+        schwer: !textTreu && ausserhalb(ausdauer ? DAUER_FEHLER_AUSDAUER : DAUER_FEHLER_SONST),
+        ...(textTreu ? { textTreu: true as const } : {}),
       });
     }
+  }
+  // Was die Gegenprobe nur vermutet, zaehlt erst, wenn sonst nichts auffaellt.
+  if (probe && befunde.length === 0) {
+    // Eine Belastung zu viel: der Text kann sie umschreiben («den Rest zügig»).
+    if (probe.erfunden.length > 0) befunde.push({ art: "gegenprobe", text: `Auf der Uhr stünde eine Belastung von ${[...new Set(probe.erfunden)].join(", ")}, die der Plan nicht nennt.`, schwer: false });
+    // Eine Zahl ohne klare Rolle ist meist Fliesstext. Nur wenn auch die Dauer nicht passt, soll der Code sie nicht allein deuten.
+    const ist = geschaetzteMinuten(plan, opts.schwellen);
+    const dauerPasst = typeof soll === "number" && soll > 0 && (Math.abs(ist - soll) <= 5 || Math.abs(ist / soll - 1) <= 0.15);
+    if (probe.unklar.length > 0 && plan.quelle === "code" && !dauerPasst) befunde.push({ art: "gegenprobe", text: `Unklar ist, ob ${[...new Set(probe.unklar)].join(", ")} auf die Uhr gehört.`, schwer: false });
   }
   return befunde;
 }
@@ -452,7 +542,7 @@ export function strukturBefunde(
  * gibt es keinen Ersatz (null).
  */
 export function vereinfachterPlan(
-  vorlage: Pick<WatchPlan, "sport" | "kurz" | "nachgebaut">,
+  vorlage: Pick<WatchPlan, "sport" | "kurz" | "nachgebaut" | "quelle">,
   title: string,
   durationMin: number | null | undefined,
   grund: string,
@@ -464,6 +554,7 @@ export function vereinfachterPlan(
     steps: [{ kind: "single", stepType: "interval", durationMinutes: durationMin, description: name }],
     ...(vorlage.kurz ? { kurz: vorlage.kurz } : {}),
     ...(vorlage.nachgebaut ? { nachgebaut: vorlage.nachgebaut } : {}),
+    ...(vorlage.quelle ? { quelle: vorlage.quelle } : {}),
     vereinfacht: grund.slice(0, 300),
   };
 }
@@ -475,6 +566,16 @@ export function vereinfachtHinweis(plan: WatchPlan): string {
     `Auf der Uhr steht diese Einheit vereinfacht als ein Block${dauer ? ` über ${Math.round(dauer)} Min` : ""} — ` +
     `die erzeugte Schrittfolge passte nicht zum Plan${plan.vereinfacht ? ` (${plan.vereinfacht.replace(/\.$/, "")})` : ""}. Den Aufbau findest du hier im Plan.`
   );
+}
+
+/**
+ * Gehoeren die gespeicherten Schritte nicht zu dieser Zeile? Eine Rennzeile traegt nur, was lib/renntag.ts
+ * gebaut hat, jede andere nichts davon. So faellt weg, was vor dem 26.12.2026 fuer ein Rennen entstand
+ * (12 Min Einlaufen und 35 Min «Locker» fuer das Rennen selbst).
+ */
+export function fremdeSchritte(row: { sessionTyp?: string | null; watchPlan?: WatchPlan | null }): boolean {
+  if (!row.watchPlan?.steps?.length) return false;
+  return row.sessionTyp === "wettkampf" ? !row.watchPlan.renntag : Boolean(row.watchPlan.renntag) && row.sessionTyp !== "fix";
 }
 
 /**
@@ -491,12 +592,21 @@ export function uhrHinweis(
   schwellen?: Schwellen | null,
 ): string | null {
   const plan = row.watchPlan;
-  if (!plan || !plan.steps || plan.steps.length === 0) return null;
+  // Am Renntag ist auf der Uhr mit Absicht weniger, als im Plan steht.
+  if (!plan || !plan.steps || plan.steps.length === 0 || plan.renntag) return null;
   if (plan.vereinfacht) return vereinfachtHinweis(plan);
   const n = normalisiereSchritte(plan);
   const befunde = strukturBefunde(n, { detail: row.detail, durationMin: row.durationMin, schwellen });
   if (befunde.length > 0) return befunde.map((b) => b.text).join(" ");
-  return strukturHinweisOderNull(row.detail, n.steps, n.sport);
+  // Nur der Rahmen: dass die Wiederholungen aus dem Text fehlen, ist dort gewollt.
+  return plan.nurRahmen ? null : strukturHinweisOderNull(row.detail, n.steps, n.sport);
+}
+
+/** Traegt die Uhr jede Zahl aus dem Text, und nur die geplante Dauer widerspricht? Dann hilft kein Neubau. */
+export function nurDauerWiderspricht(row: { detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined }, schwellen?: Schwellen | null): boolean {
+  if (!row.watchPlan?.steps?.length || row.watchPlan.vereinfacht || row.watchPlan.renntag) return false;
+  const befunde = strukturBefunde(normalisiereSchritte(row.watchPlan), { detail: row.detail, durationMin: row.durationMin, schwellen });
+  return befunde.length > 0 && befunde.every((b) => b.textTreu);
 }
 
 /**
@@ -517,11 +627,12 @@ export function uhrHinweis(
  * bei jedem Lauf neu zu pushen.
  */
 export function uhrNachbesserungNoetig(
-  row: { title?: string | null; detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
+  row: { title?: string | null; detail: string; durationMin?: number | null; sessionTyp?: string | null; watchPlan: WatchPlan | null | undefined },
   schwellen?: Schwellen | null,
 ): boolean {
+  if (fremdeSchritte(row)) return true;
   const plan = row.watchPlan;
-  if (!plan || !plan.steps || plan.steps.length === 0 || plan.vereinfacht) return false;
+  if (!plan || !plan.steps || plan.steps.length === 0 || plan.vereinfacht || plan.renntag) return false;
   const n = normalisiereSchritte(plan);
   // Nur die sicheren Fehler: eine Vermutung (Dauer in der Grauzone) ersetzt
   // der Sammel-Push nicht — sie wuerde also nie verschwinden, und die Einheit
@@ -533,6 +644,6 @@ export function uhrNachbesserungNoetig(
   // Ein Leistungstest mit Zielwert auf der Uhr, in jeder Sportart. Konvergiert: gespeichert
   // wird danach die bereinigte Struktur, und in der findet sich nichts mehr.
   if (row.title && uhrTestOhneZiel(n, row.title).verluste.length > 0) return true;
-  if (OHNE_STEUERGROESSE.has(plan.sport)) return false;
+  if (OHNE_STEUERGROESSE.has(plan.sport) && !istKoppel(plan)) return false;
   return bereinigeZiele(n, schwellen, { kadenzText: row.detail }).verluste.some((v) => v.art === "ziel-entfaellt");
 }

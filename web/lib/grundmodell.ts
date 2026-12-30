@@ -29,10 +29,11 @@
 import type { SkelettWochenregel } from "@/db/schema";
 import type { Sport } from "./framework";
 import { shiftIsoDate, wochenMontag } from "./time";
+import { sportartenMit } from "./sportProfil";
 
 export type Grundmodell = "kontinuierlich" | "eigen";
 
-const KONTINUIERLICH: ReadonlySet<string> = new Set(["laufsport", "triathlon", "ski", "radsport", "mtb"]);
+const KONTINUIERLICH: ReadonlySet<string> = sportartenMit("ausdauerkern");
 
 export function grundmodell(sport: Sport | string | null | undefined): Grundmodell {
   return sport && KONTINUIERLICH.has(sport) ? "kontinuierlich" : "eigen";
@@ -46,7 +47,7 @@ export function mitAusdauerkern(sport: Sport | string | null | undefined): boole
 // ── Die Blockphase als Option fuer Rad und MTB ────────────────────────────────
 
 /** Die Sportarten, fuer die eine Blockphase vereinbart werden kann. */
-export const BLOCK_OPTION_SPORTARTEN: ReadonlySet<string> = new Set(["radsport", "mtb"]);
+export const BLOCK_OPTION_SPORTARTEN: ReadonlySet<string> = sportartenMit("blockphase");
 /** Eine Blockphase dauert 4 bis 12 Wochen: ein bis drei Zyklen des 3:1 (kalibrierbar). */
 export const BLOCKPHASE_MIN_TAGE = 28;
 export const BLOCKPHASE_MAX_TAGE = 84;

@@ -336,6 +336,30 @@ test("Ablehnung: die Vollzugsmeldung muss zum abgelehnten Werkzeug passen (Pruef
   assert.deepEqual(werkzeuge("Erledigt, der Lauf ist auf Donnerstag verschoben.", plan), ["edit_planned_workouts"]);
 });
 
+test("Ablehnung: nach einem gescheiterten Senden liegt keine Strecke auf der Uhr", () => {
+  const nein = { name: "manage_races", text: "Senden fehlgeschlagen: Garmin antwortet gerade nicht. Versuch es später nochmals." };
+  const ja = { name: "manage_races", text: "Liegt in Garmin Connect. Sie kommt beim nächsten Abgleich auf die Uhr." };
+  const nachfassen = (antwort, ...e) => S.ablehnungWiderspruch(antwort, e).length > 0;
+  for (const a of [
+    "Die Strecke liegt jetzt auf deiner Uhr.",
+    "Deine Strecke für Sonntag ist in Garmin Connect, synchronisier kurz.",
+    "Ich habe dir die Strecke auf die Uhr geschickt.",
+    "Erledigt, die Strecke kommt beim nächsten Abgleich.",
+  ]) {
+    assert.equal(nachfassen(a, nein), true, a);
+    assert.equal(nachfassen(a, ja), false, a);
+  }
+  for (const a of [
+    "Das Senden hat nicht geklappt, Garmin antwortet gerade nicht. Ich schicke dir die Strecke später.",
+    "Die Strecke ist nicht auf deiner Uhr: Garmin antwortet nicht.",
+    "Die Strecke konnte nicht geschickt werden.",
+    "Damit die Strecke auf die Uhr kommt, verbinde Garmin unter «Verbindungen» neu.",
+    "Soll ich dir sagen, wenn die Strecke auf deiner Uhr ist?",
+  ]) {
+    assert.equal(nachfassen(a, nein), false, a);
+  }
+});
+
 test("Nachsatz: ist der Morgengruss aus, sagt der Satz das richtig", () => {
   const aus = S.vonSichAusText({ an: false, zeit: null });
   assert.equal(aus, "Ohne Einplanen kommt von dir nur eine Rueckmeldung, wenn eine aufgezeichnete Einheit hereinkommt (der Morgengruss ist bei ihm ausgeschaltet).");
@@ -553,7 +577,8 @@ test("cfd8 30.10. nachgespielt: 'Ist so hinterlegt, dauerhaft' ohne Eintrag — 
   assert.match(letzteNutzerNachricht(modellAnfragen[1]), /in diesem Zug ist aber kein Gedaechtnis-Eintrag entstanden/);
   const eintraege = await db.select().from(memoryEntries).where(eq(memoryEntries.userId, uid));
   assert.equal(eintraege.length, 2, "der alte und der neue");
-  assert.equal((await getCoachTurn(uid)).nachfassGrund, "gedaechtnis");
+  // Derselbe Satz ist seit R-144 auch eine Zusage ohne Datensatz: zwei Gruende, eine Runde.
+  assert.equal((await getCoachTurn(uid)).nachfassGrund, "gedaechtnis+aussage-zusage");
 });
 
 test("eine angekuendigte Nachricht ohne Einplanen: nachgefasst, eingeplant, dann die Antwort", async () => {
@@ -675,11 +700,14 @@ test("die Note kann auch nur in der Nachricht des Athleten stehen — log_traini
 test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen eigenen Durchlauf-Test)", () => {
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\) \},\s*speicherStandFuer\(/, datei);
-    assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: toolUses\[k\]\.name, text: r\.content \}\)\)\)/, datei);
-    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde\)/, datei);
-    assert.match(quelle, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
+    assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\), radFrage: letzteRadFrage\(rawHistory\) \},\s*speicherStandFuer\(/, datei);
+    // nameImZug: eine blosse Rechnung am Plan zaehlt nicht als Aenderung (lib/coachTools.ts).
+    assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: nameImZug\(toolUses\[k\]\), text: r\.content \}\)\)\)/, datei);
+    assert.match(quelle, /turnLog\.tools\.push\(\.\.\.toolUses\.map\(nameImZug\)\)/, datei);
+    // Der Anlass oeffnet die Runde und geht in Grund und Notiz mit. Die anderen Anlaesse prueft ihr eigener Test.
+    assert.match(quelle, /if \(!nachgefasst && \([^)]*\bspeicher\b[^)]*\)\)/, datei);
+    assert.match(quelle, /nachfassGrund\(\{[^}]*\bspeicher\b[^}]*\}\)/, datei);
+    assert.match(quelle, /nachfassNotiz\(\{[^}]*\bspeicher\b[^}]*\}\)/, datei);
     assert.match(quelle, /messages: mitAblehnungsHinweis\(withClosingRequest\(currentMessages\), werkzeugErgebnisse\)/, datei);
   }
 });

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { ABO_AKTIVIEREN_PFAD, leseMarker } from "@/lib/chatMarker";
+import { mitGarminDaten } from "@/lib/garminNennung";
+import GarminNennung from "@/components/GarminNennung";
 import { pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 import RpeSkala from "@/components/coach/RpeSkala";
 import MorgenKarte from "@/components/coach/MorgenKarte";
@@ -115,7 +117,10 @@ export default function CoachChat({
   rpeStand,
   morgenKarten,
   essenFrage,
+  quelle,
 }: {
+  /** Fest im Kopf: von welchen Geraeten die Messwerte im Gespraech stammen (lib/coachQuelle.ts). */
+  quelle?: string | null;
   /** Die Essensfrage unter den Vorschlaegen, je Sportart (lib/sportBeispiele.ts). */
   essenFrage: string;
   /**
@@ -128,7 +133,7 @@ export default function CoachChat({
    * von /coach geladen (lib/repo.ts getRpeStand). Fehlt eine Einheit, faellt
    * ihre Skala weg (geloescht oder nicht die eigene).
    */
-  rpeStand?: Record<string, { rpe: number | null; titel: string }>;
+  rpeStand?: Record<string, { rpe: number | null; titel: string; offen?: boolean }>;
   /**
    * Das Einstellungs-Panel (Telegram, Auftreten, Morgennachricht) — als
    * fertiger Knoten von der Server-Seite, weil es Server Actions und
@@ -455,6 +460,7 @@ export default function CoachChat({
           </p>
           <p className="hidden text-[12px] text-faint sm:block">Alles, was du hier schreibst, trägt er ein.</p>
         </div>
+        <GarminNennung text={quelle} className="mt-0.5" />
       </header>
 
       {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
@@ -534,6 +540,7 @@ export default function CoachChat({
                   const stand = marker.rpe ? rpeStand?.[marker.rpe] : undefined;
                   return (
                     <>
+                      <GarminNennung text={marker.quelle && mitGarminDaten(marker.quelle)} className="px-1 pt-1" />
                       {/* Videos zur Antwort (find_exercise_video): eine Karte je
                           Video, so breit wie die Blase. Geladen wird erst nach
                           "Video laden" — siehe components/coach/ChatVideo.tsx. */}
@@ -590,7 +597,9 @@ export default function CoachChat({
                           ))}
                         </div>
                       )}
-                      {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} />}
+                      {marker.rpe && stand && (
+                        <RpeSkala activityId={marker.rpe} anfang={stand.rpe} offen={stand.offen} schonGefragt={/wie anstrengend/i.test(marker.text)} />
+                      )}
                       {marker.morgenCheck && morgenKarten?.[marker.morgenCheck] && (
                         <MorgenKarte
                           datum={marker.morgenCheck}

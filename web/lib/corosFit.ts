@@ -18,9 +18,9 @@
 //
 // 1. `distance` im record ist KUMULIERT (Meter seit Start). Unser Verlauf
 //    will Meter je Sekunde — also die Differenz zum Vorgaenger.
-// 2. `cadence` ist beim Laufen HALB: FIT zaehlt Umdrehungen je Minute (ein
+// 2. `cadence` ist zu Fuss HALB: FIT zaehlt Umdrehungen je Minute (ein
 //    Bein), die Uhr zeigt Schritte je Minute. 85 in der Datei sind 170 auf
-//    dem Display. Beim Rad stimmt die Zahl so, wie sie ist.
+//    dem Display, beim Wandern 55 sind 110. Beim Rad stimmt die Zahl so.
 //
 // ── SSRF ───────────────────────────────────────────────────────────────────
 //
@@ -33,14 +33,22 @@
 import type { GarminActivityDetail, GarminRunde, PerformanceSettings, WorkoutVerlauf } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
 import { COROS_SOURCE, CorosApiError, fetchCorosFitUrl, type CorosActivity, type CorosZugang } from "./coros";
+import { nurEchteArten, rundeDazu, rundeMehr, werteDerEinheit, zusatzReihen, type FitNachrichten } from "./fitWerte";
 // detailAusVerlauf ist rein (keine Datenbank) — dieselbe Rechnung wie fuer Apple Health.
 import { detailAusVerlauf } from "./healthkit/workoutDetail";
-import { classifySport } from "./trainingLoad";
+import { hmBereich } from "./hoehenmeter";
 
+/** So lange gilt ein Messwert hoechstens, bis der naechste kommt. */
+const MAX_LUECKE_SEK = 120;
 /** Groesser wird keine Trainingsdatei — darueber ist etwas anderes im Spiel. */
 export const FIT_MAX_BYTES = 25 * 1024 * 1024;
-/** Wie viele Runden hoechstens — dieselbe Grenze wie lib/healthkit/workoutDetail.ts. */
-const MAX_RUNDEN = 60;
+/**
+ * Wie viele Runden hoechstens. Bis zum 24.12.2026 waren es 60, und bei der ersten Einheit ueber den
+ * offiziellen Garmin-Weg fehlte die dritte Serie: 3x13x 30/15 Sekunden sind 82 Runden.
+ */
+const MAX_RUNDEN = 200;
+/** Darunter (m/s) steht man: 1 m in 15 Sekunden ist kein Tempo von 250 min/km. Wie leseRunden in lib/garminActivityDetail.ts. */
+const TEMPO_AB_MPS = 0.5;
 
 export class CorosFitError extends Error {
   readonly gedrosselt: boolean;
@@ -103,6 +111,8 @@ export type FitDetail = {
   watt: { avg: number | null; norm: number | null; max: number | null };
   /** Kadenz in Schritten bzw. Umdrehungen je Minute, wie die Uhr sie zeigt. */
   cadence: number | null;
+  /** Die Aufzeichnung selbst, je Sekunde ein Wert (lib/garminFit.ts speichert sie). */
+  verlauf: WorkoutVerlauf | null;
 };
 
 /**
@@ -110,16 +120,21 @@ export type FitDetail = {
  * Nachrichten kommen vom Decoder (tests bauen sie mit Garmins Encoder).
  */
 export function detailAusFitNachrichten(
-  messages: { sessionMesgs?: Mesg[]; lapMesgs?: Mesg[]; recordMesgs?: Mesg[] },
+  messages: FitNachrichten,
   p: { type: string; settings: PerformanceSettings | null | undefined },
 ): FitDetail {
   const session = messages.sessionMesgs?.[0];
   const records = messages.recordMesgs ?? [];
   const laps = messages.lapMesgs ?? [];
-  const sport = classifySport(p.type);
-  const laeuft = sport === "run";
+  const zuFuss = hmBereich(p.type) === "fuss";
 
   // ── Verlauf auf ein 1-Sekunden-Raster ─────────────────────────────────────
+  //
+  // Viele Uhren schreiben nur, wenn sich etwas aendert, also alle paar Sekunden
+  // einen Punkt. Alles dahinter zaehlt aber Sekunden MIT Wert: aus einer Stunde
+  // in Zone 2 wurde so eine Viertelstunde. Ein Wert gilt deshalb, bis der
+  // naechste kommt, und der Weg verteilt sich auf die Sekunden dazwischen —
+  // nur nicht ueber eine Pause hinweg, und die steht in der Datei.
   let verlauf: WorkoutVerlauf | null = null;
   const start = records.length ? datum(records[0], "timestamp") : null;
   if (start && records.length > 1) {
@@ -135,14 +150,28 @@ export function detailAusFitNachrichten(
       const power: (number | null)[] = new Array(len).fill(null);
       const cad: (number | null)[] = new Array(len).fill(null);
       const dist: (number | null)[] = new Array(len).fill(null);
+      const alt: (number | null)[] = new Array(len).fill(null);
+      // Wo die Uhr stand. Ein Start verraet die Pause auch, wenn nach dem Stopp noch ein Punkt kam.
+      const halte = (messages.eventMesgs ?? []).flatMap((e) => {
+        if (e.event !== "timer" || typeof e.eventType !== "string") return [];
+        return e.eventType.startsWith("stop") ? [idx(e)] : e.eventType === "start" ? [idx(e) - 1] : [];
+      });
+      // Nennt die Datei weder Start noch Stopp, verraet nur die Laenge der Luecke eine Pause.
+      const abstaende = records.slice(1).map((r, k) => idx(r) - idx(records[k])).sort((a, b) => a - b);
+      const maxLuecke = halte.length > 0 ? MAX_LUECKE_SEK : Math.min(MAX_LUECKE_SEK, Math.max(10, 3 * abstaende[abstaende.length >> 1]));
+      let vorher: number | null = null;
       let vorherDist: number | null = null;
       let hatHr = false;
       let hatPower = false;
       let hatCad = false;
       let hatDist = false;
+      let hatAlt = false;
       for (const r of records) {
         const i = idx(r);
         if (i < 0 || i >= len) continue;
+        const von: number = vorher ?? i;
+        const verbunden = i - von > 1 && i - von <= maxLuecke && !halte.some((h) => h >= von && h < i);
+        if (verbunden) for (const reihe of [hr, power, cad, alt]) reihe.fill(reihe[von], von + 1, i);
         const h = n(r, "heartRate");
         if (h != null && h > 0) {
           hr[i] = h;
@@ -155,23 +184,34 @@ export function detailAusFitNachrichten(
         }
         const c = n(r, "cadence");
         if (c != null && c > 0) {
-          cad[i] = laeuft ? c * 2 + (n(r, "fractionalCadence") ?? 0) * 2 : c;
+          cad[i] = zuFuss ? c * 2 + (n(r, "fractionalCadence") ?? 0) * 2 : c;
           hatCad = true;
         }
         const d = n(r, "distance");
         if (d != null && d >= 0) {
-          if (vorherDist != null && d >= vorherDist) dist[i] = (dist[i] ?? 0) + (d - vorherDist);
-          else if (vorherDist == null) dist[i] = 0;
+          if (vorherDist == null) dist[i] = 0;
+          else if (d >= vorherDist) {
+            const ab = verbunden ? von + 1 : i;
+            for (let j = ab; j <= i; j++) dist[j] = runde((dist[j] ?? 0) + (d - vorherDist) / (i - ab + 1), 2);
+          }
           vorherDist = d;
           hatDist = true;
         }
+        const m = plausibel(n(r, "enhancedAltitude") ?? n(r, "altitude"), -450, 9000);
+        if (m != null) {
+          alt[i] = runde(m, 1);
+          hatAlt = true;
+        }
+        vorher = Math.max(von, i);
       }
       const reihen: Record<string, (number | null)[]> = {};
       if (hatHr) reihen.heartRate = hr;
       if (hatPower) reihen.power = power;
       if (hatCad) reihen.cadence = cad;
       if (hatDist) reihen.distance = dist;
-      if (Object.keys(reihen).length > 0) verlauf = { schrittSek: 1, startAt: start.toISOString(), reihen };
+      if (hatAlt) reihen.altitude = alt;
+      const zusatz = zusatzReihen(records, start.getTime(), len, p.type);
+      if (Object.keys(reihen).length > 0) verlauf = { schrittSek: 1, startAt: start.toISOString(), reihen, ...(zusatz ? { zusatz } : {}) };
     }
   }
 
@@ -179,7 +219,7 @@ export function detailAusFitNachrichten(
   const ausVerlauf = detailAusVerlauf(verlauf, p);
 
   // ── Session gewinnt bei den Summen ────────────────────────────────────────
-  const detail: GarminActivityDetail = { quelle: COROS_SOURCE, ...ausVerlauf.detail };
+  const detail: GarminActivityDetail = { quelle: COROS_SOURCE, ...ausVerlauf.detail, ...werteDerEinheit(messages, p.type) };
   // Plausibel ODER Rueckfall: ein unplausibler Session-Wert (999) darf den
   // Verlauf nicht mit verwerfen — sonst faellt der Wert ganz weg, obwohl die
   // Aufzeichnung ihn traegt.
@@ -196,26 +236,31 @@ export function detailAusFitNachrichten(
 
   // Runden: die echten Laps der Uhr, sonst die gerechneten aus dem Verlauf.
   const echteRunden = laps
-    .map((l): GarminRunde | null => {
+    .flatMap((l) => {
       const sek = n(l, "totalTimerTime") ?? n(l, "totalElapsedTime");
-      if (sek == null || sek <= 0) return null;
-      const r: GarminRunde = { sekunden: Math.round(sek) };
+      if (sek == null || sek <= 0) return [];
+      const r: GarminRunde = { sekunden: Math.round(sek), ...rundeDazu(l, p.type) };
       const m = n(l, "totalDistance");
       if (m != null && m > 0) {
         r.distanzM = Math.round(m);
-        r.paceMinProKm = runde(sek / 60 / (m / 1000), 2) ?? undefined;
+        if (m / sek > TEMPO_AB_MPS) r.paceMinProKm = runde(sek / 60 / (m / 1000), 2) ?? undefined;
       }
       const puls = n(l, "avgHeartRate");
       if (puls != null && puls > 0) r.puls = Math.round(puls);
-      return r;
+      const watt = plausibel(n(l, "avgPower"), 0, 3000);
+      if (watt != null) r.watt = Math.round(watt);
+      return [{ r, mehr: rundeMehr(l, p.type, messages.lengthMesgs) }];
     })
-    .filter((r): r is GarminRunde => r != null);
-  if (echteRunden.length >= 2) detail.runden = echteRunden.slice(0, MAX_RUNDEN);
+    .slice(0, MAX_RUNDEN);
+  if (echteRunden.length >= 2) {
+    detail.runden = nurEchteArten(echteRunden.map((x) => x.r));
+    if (echteRunden.some((x) => Object.keys(x.mehr).length > 0)) detail.rundenMehr = echteRunden.map((x) => x.mehr);
+  }
 
   const avgCad = n(session, "avgCadence");
   const cadence =
     avgCad != null && avgCad > 0
-      ? Math.round(laeuft ? avgCad * 2 + (n(session, "avgFractionalCadence") ?? 0) * 2 : avgCad)
+      ? Math.round(zuFuss ? avgCad * 2 + (n(session, "avgFractionalCadence") ?? 0) * 2 : avgCad)
       : (ausVerlauf.detail.trittfrequenz ?? null);
   if (cadence != null && cadence > 0 && cadence < 300) detail.trittfrequenz = cadence;
 
@@ -233,6 +278,7 @@ export function detailAusFitNachrichten(
       max: maxW != null && maxW > 0 && maxW < 5000 ? Math.round(maxW) : null,
     },
     cadence,
+    verlauf,
   };
 }
 
@@ -254,7 +300,7 @@ export async function detailAusFit(bytes: Uint8Array, p: { type: string; setting
   if ((!messages.sessionMesgs || messages.sessionMesgs.length === 0) && (!messages.recordMesgs || messages.recordMesgs.length === 0)) {
     throw new CorosFitError(`FIT-Datei ohne Session und ohne Aufzeichnung${errors?.length ? ` (${errors.length} Decoder-Fehler)` : ""}.`);
   }
-  return detailAusFitNachrichten(messages as { sessionMesgs?: Mesg[]; lapMesgs?: Mesg[]; recordMesgs?: Mesg[] }, p);
+  return detailAusFitNachrichten(messages as FitNachrichten, p);
 }
 
 // ── Im Sync ─────────────────────────────────────────────────────────────────

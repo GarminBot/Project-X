@@ -50,6 +50,11 @@ test("Schrittfolge als Liste: Name oder Schrittart, Dauer/Distanz, Ziel, Wiederh
     "}",
     "Auslaufen: 1.5 km",
   ]);
+  // Das Modell schreibt den Namen oft in `uebung` und die Ausfuehrung in `hinweis` (lib/uhr/schrittText.ts).
+  assert.deepEqual(
+    strukturZeilen({ sport: "cycling", steps: [{ kind: "single", stepType: "interval", durationMinutes: 5, uebung: "Kadenz-Block", hinweis: "95-105 U/min", target: { type: "power", min: 150, max: 180 } }] }),
+    ["Kadenz-Block: 5 Min @ 150–180 W — 95-105 U/min"],
+  );
   assert.deepEqual(strukturZeilen(null), []);
 });
 

@@ -24,9 +24,15 @@ test("die Korrekturfaktoren stimmen mit dem Dokument ueberein", async (t) => {
     assert.equal(schwelleAusTest("ftpWatts", 260, "20min_rad").wert, 247);
   });
 
-  await t.test("Lauf, 20-min-Test: 98 %", () => {
-    assert.equal(TEST_PROTOKOLLE["20min_lauf"].faktor, 0.98);
+  await t.test("Lauf, 20-min-Test: Tempo durch 0.95, Puls 98 % (Fynns Korrektur vom 22.12.2026)", () => {
+    // Bis dahin galt 98 % auch auf das Tempo — die Schwelle war rund 8 bis 10 s/km zu schnell.
+    assert.equal(TEST_PROTOKOLLE["20min_lauf"].faktor, 0.95);
+    assert.equal(TEST_PROTOKOLLE["20min_lauf"].faktorPuls, 0.98);
     assert.equal(schwelleAusTest("lthrRun", 172, "20min_lauf").wert, 169);
+    assert.equal(schwelleAusTest("thresholdPaceMinPerKm", 5, "20min_lauf").wert, 5.26);
+    // Kontrolle nach Daniels: 5-km-Tempo plus 15 bis 19 s/km (hier 4:00 → 4:13, bei 5:00 → 5:16).
+    const sek = (schwelleAusTest("thresholdPaceMinPerKm", 5, "20min_lauf").wert - 5) * 60;
+    assert.ok(sek >= 15 && sek <= 19, `${sek} s/km`);
   });
 
   await t.test("30-min-Test mit Auswertung der letzten 20 Minuten: KEIN Faktor", () => {
@@ -55,7 +61,7 @@ test("Pace ist ein Kehrwert — 95 % heisst LANGSAMER", async (t) => {
     // waere dauerhaft zu scharf.
     const k = schwelleAusTest("thresholdPaceMinPerKm", 4.2, "20min_lauf");
     assert.ok(k.wert > 4.2, `Pace wurde schneller statt langsamer: ${k.wert}`);
-    assert.equal(k.wert, 4.29);
+    assert.equal(k.wert, 4.42);
   });
 
   await t.test("bei Watt umgekehrt", () => {
@@ -72,7 +78,7 @@ test("gerundet wird passend zur Groesse", async (t) => {
 
   await t.test("Pace auf zwei Nachkommastellen", () => {
     const w = schwelleAusTest("thresholdPaceMinPerKm", 4.37, "20min_lauf").wert;
-    assert.equal(Math.round(w * 100), w * 100);
+    assert.equal(w, Number(w.toFixed(2)));
   });
 });
 
@@ -94,7 +100,7 @@ test("der Rechenweg geht an den Coach zurueck", () => {
   // Eine STILLE Korrektur waere schlimmer als gar keine: der Athlet meldet 260
   // und sieht 247, ohne zu wissen warum.
   const s = readFileSync(new URL("../lib/performanceTool.ts", import.meta.url), "utf8");
-  assert.match(s, /umgerechnet\.push/, "der Rechenweg wird nicht gesammelt");
+  assert.match(s, /umgerechnet\[feld\] = /, "der Rechenweg wird nicht gesammelt");
   assert.match(s, /Umgerechnet nach Testprotokoll/, "der Rechenweg wird nicht zurueckgemeldet");
 });
 

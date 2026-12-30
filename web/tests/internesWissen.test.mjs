@@ -147,8 +147,11 @@ test("der Web-Chat gibt keinen Modelltext ungefiltert in den Strom", () => {
   const route = readFileSync(path.join(WEB, "app/api/coach/route.ts"), "utf8");
   assert.doesNotMatch(route, /encoder\.encode\(delta\)/, "ein Stueck Modelltext geht roh hinaus");
   assert.doesNotMatch(route, /encoder\.encode\(rundenText\)/, "der Rundentext geht roh hinaus");
-  assert.match(route, /encoder\.encode\(ohneDokumentVerweise\(rundenText\)\)/);
-  assert.equal((route.match(/= verweisFilter\(\)/g) ?? []).length, 2, "Rueckfall und Abschluss brauchen je einen Stromfilter");
+  // Seit dem 23.12.2026 ueber lib/ausgabeFilter.ts: derselbe Filter, dazu Namen aus dem Code.
+  assert.match(route, /encoder\.encode\(fuerAthleten\(rundenText\)\)/);
+  // Seit dem 25.12.2026 mit seinen Vorlieben fuer den Text (R-131): sonst stuende im Strom, was am Schluss fehlt.
+  assert.equal((route.match(/= ausgabeStrom\(await vorliebenFilter\(/g) ?? []).length, 2, "Rueckfall und Abschluss brauchen je einen Stromfilter");
+  assert.equal((route.match(/= ausgabeStrom\(/g) ?? []).length, 2, "ein Stromfilter ohne seine Vorlieben");
   assert.equal((route.match(/strom\.ende\(\)/g) ?? []).length, 2, "das Zurueckgehaltene muss am Ende hinaus");
 });
 
@@ -217,6 +220,8 @@ const SICHTBARE_VERWEISE = [
   /\/framework\b/,
   /(?<!Data Privacy |@\/lib\/|\.\/|components\/)\bFramework\b/,
   /\(\d{1,2}\.[1-9]\d?(\.[1-9]\d?)?\)/,
+  // "ein Richtwert aus 15.4", "Maximalkraft nach 8.1" (Rechner, bis 23.12.2026) — ohne Masse und Daten ("nach 2.5 Stunden", "nach 01.03.").
+  /\b(aus|nach|laut|gemäss) \d{1,2}\.[1-9]\d?(\.[1-9]\d?)?(?![\d.]| ?(km|m|kg|g|l|ml|h|%|Std|Stunden?|Min|Minuten|Uhr|Punkte?)\b)/,
   // "Regeln, die du nachlesen kannst" stand bis zum 13.10. in Beschreibung, AGB und Impressum.
   /nachles|nachzules|zum Nachlesen/i,
   /(als|einem) Dokument (im Produkt|stehen)|das Dokument vorsieht/i,

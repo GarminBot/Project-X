@@ -192,9 +192,3 @@ export async function merkeZahlung(z: ZahlungEingang): Promise<void> {
     console.error(`[Marketing] Zahlung ${z.id} nicht gemerkt:`, err);
   }
 }
-
-/** Die Herkunft eines Kontos — fuer /admin/marketing und die Rueckmeldung. */
-export async function herkunftVon(userId: string) {
-  const [h] = await db.select().from(marketingHerkunft).where(eq(marketingHerkunft.userId, userId)).limit(1);
-  return h ?? null;
-}

@@ -24,6 +24,7 @@
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { GARMIN, quelleDerEinheit } from "@/lib/garminNennung";
 
 /**
  * Jede Tabelle mit einer user_id-Spalte.
@@ -47,6 +48,9 @@ export const EXPORT_TABELLEN = [
   // gerechneter Grundlage.
   "ernaehrungsplaene",
   "garmin_metrics",
+  // Was Garmin geschickt hat und noch nicht verarbeitet ist — meist leer, der
+  // Inhalt steht Minuten spaeter in activities und health_metrics.
+  "garmin_push_eingang",
   "health_metrics",
   // Der HealthKit-Tresor der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md): Rohwerte,
   // Stundenwerte, Sync-Zustand — alles je Athlet, alles gehoert ihm.
@@ -54,7 +58,7 @@ export const EXPORT_TABELLEN = [
   "healthkit_series",
   "healthkit_sync_state",
   "link_codes",
-  // Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md): woher das Konto kam
+  // Herkunft (lib/marketing/herkunftRepo.ts): woher das Konto kam
   // (Kampagne, Klick-Kennung, seine Antwort, die Einwilligung) und welche
   // Rueckmeldungen an Google/Meta vorgemerkt oder gesendet sind. Seine
   // Zahlungen stehen unter zahler_id und gehen ueber KontoExport.zahlungen.
@@ -69,10 +73,14 @@ export const EXPORT_TABELLEN = [
   "mcp_verbindungen",
   "meals",
   "memory_entries",
+  // Messreihen ausserhalb von health_metrics (Magermasse, Umfang), lib/messreihen.ts.
+  "messwerte",
   // Wann der Athlet fuer Trainingspartner Zeit haette (AUFTRAG-TRAININGSPARTNER.md).
   // partnerschaft_id zeigt auf die Freundschafts-Zeile, nicht auf eine Person.
   "partner_verfuegbarkeit",
   "password_reset_tokens",
+  // Was sich am Plan geaendert hat, von wem und warum (lib/planProtokoll.ts).
+  "plan_aenderungen",
   "planned_workouts",
   "races",
   // Runclubs: Mitgliedschaft, Teilnahme, eigene Absagen — alles seine Angaben.
@@ -110,6 +118,28 @@ const GEHEIM = new Set([
   // aber ein Zugangsmittel wie die Tokens.
   "code_hash",
 ]);
+
+/** Dasselbe, aber nur in dieser einen Tabelle. */
+const GEHEIM_JE_TABELLE: Record<string, readonly string[]> = {
+  // Der Inhalt traegt den Abrufschluessel fuer Garmins Datei, die Datei selbst
+  // ist binaer. Beides steht nach der Verarbeitung lesbar in activities.
+  garmin_push_eingang: ["inhalt", "datei"],
+};
+const istGeheim = (tabelle: string, spalte: string): boolean => GEHEIM.has(spalte) || (GEHEIM_JE_TABELLE[tabelle] ?? []).includes(spalte);
+
+/**
+ * Die Quelle als eigenes Feld in jeder Zeile mit Messwerten, beim Geraet genannt
+ * (lib/garminNennung.ts).
+ *
+ * Der Export verlaesst die App: wer eine Zeile herauskopiert, soll die Quelle mit
+ * in der Hand haben. In activities laege das Geraet sonst tief in garmin_detail,
+ * und garmin_metrics sagt es nur im Tabellennamen.
+ */
+const QUELLE_JE_ZEILE: Record<string, (zeile: Record<string, unknown>) => string> = {
+  activities: (z) => quelleDerEinheit({ source: String(z.source), garminDetail: z.garmin_detail }),
+  health_metrics: (z) => String(z.source),
+  garmin_metrics: () => GARMIN,
+};
 
 export type KontoExport = {
   exportiertAm: string;
@@ -167,7 +197,7 @@ async function sichtbareSpalten(tabelle: string): Promise<string[]> {
     select column_name from information_schema.columns
     where table_schema = 'public' and table_name = ${tabelle}
     order by ordinal_position`);
-  return rows.rows.map((r) => r.column_name).filter((c) => !GEHEIM.has(c));
+  return rows.rows.map((r) => r.column_name).filter((c) => !istGeheim(tabelle, c));
 }
 
 export async function baueKontoExport(userId: string): Promise<KontoExport> {
@@ -188,12 +218,13 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     const rows = await db.execute(
       sql`select ${sql.raw(liste)} from ${sql.identifier(t)} where user_id = ${userId}`,
     );
-    tabellen[t] = rows.rows;
+    const quelle = QUELLE_JE_ZEILE[t];
+    tabellen[t] = quelle ? rows.rows.map((z) => ({ quelle: quelle(z), ...z })) : rows.rows;
     const versteckt = (await db.execute<{ column_name: string }>(sql`
       select column_name from information_schema.columns
       where table_schema = 'public' and table_name = ${t}`)).rows
       .map((r) => r.column_name)
-      .filter((c) => GEHEIM.has(c));
+      .filter((c) => istGeheim(t, c));
     for (const v of versteckt) ausgelassen.push(`${t}.${v}`);
   }
 
@@ -261,7 +292,7 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
   return {
     exportiertAm: new Date().toISOString(),
     hinweis:
-      "Alle Daten dieses Kontos. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
+      "Alle Daten dieses Kontos. Woher Trainings und Gesundheitswerte stammen, steht in jeder Zeile unter «quelle», bei Garmin mit Gerät, wo es bekannt ist. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
       "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird. " +
       "Beim Empfehlungsprogramm fehlt bewusst die jeweils andere Person: wer wen geworben hat, sieht nur der Betreiber. " +
       "Bei Trainingspartnern steht der Freund nur als laufende Nummer — seine Daten sind seine.",

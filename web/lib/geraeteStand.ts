@@ -38,8 +38,8 @@
 // Betreiber den Weg zum Testen), die Verbindungskarte im Chat (ueber
 // lib/verbindungsStatus.ts — die Karte laeuft im Browser und importiert diese
 // Datei NICHT, sonst laegen die Belege im JavaScript jedes Athleten), der
-// Coach-Kontext („kommt bald“ statt „verbinde es auf /verbindungen“), das
-// Wissen des Marketings und seine Pruefung, die Startseite der App
+// Coach-Kontext („kommt bald“ statt „verbinde es auf /verbindungen“), die
+// Pruefung der Marketing-Texte, die Startseite der App
 // (content/landing.md, Waechter) und die Website ({{geraete_verfuegbar}},
 // {{geraete_bald}}, die Zahl auf der Startseite). Der Launch-Film zeigt eine
 // Auswahl der verfuegbaren Namen EINGEBRANNT — rutscht einer davon auf bald,
@@ -81,13 +81,6 @@ export const GERAETE: readonly Geraet[] = [
     anbieter: ["garmin"],
     geliefert: "29.10.2026",
     beleg: "29.10.2026: liefert bei echten Athleten jeden Tag (Produktion, nur lesend gezählt).",
-  },
-  {
-    name: "Strava",
-    stand: "verfuegbar",
-    anbieter: ["strava"],
-    geliefert: "29.10.2026",
-    beleg: "29.10.2026: liefert bei echten Athleten jeden Tag, neue Aktivitäten per Push.",
   },
   {
     name: "Apple Health",
@@ -134,6 +127,19 @@ export const GERAETE: readonly Geraet[] = [
     geliefert: null,
     beleg:
       "03.11.2026: braucht keine Schlüssel, der Athlet meldet sich an. Ohne Zugangsdaten geprobt: die Einheiten liegen unter /v2/rider/profile/activities (401 ohne Token); der alte Pfad /v2/rider/activities gab 404 und ist ersetzt. Nie mit einem echten Konto gelaufen.",
+  },
+  // Strava steht seit dem 23.12.2026 hinter den Uhren, nicht mehr an zweiter
+  // Stelle: ohne Stravas Review gibt es zehn Plaetze fuer die ganze App
+  // (lib/stravaKapazitaet.ts), und sie sind vergeben. Die Website nennt es
+  // „begrenzte Plaetze“ (site/content/geraete.md); werden es mehr, dort nachziehen.
+  // Strava dient nur der Anzeige beim Athleten, der Coach sieht nichts (lib/stravaGrenze.ts).
+  {
+    name: "Strava",
+    stand: "verfuegbar",
+    anbieter: ["strava"],
+    geliefert: "23.12.2026",
+    beleg:
+      "23.12.2026: liefert bei echten Athleten jeden Tag, neue Aktivitäten per Push. Alle zehn Plätze sind belegt, Strava hat mehr am 10.12. und am 23.12. abgelehnt: neu verbinden geht nur, wenn einer frei wird.",
   },
   {
     name: "Kalender",

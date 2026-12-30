@@ -168,6 +168,17 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     // nichts zu entscheiden — kein Training, kein Plan; das Modell sieht nur
     // den Vornamen, und der Zeitpunkt haengt am Aufstehen, nie am Ton.
     "lib/geburtstagsgruss.ts",
+    // Nur der NAME, ohne Ton (R-154, 23.12.2026): der Coach heisst in der Gesundheitswarnung gleich
+    // wie im Chat. Dass kein Stil mitkommt, haelt coachStilKanaele.test.mjs fest.
+    "lib/healthAlert.ts",
+    // «Fass dich kuerzer» im Chat: der Code SETZT die Laenge (22.12.2026), er liest sie nicht
+    // und entscheidet nichts daran.
+    "lib/laengenWunsch.ts",
+    // Die Einrichtung (26.12.2026) SPEICHERT die gewaehlte Antwortlaenge, sie liest keinen Stil.
+    "lib/einrichtenActions.ts",
+    // Nur die NAMEN der Felder (25.12.2026): der Ausgabefilter erkennt sie, wenn das Modell sie in einen
+    // Text an den Athleten schreibt. Er liest kein Profil und keinen Wert.
+    "lib/ausgabeFilter.ts",
   ]);
 
   const treffer = [];

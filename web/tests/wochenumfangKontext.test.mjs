@@ -91,7 +91,7 @@ test("Die Plan-Pruefung: ein Befund fuer den Coach, und die alte Volumen-Pruefun
   assert.equal(umfang[0].stufe, "warnung");
   assert.equal(athletenZeile(umfang[0]), null, "zu viel fuehrt zur Neuplanung, nicht zu einem Hinweis an den Athleten");
   assert.deepEqual(befunde.filter((b) => b.art === "volumen"), [], "eine Zahl gegen einen Schnitt, nicht zwei");
-  // Ohne den Umfang (Chat) bleibt die alte Pruefung.
+  // Ohne den Umfang bleibt die alte Pruefung. Der Chat zeigt sie nicht (tests/planBefundeKontext).
   const chat = pruefePlan(zuViel, LEER, baue({ ohneVergangen: true }).kontext);
   assert.deepEqual(chat.filter((b) => b.art === "umfang"), []);
   assert.equal(chat.filter((b) => b.art === "volumen").length, 1);
@@ -120,10 +120,10 @@ test("Der Zweitversuch: zu viel, und eine Woche, die der Plan Entlastung nennt, 
 
 // ── Gegen die lokale Datenbank ───────────────────────────────────────────────
 const konten = [];
-let db, users, athleteProfiles, activities, eq;
+let db, users, athleteProfiles, activities, planAenderungen, eq;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles, activities } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, activities, planAenderungen } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
 }
 after(async () => {
@@ -151,11 +151,24 @@ test("Edit-Werkzeug: macht der Coach eine Woche zu voll, erfaehrt er es in derse
   for (let i = 0; i < 7; i++) {
     await setPlannedWorkout(id, shiftIsoDate(naechste, i), { day: "x", title: "Lockerer Dauerlauf", detail: "Locker.", sessionTyp: "z1z2", durationMin: 30, note: "Test" });
   }
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(naechste, 6), title: "Langer Lauf", detail: "180 Min ruhig.", sessionTyp: "z1z2", durationMin: 180 }],
-  });
-  assert.match(antwort, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
-  assert.match(antwort, /hoechstens \d+ Min \(realer Schnitt der letzten vier Wochen 200 Min, \+30 Min je Woche\)/);
+  // Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage mit den Werten, gespeichert erst auf seinen Wunsch.
+  const op = { action: "set", date: shiftIsoDate(naechste, 6), title: "Langer Lauf", detail: "180 Min ruhig.", sessionTyp: "z1z2", durationMin: 180 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /hoechstens \d+ Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "drei Stunden, das passt schon" }] }, "drei Stunden, das passt schon");
+  // Seit dem 29.12.2026: er will es so. Der Coach nennt einmal, was es kostet, und bekommt keinen Auftrag mehr, die Woche zu kuerzen.
+  assert.match(antwort, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet:\n- \(Lastbegrenzung\) Woche ab \d\d\.\d\d\.: 360 Min geplant/);
+  assert.match(antwort, /hoechstens \d+ Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
+  assert.doesNotMatch(antwort, /ACHTUNG, der Wochenumfang|Kuerze /);
+  // Und dabei bleibt es (seit dem Abend des 29.12.2026, lib/bestaetigteWoche.ts): die naechste Aenderung verlangt nichts zurueck.
+  const danach = await executePlanEditTool(id, { operations: [{ action: "edit", date: shiftIsoDate(naechste, 1), detail: "Locker auf Waldwegen." }] });
+  assert.doesNotMatch(danach, /ACHTUNG, der Wochenumfang|Kuerze /);
+  // Eine volle Woche, zu der er nie Ja sagte, meldet die Nachpruefung weiter.
+  await db.delete(planAenderungen).where(eq(planAenderungen.userId, id));
+  const ohneJa = await executePlanEditTool(id, { operations: [{ action: "edit", date: shiftIsoDate(naechste, 1), detail: "Locker am See." }] });
+  assert.match(ohneJa, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
+  assert.match(ohneJa, /Kuerze lockere Einheiten/);
 });
 
 test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan liest dieselben vergangenen Zeilen", () => {
@@ -164,7 +177,7 @@ test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan 
   assert.ok(planTs.includes("...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),"));
   assert.ok(planTs.includes("if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);"));
   assert.ok(planTs.includes("if (netz.umfang.length > 0) console.warn("));
-  assert.ok(lies("../lib/planEditTool.ts").includes('const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";'));
+  assert.ok(lies("../lib/planEditTool.ts").includes('const umfang = planGeaendert ? await umfangNach(userId, operations, gewollt) : { verstoesse: "", gewollt: false, staende: [] };'));
   assert.ok(lies("../lib/planSanity.ts").includes("befunde.push(...pruefeUmfang(plan, ctx));"));
   // Das Label meint nur die erste ganze Woche eines Fensters, das am Montag beginnt.
   assert.ok(planTs.includes("nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null"));

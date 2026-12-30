@@ -20,16 +20,26 @@ import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
 import { STUFE_TEXT } from "./healthkit/typen";
-import { KRANKHEITS_SYMPTOME, krankheitAus } from "./krankheit";
-import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
+import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, SYMPTOMFREI_TAGE, type KrankheitsLage } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
+import { koerperkompositionAusgeblendet } from "./koerperkomposition";
+import { alsListe, eingetragenText, messreihen, nochNichtEingetragen, tageswerteText, werteAusEingabe, werteZumLoeschen, zahlenIn, type Messwert } from "./messreihen";
+import { pruefeMorgenCheck, type MorgenCheckEingabe, type MorgenKartenSchluessel } from "./morgenCheck";
+import { offeneAngaben, pruefeAngabenDesTages } from "./morgenKarteSpeichern";
+import { morgenNachfragen } from "./morgenPruefung";
 import {
   addManualHealthMetric,
   deleteManualHealthMetric,
+  getAthleteProfile,
   getHealthMetrics,
+  getMesswerte,
   leseGemesseneSchlafdauer,
   leseManuellesTagesDetail,
+  loescheMesswerte,
+  speichereMesswerte,
 } from "./repo";
-import { todayIsoZurich } from "./time";
+import { STARTWERTE } from "./startwerte";
+import { shiftIsoDate, tageZwischenIso, todayIsoZurich } from "./time";
 
 export type HealthLogToolInput = {
   action: "add" | "delete";
@@ -45,8 +55,14 @@ export type HealthLogToolInput = {
   morgenCheck?: MorgenCheckEingabe;
   /** Krankheitszeichen aus dem Chat — Liste von {name, stufe}, so wie das Modell sie schickt (symptomeAusEingabe). */
   symptome?: unknown;
+  /** Entwarnung: er sagt, dass er wieder gesund ist. Schliesst die offene Krankheit (lib/krankheit.ts). */
+  symptomfrei?: unknown;
+  /** Er sagt, dass Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
+  arztAbgeklaert?: unknown;
   /** Eine Messreihe: je Tag {date, …Werte}, so wie das Modell sie schickt (reiheAusEingabe). */
   reihe?: unknown;
+  /** Messwerte ohne eigenes Feld: je Wert {groesse, wert, einheit, date} (lib/messreihen.ts). */
+  werte?: unknown;
 };
 
 // ── MESSREIHE (31.10.2026) ──────────────────────────────────────────────────
@@ -143,14 +159,6 @@ function tabellenSchluessel(name: string): string {
 }
 const SYMPTOM_KANONISCH: ReadonlyMap<string, string> = new Map(KRANKHEITS_SYMPTOME.map((n) => [tabellenSchluessel(n), n]));
 
-/** Bei diesen gehoert zur Rueckmeldung der Rat, aerztlich abzuklaeren (Herz und Lunge). */
-const ARZT_SYMPTOME: ReadonlySet<string> = new Set([
-  "Engegefuehl/Schmerz in der Brust",
-  "Atemnot",
-  "Herzrasen/-stolpern",
-  "Ausgelassener Herzschlag",
-]);
-
 /**
  * Die gemeldeten Symptome, wie das Modell sie schickt: als Liste von
  * {name, stufe}, als Liste von Namen, als einzelnes Objekt oder als JSON-Text
@@ -188,7 +196,7 @@ export function symptomeAusEingabe(roh: unknown): { gueltig: Record<string, numb
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand nachtragen — einzeln oder als ganze Messreihe ueber viele Tage (reihe).",
+    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) und die Entwarnung danach (symptomfrei) von Hand nachtragen — einzeln oder als ganze Messreihe ueber viele Tage (reihe). Andere Messwerte (Koerperanalyse, Koerperfett, Umfaenge, Laktat) mit werte.",
   input_schema: {
     type: "object",
     properties: {
@@ -211,7 +219,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
         properties: {
           muedigkeit: { type: "integer", description: "1 = ausgeruht, 5 = erschoepft." },
           muskelkater: { type: "integer", description: "1 = keiner, 5 = stark." },
-          stress: { type: "integer", description: "1 = entspannt, 5 = extrem. Wird auf die 1-10-Skala des Stress-Scores abgebildet." },
+          stress: { type: "integer", description: "1 = entspannt, 5 = extrem." },
           motivation: { type: "integer", description: "1 = keine Lust, 5 = brennt." },
           cmjCm: { type: "number", description: "Optional: Sprunghoehe in cm, MITTELWERT aus drei Countermovement Jumps. Nur eintragen, wenn der Athlet selbst misst." },
         },
@@ -220,12 +228,12 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       stressScore: {
         type: "integer",
         description:
-          "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Trage ihn ein, sobald der Athlet von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche erzaehlt — schaetze dabei selbst und nenne die Zahl, die du eintraegst. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
+          "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Nur die Zahl, die der Athlet nennt: erzaehlt er von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche, frag ihn einmal nach der Zahl, statt selbst zu schaetzen. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
       },
       symptome: {
         type: "array",
         description:
-          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Die Sperre rechnet daraus selbst: unterhalb des Halses heisst Trainingspause bis 48 h symptomfrei, oberhalb leichtes Training ohne Intensitaet.",
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein. Erzaehlt er von einer Krankheit, die schon vorbei ist: zuerst symptomfrei mit dem ersten gesunden Tag, dann die Symptome fuer den Tag damals.",
         items: {
           type: "object",
           properties: {
@@ -235,6 +243,16 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
           required: ["name"],
           additionalProperties: false,
         },
+      },
+      symptomfrei: {
+        type: "boolean",
+        description:
+          "true, wenn er SAGT, dass er wieder gesund oder symptomfrei ist ('bin wieder gesund', 'der Husten ist weg') — nur dann, nie weil laenger nichts mehr kam oder er trainiert hat. date ist der erste Tag ohne Symptome, ohne Angabe heute; ab dann laufen die 48 h. Damit ist er noch nicht freigegeben: nach zwei Tagen fragst du, ob er 48 Stunden beschwerdefrei war, und traegst sein Ja nochmals mit symptomfrei ein (date heute). Gute Nachtwerte ersetzen dieses Ja nicht. Ist erst ein Teil weg ('nur noch etwas Schnupfen'), ist er nicht symptomfrei: trag unter symptome ein, was noch da ist.",
+      },
+      arztAbgeklaert: {
+        type: "boolean",
+        description:
+          "true, wenn er SAGT, dass Atemnot, Brust- oder Herzbeschwerden aerztlich abgeklaert sind, oder dass eine Fachperson eine lange oder zurueckgekehrte Krankheit abgeklaert hat und Intensitaet wieder erlaubt. Ein Termin, der erst kommt, zaehlt nicht. Der Rat zur Abklaerung faellt damit weg; die Symptome bleiben, bis er symptomfrei ist.",
       },
       reihe: {
         type: "array",
@@ -255,11 +273,30 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
           additionalProperties: false,
         },
       },
+      werte: {
+        type: "array",
+        description:
+          "Messwerte ohne eigenes Feld: Koerperfett, Magermasse, Muskelmasse, Umfaenge, Laktat. Eine Koerperanalyse gehoert GANZ hierher, jede Zahl ein Eintrag, nie als Text ins Gedaechtnis. " +
+          "Nenn eine groesse gleich wie unter '## Messreihen'. Ohne date gilt date von oben, sonst heute. Bei 'delete': welche Werte weg sollen, mit groesse, wert und date.",
+        items: {
+          type: "object",
+          properties: {
+            groesse: { type: "string", description: "z.B. Magermasse, Bauchumfang, Muskelmasse Beine" },
+            wert: { type: "number" },
+            einheit: { type: "string", description: "kg, %, cm, l, mmol/l; leer bei einem Index" },
+            date: { type: "string", description: "YYYY-MM-DD" },
+          },
+          required: ["groesse", "wert"],
+          additionalProperties: false,
+        },
+      },
     },
     required: ["action"],
     additionalProperties: false,
   },
 };
+
+const istJa = (v: unknown): boolean => v === true || v === "true";
 
 /** Wie weit ein getippter Schlafwert von der Messung abweichen darf, um als ihre Kopie zu gelten (siehe unten). */
 const SCHLAF_TOLERANZ_H = 0.25;
@@ -283,7 +320,7 @@ async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise
     if (Object.keys(tag).length === 0) r.tage.delete(date);
   }
   // Einzelwerte neben der Reihe fallen nicht still weg — sie werden genannt.
-  const einzeln = (["sleepHours", "restingHr", "hrv", "weightKg", "stressScore", "menstrualFlow", "morgenCheck", "symptome"] as const).filter(
+  const einzeln = (["sleepHours", "restingHr", "hrv", "weightKg", "stressScore", "menstrualFlow", "morgenCheck", "symptome", "symptomfrei", "arztAbgeklaert"] as const).filter(
     (k) => input[k] != null,
   );
   const einzelHinweis =
@@ -305,6 +342,50 @@ async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise
   return `Messreihe eingetragen: ${spanne} — ${zaehler.join(", ")}. Je Tag eine Zeile mit Quelle "Manuell".${nicht}${einzelHinweis}`;
 }
 
+/**
+ * Messwerte ohne eigenes Feld (lib/messreihen.ts). Was davon doch eines hat (Gewicht, Koerperfett in
+ * Prozent, Ruhepuls, HRV), geht in den Tag, damit Bedarf, Bereitschaft und /analytics es sehen.
+ */
+async function trageWerteEin(userId: string, input: HealthLogToolInput, tag: string, nachricht: string): Promise<string> {
+  const heute = todayIsoZurich();
+  const roh = input.werte;
+  const [bestand, profil] = await Promise.all([getMesswerte(userId), getAthleteProfile(userId)]);
+  const r = werteAusEingabe(roh, { heute, tag, bestand });
+  if ("fehler" in r) return `Nichts eingetragen: ${r.fehler}`;
+  await speichereMesswerte(userId, r.werte);
+  for (const [date, werte] of r.tage) await addManualHealthMetric(userId, { date, ...werte });
+  for (const pfad of ["/", "/analytics", "/profil"]) revalidatePath(pfad);
+  const nicht = r.abgelehnt.length > 0 ? ` Nicht eingetragen: ${r.abgelehnt.join("; ")}. Frag bei diesen nach.` : "";
+  const teile = [eingetragenText(r.werte, bestand, { heute, koerperAus: koerperkompositionAusgeblendet(profil) }), tageswerteText(r.tage, heute)].filter(Boolean);
+  if (teile.length === 0) return `Nichts eingetragen.${nicht || " Die Liste war leer."}`;
+  const tage = new Set([...r.werte.map((w) => w.datum), ...r.tage.keys()]);
+  return `${tage.size === 1 ? `Für ${[...tage][0]}` : `Für ${tage.size} Tage`} eingetragen: ${teile.join(", ")}.${nicht}${await restDerNachricht(userId, input, nachricht, bestand)}`;
+}
+
+/** Zahlen aus seiner Nachricht, die weder in diesem Aufruf noch in den Daten stehen: meist eine zweite Messung. */
+async function restDerNachricht(userId: string, input: HealthLogToolInput, nachricht: string, bestand: readonly Messwert[]): Promise<string> {
+  const da = [...zahlenIn([input, alsListe(input.werte)]), ...bestand.map((b) => b.wert)];
+  if (nochNichtEingetragen(nachricht, da).length === 0) return "";
+  const tage = await getHealthMetrics(userId, 400);
+  const offen = nochNichtEingetragen(nachricht, [...da, ...tage.flatMap((t) => [t.weightKg ?? NaN, t.bodyFatPct ?? NaN])]);
+  if (offen.length === 0) return "";
+  return ` In seiner Nachricht stehen dazu noch: ${offen.join(", ")}. Gehört das zu einer weiteren Messung, trag es jetzt mit deren date ein; ist es etwas anderes (ein Ziel, eine Hantel), lass es.`;
+}
+
+async function loescheWerte(userId: string, roh: unknown, tag: string | null): Promise<string> {
+  const [bestand, profil] = await Promise.all([getMesswerte(userId), getAthleteProfile(userId)]);
+  const { weg, offen } = werteZumLoeschen(roh, { heute: todayIsoZurich(), tag, bestand, koerperAus: koerperkompositionAusgeblendet(profil) });
+  for (const w of weg) await loescheMesswerte(userId, w.groesse, w.datum);
+  revalidatePath("/profil");
+  return [weg.length > 0 ? `Gelöscht: ${weg.map((w) => `${w.groesse} vom ${w.datum}`).join(", ")}` : "Nichts gelöscht", ...offen].map((s) => `${s}.`).join(" ");
+}
+
+/** Steht neben `werte` noch etwas? Leere Listen und false sind nichts: manche Modelle fuellen jedes Feld. */
+const hatSonstEtwas = (input: HealthLogToolInput): boolean =>
+  Object.entries(input).some(
+    ([k, v]) => !["action", "date", "werte"].includes(k) && v != null && v !== "" && v !== false && !(typeof v === "object" && Object.keys(v).length === 0),
+  );
+
 // Die Grenzen standen hier — und NUR hier, also ausgerechnet auf dem Weg mit
 // der geringsten Fehlerquote (im Chat liest ein Mensch mit). Seit sie in
 // lib/healthLimits.ts liegen, gelten sie auch fuer jeden Sync und beide
@@ -312,19 +393,32 @@ async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise
 // fragt zurueck, statt das Feld still zu verwerfen — im Gespraech ist die
 // Rueckfrage moeglich, bei einem Ingest ist sie es nicht.
 
-export async function executeHealthLogTool(userId: string, input: HealthLogToolInput): Promise<string> {
+export async function executeHealthLogTool(userId: string, input: HealthLogToolInput, athletenText = ""): Promise<string> {
   const date = input.date ?? todayIsoZurich();
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
     return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
   }
 
   if (input.action === "delete") {
+    if (input.werte != null) return loescheWerte(userId, input.werte, input.date ?? null);
     const ok = await deleteManualHealthMetric(userId, date);
     revalidatePath("/");
     revalidatePath("/analytics");
-    return ok
-      ? `Selbst eingetragene Gesundheitswerte für ${date} entfernt. Gemessene Gerätewerte bleiben unberührt.`
-      : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
+    // Seine Messreihen loescht «lösch den Schlaf von heute» nicht mit, aber der Coach weiss, dass sie noch dastehen.
+    const daneben = messreihen((await getMesswerte(userId)).filter((w) => w.datum === date)).map((r) => r.groesse);
+    const noch = daneben.length > 0 ? ` Vom selben Tag stehen noch da: ${daneben.join(", ")}. Sollen sie auch weg, nenn sie in werte.` : "";
+    return (
+      (ok
+        ? `Selbst eingetragene Gesundheitswerte für ${date} entfernt. Gemessene Gerätewerte bleiben unberührt.`
+        : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`) + noch
+    );
+  }
+
+  if (input.werte != null) {
+    const antwort = await trageWerteEin(userId, input, date, athletenText);
+    const { werte: _eingetragen, ...rest } = input;
+    void _eingetragen;
+    return hatSonstEtwas(rest) ? `${antwort}\n${await executeHealthLogTool(userId, rest)}` : antwort;
   }
 
   if (input.reihe != null) return trageReiheEin(userId, input);
@@ -409,13 +503,23 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     symptomeUnbekannt.length > 0
       ? `Diese Symptome kenne ich nicht und habe sie NICHT eingetragen: ${symptomeUnbekannt.join(", ")}. Eintragen kann ich: ${KRANKHEITS_SYMPTOME.join(", ")}.`
       : "";
-  if (gesetzt.length === 0 && !fluss && !morgenCheck && !hatSymptome) {
+  const symptomfrei = istJa(input.symptomfrei);
+  const arztAbgeklaert = istJa(input.arztAbgeklaert);
+  // Beides zugleich widerspricht sich, und raten waere hier teuer: die Entwarnung
+  // hebt eine Trainingspause auf.
+  if (symptomfrei && hatSymptome) {
+    return "NICHTS eingetragen: symptomfrei und Symptome am selben Tag widersprechen sich. Ist noch etwas da, trag nur die Symptome ein. Ist er ganz gesund, nur symptomfrei.";
+  }
+  if (symptomfrei && date > todayIsoZurich()) {
+    return `NICHTS eingetragen: symptomfrei gilt nicht im Voraus (${date}). Frag am Tag selbst nach.`;
+  }
+  if (gesetzt.length === 0 && !fluss && !morgenCheck && !hatSymptome && !symptomfrei && !arztAbgeklaert) {
     // Der Schlaf war das Einzige und wurde als Kopie abgelehnt: dann ist DAS
     // die Antwort. "Ohne mindestens einen Wert" waere hier irrefuehrend — es
     // kam ja einer, er war nur schon da.
     if (schlafAbgelehnt) return schlafAbgelehnt;
     if (unbekanntHinweis) return `${unbekanntHinweis} Nimm den passenden Namen oder frag nach.`;
-    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items, Symptome oder Zyklus) gibt es nichts einzutragen.";
+    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items, Symptome, Entwarnung oder Zyklus) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
     if (!istPlausibel(key, value)) {
@@ -423,16 +527,55 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     }
   }
 
+  // ── EINE KRANKHEIT, DIE VORBEI IST (25.12.2026) ──
+  // Seit R-129 fragt der Coach selbst «warst du zuletzt krank?». «Vor drei Wochen, ja» waere als Symptom
+  // ohne Ende eine offene Krankheit, und der Plan von heute stuende still. Darum zuerst das Ende. Bis drei
+  // Tage zurueck kann es noch dasselbe sein wie heute, da gilt die Sperre sofort.
+  const heute = todayIsoZurich();
+  const tageHer = tageZwischenIso(date, heute);
+  if (hatSymptome && tageHer > SYMPTOMFREI_TAGE + 1) {
+    const [bisher, damit] = await Promise.all([
+      ladeKrankheitsLage(userId, heute),
+      ladeKrankheitsLage(userId, heute, { dazu: [{ date, tagesDetail: { symptome: symptomeNeu } }] }),
+    ]);
+    if (!bisher.offenSeit && damit.offenSeit) {
+      return (
+        `NICHTS eingetragen: der ${date} liegt ${tageHer} Tage zurueck, und wie es weiterging, steht nirgends. ` +
+        "Ist es vorbei, trag ZUERST symptomfrei mit dem ersten Tag ohne Beschwerden ein und danach diese Symptome nochmals; hat er den Tag nicht genannt, frag ihn, seit wann er wieder gesund ist. " +
+        "Ist es noch da, trag sie zuerst fuer heute ein und danach fuer diesen Tag."
+      );
+    }
+  }
+
   // Ein zweites Symptom am selben Tag ergaenzt das erste: der Upsert nimmt das
   // Tagesdetail als Ganzes, also erst das schon Eingetragene dazunehmen.
   let tagesDetail: TagesDetail | null = null;
-  if (hatSymptome) {
-    const alt = await leseManuellesTagesDetail(userId, date);
-    const symptome: Record<string, number> = { ...(alt?.symptome ?? {}) };
-    for (const [name, stufe] of Object.entries(symptomeNeu)) symptome[name] = Math.max(symptome[name] ?? 0, stufe);
-    tagesDetail = { ...(alt ?? {}), symptome };
+  if (hatSymptome || symptomfrei || arztAbgeklaert) {
+    tagesDetail = { ...((await leseManuellesTagesDetail(userId, date)) ?? {}) };
+    if (hatSymptome) {
+      const symptome: Record<string, number> = { ...(tagesDetail.symptome ?? {}) };
+      for (const [name, stufe] of Object.entries(symptomeNeu)) symptome[name] = Math.max(symptome[name] ?? 0, stufe);
+      tagesDetail.symptome = symptome;
+      // Morgens gesund gemeldet, abends doch wieder Husten: das Spaetere gilt.
+      delete tagesDetail.symptomfrei;
+      delete tagesDetail.gesundGemeldetAm;
+    }
+    if (symptomfrei) tagesDetail.symptomfrei = true;
+    // Wann er es GESAGT hat, steht beim heutigen Tag, auch wenn er seit drei Tagen gesund ist:
+    // daran haengt die Freigabe nach 48 Stunden (lib/krankheit.ts).
+    if (symptomfrei && date === heute) tagesDetail.gesundGemeldetAm = new Date().toISOString();
+    if (arztAbgeklaert) tagesDetail.arztAbgeklaert = true;
   }
 
+  const vorher = symptomfrei || arztAbgeklaert ? await ladeKrankheitsLage(userId, heute) : null;
+  // Seine Angaben auf einer Skala: passt eine nicht zum Rest, zaehlt sie erst nach seiner Bestaetigung (R-130).
+  // Nennt er sie nochmals, waehrend sie offen ist, ist das die Bestaetigung. Nachtraege von frueher wirken
+  // auf nichts mehr und werden nicht hinterfragt.
+  const angaben: MorgenKartenSchluessel[] =
+    date >= shiftIsoDate(heute, -STARTWERTE.morgenPruefung.signalGiltTage)
+      ? [...(fields.stressScore != null ? (["stress"] as const) : []), ...(["muedigkeit", "muskelkater", "motivation"] as const).filter((f) => morgenCheck?.[f] != null)]
+      : [];
+  const offenVorher = angaben.length > 0 ? await offeneAngaben(userId, date) : [];
   await addManualHealthMetric(userId, {
     date,
     ...fields,
@@ -440,6 +583,18 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     ...(morgenCheck ? { morgenCheck } : {}),
     ...(tagesDetail ? { tagesDetail } : {}),
   });
+  const offen = angaben.length > 0 ? ((await pruefeAngabenDesTages(userId, date, angaben.filter((f) => offenVorher.includes(f)))).nachfrage ?? []).filter((f) => angaben.includes(f)) : [];
+  if (symptomfrei && date < heute) {
+    // Wusste niemand von der Krankheit, war auch nichts gesperrt: dann bestaetigt er die 48 Stunden von
+    // damals. An heute gehaengt, finge der Wiedereinstieg einer laengst vergangenen Krankheit heute an.
+    const damals = shiftIsoDate(date, SYMPTOMFREI_TAGE);
+    const am = vorher?.zustand === "frei" && damals < heute ? damals : heute;
+    const jenes = (await leseManuellesTagesDetail(userId, am)) ?? {};
+    // Steht fuer diesen Tag noch ein Symptom da, hat er sich nicht gesund gemeldet.
+    if (Object.keys(jenes.symptome ?? {}).length === 0) {
+      await addManualHealthMetric(userId, { date: am, tagesDetail: { ...jenes, gesundGemeldetAm: new Date().toISOString() } });
+    }
+  }
   revalidatePath("/");
   revalidatePath("/analytics");
 
@@ -473,30 +628,79 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   if (hatSymptome) {
     teile.push(Object.entries(symptomeNeu).map(([name, stufe]) => `${name} (${STUFE_TEXT[stufe] ?? stufe})`).join(", "));
   }
-  const krankheitsHinweis = hatSymptome ? ` ${await krankheitsFolge(userId, Object.keys(symptomeNeu))}` : "";
+  // Gesund und abgeklaert sind keine Werte: ohne einen solchen faellt der Satz zu Readiness weg.
+  // Was auf seine Bestaetigung wartet, zaehlt noch nicht: dann steht nur die Rueckfrage da.
+  const zaehltMit = offen.length > 0 ? ` ${morgenNachfragen(offen)}` : teile.length > 0 ? " Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit." : "";
+  if (symptomfrei) teile.push("wieder gesund (symptomfrei)");
+  if (arztAbgeklaert) teile.push("Beschwerden ärztlich abgeklärt");
+  const krankheitsHinweis =
+    hatSymptome || symptomfrei || arztAbgeklaert ? ` ${await krankheitsFolge(userId, { namen: Object.keys(symptomeNeu), symptomfrei, arztAbgeklaert, vorher })}` : "";
   const unbekannt = unbekanntHinweis ? ` ${unbekanntHinweis}` : "";
-  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${krankheitsHinweis}${hinweis}${schlafHinweis}${unbekannt}`;
+  return `Für ${date} eingetragen: ${teile.join(", ")}.${zaehltMit}${krankheitsHinweis}${hinweis}${schlafHinweis}${unbekannt}`;
 }
 
 /**
- * Was die eingetragenen Symptome fuer das Training heissen — aus derselben
- * Rechnung wie Kontext und Sperre (krankheitAus ueber die zusammengefuehrten
- * Tage), nicht aus einer zweiten Fassung hier.
+ * Was der Eintrag fuer das Training heisst — aus derselben Rechnung wie Kontext
+ * und Sperre (lib/krankheit.ts), nicht aus einer zweiten Fassung hier.
  */
-async function krankheitsFolge(userId: string, namen: string[]): Promise<string> {
-  const lage = krankheitAus(await getHealthMetrics(userId, 3), todayIsoZurich());
-  const arzt = namen.some((n) => ARZT_SYMPTOME.has(n))
-    ? " Brust-, Atem- oder Herzbeschwerden: rate ihm ausdruecklich zur aerztlichen Abklaerung, bevor er wieder trainiert."
-    : "";
-  if (lage.lage === "unterhalb") {
-    return (
-      `Krankheitszeichen unterhalb des Halses: die Sperre bietet ab jetzt fuer jede Einheit einen Ruhetag an, bis 48 h symptomfrei — ` +
-      `fruehestens am ${lage.freiAb} wieder locker einsteigen, wenn er bis dahin keine Symptome mehr hat. Sag ihm das, biete an, die naechsten Tage im Plan ` +
-      `anzupassen, und frag vor dem Wiedereinstieg nach den Symptomen (bestehen sie noch, trag sie fuer den Tag erneut ein).${arzt}`
+async function krankheitsFolge(
+  userId: string,
+  e: { namen: string[]; symptomfrei: boolean; arztAbgeklaert: boolean; vorher: KrankheitsLage | null },
+): Promise<string> {
+  const heute = todayIsoZurich();
+  const lage = await ladeKrankheitsLage(userId, heute);
+  const saetze: string[] = [];
+  if (e.arztAbgeklaert) {
+    saetze.push('Der Rat zur Abklaerung faellt weg. Steht dazu ein Warnzeichen unter "## Beschwerden", schliess es mit manage_injury.');
+  }
+  if (e.symptomfrei && lage.offenSeit) {
+    saetze.push(
+      `ACHTUNG, die Krankheit bleibt offen: nach diesem Tag steht noch ${lage.symptome.join(", ")}. ` +
+        `Frag, seit wann er wirklich keine Symptome mehr hat, und trag symptomfrei mit diesem Datum ein.`,
+    );
+  } else if (e.symptomfrei && lage.zustand === "freigabeOffen") {
+    saetze.push(
+      `Gesund gemeldet, aber noch NICHT freigegeben: der Plan bleibt gesperrt, bis er nach 48 beschwerdefreien Stunden Ja sagt. Frag ihn am ${lage.einstieg?.ab ?? "uebernaechsten Tag"} danach und trag sein Ja nochmals mit symptomfrei ein. ` +
+        "Sag ihm das in einem Satz mit dem Tag; danach steigt er gestuft wieder ein.",
+    );
+  } else if (e.symptomfrei) {
+    saetze.push(lage.text ? `Freigegeben. ${lage.text}` : "Damit ist nichts mehr offen, die Sperre ist weg.");
+  } else if (lage.lage === "unterhalb") {
+    saetze.push(
+      `Krankheitszeichen unterhalb des Halses: kein Training, bis er 48 Stunden beschwerdefrei ist und das bestaetigt — ` +
+        `fruehestens am ${lage.freiAb} wieder locker einsteigen, wenn er bis dahin keine Symptome mehr hat. Sag ihm das.`,
+    );
+  } else if (lage.lage === "oberhalb") {
+    saetze.push(
+      `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, nichts Hartes${lage.offenSeit ? ", bis er 48 Stunden beschwerdefrei ist und das bestaetigt" : ", heute und morgen"}.`,
     );
   }
-  if (lage.lage === "oberhalb") {
-    return `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, harte Einheiten stuft die Sperre heute und morgen herab.${arzt}`;
+  // Von frueher erzaehlt und mit Ende: die Tage stehen in den Daten, gesperrt ist nichts mehr.
+  if (lage.lage === "keine" && e.namen.length > 0) {
+    if (lage.text) saetze.push(lage.text);
+    else if (!e.namen.some((n) => ARZT_SYMPTOME.has(n))) saetze.push("Das ist vorbei: am Plan aendert es nichts.");
   }
-  return arzt.trim();
+  if (lage.offenSeit && !e.symptomfrei) {
+    saetze.push("Das bleibt offen, bis er sagt, dass er wieder gesund ist — dann traegst du symptomfrei ein. Frag morgen kurz nach, wenn er sich nicht meldet.");
+  }
+  // Aus der Lage; ein nachgetragenes Zeichen ohne offene Krankheit behaelt den Rat trotzdem.
+  if (lage.arztOffen.length > 0 || (!lage.offenSeit && e.namen.some((n) => ARZT_SYMPTOME.has(n)))) {
+    saetze.push("Brust-, Atem- oder Herzbeschwerden: rate ihm ausdruecklich zur aerztlichen Abklaerung, bevor er wieder trainiert.");
+  }
+  // Der Plan folgt sofort (lib/krankheitAblauf.ts): nicht das Modell stellt ihn um. Dynamisch,
+  // weil das Plan-Netz ueber den Neuaufbau an der Werkzeug-Kette haengt.
+  try {
+    const { setzeKrankheitDurch, freigegeben } = await import("./krankheitAblauf");
+    const ersetzt = await setzeKrankheitDurch(userId, { heute, lage });
+    if (ersetzt.length > 0) saetze.push(`Im Plan schon umgestellt: ${ersetzt.join("; ")}. Sag ihm das in einem Satz; mit edit_planned_workouts ist dafuer nichts mehr zu tun.`);
+    if (e.vorher && freigegeben(e.vorher, lage)) {
+      const { deferPlanRegeneration } = await import("./plan");
+      deferPlanRegeneration(userId, "Krankheit: freigegeben");
+      saetze.push("Der Plan wird jetzt mit dem Wiedereinstieg neu aufgebaut; das dauert ein paar Minuten.");
+    }
+  } catch (err) {
+    // Die Planpflege holt beides nach (setzeKrankheitDurch, planRefreshNeed).
+    console.error(`log_health_metric ${userId}: Plan folgt der Krankheit nicht sofort:`, err);
+  }
+  return saetze.join(" ");
 }

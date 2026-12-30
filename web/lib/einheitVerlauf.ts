@@ -11,7 +11,7 @@
  * Zeichnen verworfen. Nur die Apple-Health-Einheiten tragen ihn schon in der
  * Datenbank (activities.workout_series).
  *
- * Rein und ohne Netz: die drei Leser nehmen die Antwort so, wie der Anbieter
+ * Rein und ohne Netz: die Leser nehmen die Antwort so, wie der Anbieter
  * sie schickt, und `kurvenAusVerlauf` rechnet daraus die Kurven. Geholt wird
  * in lib/einheitBildAblauf.ts.
  */
@@ -115,41 +115,13 @@ export function verlaufAusGarmin(payload: unknown, gesamtSek?: number | null): V
   });
 }
 
-// ── Strava ──────────────────────────────────────────────────────────────────
-
-/**
- * Stravas Streams (/activities/{id}/streams, key_by_type=true). Beide Formen,
- * die die Schnittstelle kennt, werden gelesen: das Objekt je Typ und die
- * Liste mit `type` — welche kommt, haengt allein am Parameter.
- * velocity_smooth ist in m/s, altitude in Metern, time in Sekunden seit Start.
- */
-export function verlaufAusStrava(antwort: unknown): Verlauf | null {
-  const reihen: Record<string, unknown[]> = {};
-  if (Array.isArray(antwort)) {
-    for (const s of antwort) if (istObj(s) && typeof s.type === "string" && Array.isArray(s.data)) reihen[s.type] = s.data;
-  } else if (istObj(antwort)) {
-    for (const [k, s] of Object.entries(antwort)) if (istObj(s) && Array.isArray(s.data)) reihen[k] = s.data;
-  }
-  const zeit = reihen.time;
-  if (!zeit || zeit.length < 2) return null;
-  const lies = (name: string, pruefe: (v: unknown) => number | null): Reihe | null =>
-    reihen[name] ? hatWerte(zeit.map((_, i) => pruefe(reihen[name][i]))) : null;
-  return sortiert({
-    sek: zeit.map((v) => imBereich(v, 0, Number.MAX_SAFE_INTEGER)),
-    puls: lies("heartrate", puls),
-    tempo: lies("velocity_smooth", tempo),
-    watt: lies("watts", watt),
-    hoehe: lies("altitude", hoehe),
-  });
-}
-
 // ── Apple Health ────────────────────────────────────────────────────────────
 
 /**
  * Der gespeicherte Verlauf der Sync-App. `distance` ist die Strecke JE
  * Zeitscheibe (lib/healthkit/workoutDetail.ts summiert sie zu Runden), die
- * Geschwindigkeit also Strecke durch Scheibenlaenge. Eine Hoehenreihe liefert
- * die Sync-App nicht.
+ * Geschwindigkeit also Strecke durch Scheibenlaenge. Eine Hoehenreihe haben nur
+ * Einheiten aus einer Datei der Uhr (lib/corosFit.ts), die Sync-App liefert keine.
  */
 export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf | null {
   if (!v || !(v.schrittSek > 0) || !istObj(v.reihen)) return null;
@@ -171,7 +143,7 @@ export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf |
     puls: lies("heartRate", puls),
     tempo: lies("distance", tempo, (m) => m / v.schrittSek),
     watt: lies("power", watt),
-    hoehe: null,
+    hoehe: lies("altitude", hoehe),
   };
 }
 

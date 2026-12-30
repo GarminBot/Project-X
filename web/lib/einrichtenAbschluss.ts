@@ -29,6 +29,7 @@ import {
   confirmNotification,
   getActivities,
   getAthleteProfile,
+  getCoachMessages,
   getMemoryEntries,
   getRaces,
   getUserName,
@@ -39,6 +40,9 @@ import { QUELLE_ONBOARDING } from "./einrichtenGesundheit";
 import { vorname as vornameAus } from "./vorname";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { antwortZuerst } from "./antwortZuerst";
+import { durchsVorliebenTor } from "./gespraechsStand";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 
 export const WILLKOMMEN_ART = "willkommen";
 export const WILLKOMMEN_SCHLUESSEL = "einmal";
@@ -81,7 +85,9 @@ export type Fakten = {
 };
 
 const ANBIETER: Record<string, string> = {
-  strava: "Strava",
+  // Der Coach bekommt von Strava nichts (lib/stravaGrenze.ts) — ohne den Zusatz
+  // verspraeche die erste Nachricht, dass er die Einheiten liest.
+  strava: "Strava (nur zum Ansehen fuer ihn, du bekommst davon keine Daten)",
   garmin: "Garmin",
   whoop: "WHOOP",
   oura: "Oura",
@@ -228,6 +234,9 @@ export async function sendeWillkommen(userId: string, vorname: string): Promise<
     const profile = await getAthleteProfile(userId);
     const routing = await routeFuerAthlet(userId, "proaktiv-kurz", undefined, { fremdErlaubt: true });
     if (schluesselVorhanden(routing.model)) {
+      // Hat er vor dem Abschluss schon geschrieben, kennt auch diese Nachricht das Gespraech (R-141).
+      const vorher = jungerVerlauf(await getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen).catch(() => []));
+      const verlaufBlock = vorher.length > 0 ? `${renderProaktivVerlauf(vorher, profile.timezone)}\n\n` : "";
       const frist = new AbortController();
       const timer = setTimeout(() => frist.abort(), WILLKOMMEN_FRIST_MS);
       try {
@@ -246,7 +255,7 @@ export async function sendeWillkommen(userId: string, vorname: string): Promise<
             stilSuffix(stilFuer(profile)) +
               "\n- Dies ist deine erste Nachricht nach der Einrichtung. Sie steht im Chat und geht, falls verknuepft, per Messenger raus.",
           ),
-          inhalt: [{ art: "text", text: `## Faktenblock\n${baueFaktenblock(fakten)}\n\n${WILLKOMMEN_ANWEISUNG}` }],
+          inhalt: [{ art: "text", text: `${verlaufBlock}## Faktenblock\n${baueFaktenblock(fakten)}\n\n${WILLKOMMEN_ANWEISUNG}` }],
           signal: frist.signal,
         });
         merkeTokenSpur(userId, WILLKOMMEN_ART, leseVerbrauch(antwort.usage));
@@ -262,11 +271,12 @@ export async function sendeWillkommen(userId: string, vorname: string): Promise<
   } catch (err) {
     console.error(`Willkommensnachricht ${userId}: Modellaufruf fehlgeschlagen — Rueckfalltext:`, err);
   }
-  if (!text) text = willkommenRueckfall(fakten.coachName);
+  text = await durchsVorliebenTor(userId, text || willkommenRueckfall(fakten.coachName));
 
   // Persistieren, dann zustellen. Ein Fehler beim Speichern ist ein Fehler
   // beim Speichern — die Reservierung bleibt, ein zweiter Klick schickt nicht
   // nochmal.
+  await antwortZuerst(userId);
   try {
     await addCoachMessage(userId, "assistant", text);
   } catch (err) {

@@ -6,15 +6,15 @@ titel: Geräte
 
 ## Brauche ich eine Uhr? [start]
 
-Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und andere Erholungswerte, und damit ein Teil der Überlastungs-Erkennung. Trainings kannst du über Strava, Apple Health oder von Hand im Chat erfassen; die Belastung wird dann über dein Empfinden nach dem Training gerechnet — dafür ist Sniixx ausgelegt. Mit Uhr ist die Einschätzung genauer.
+Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und andere Erholungswerte, und damit ein Teil der Überlastungs-Erkennung. Trainings kannst du über Apple Health oder von Hand im Chat erfassen; die Belastung wird dann über dein Empfinden nach dem Training gerechnet — dafür ist Sniixx ausgelegt. Mit Uhr ist die Einschätzung genauer.
 
 ## Welche Geräte funktionieren heute? [start]
 
-{{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
+{{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bei Strava sind die Plätze begrenzt und zurzeit alle vergeben; der Coach nutzt Strava-Daten nicht. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
 
-## Warum läuft Garmin ohne Partnerschaft mit Garmin?
+## Wie verbinde ich Garmin? [start]
 
-Garmin vergibt seinen Entwicklerzugang nur an Partner, und die Bewerbung ist seit Monaten offen. Sniixx meldet sich deshalb mit deinem Benutzernamen und Passwort bei Garmin an — wie die Garmin-App. Das Passwort wird nie gespeichert, nur die Sitzung, verschlüsselt; die Anmeldung in zwei Schritten wird unterstützt. Ehrlich dazu: Garmin könnte diesen Zugang sperren. Dann bliebe Strava als Weg für deine Trainings.
+Mit deinem Garmin-Konto: Du meldest dich direkt bei Garmin an und bestimmst dort, was Sniixx bekommt. Dein Passwort sieht Sniixx nie. Danach kommen neue Trainings und deine Nacht von selbst, sobald deine Uhr synchronisiert hat. Daten kommen ab dem Tag, an dem du verbindest, ältere Einheiten kommen nicht mit. Trennen kannst du jederzeit, in Sniixx oder bei Garmin.
 
 ## Was ist mit der Apple Watch?
 

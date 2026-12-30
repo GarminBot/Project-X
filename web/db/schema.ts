@@ -27,6 +27,7 @@ import { sql } from "drizzle-orm";
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
 import type { Streckenprofil } from "@/lib/gpx";
 import type { Route } from "@/lib/route";
+import type { GedaechtnisArt, GedaechtnisUrheber } from "@/lib/engines/gedaechtnisStruktur";
 
 /**
  * Wer der Athlet ist — aber NICHT, wie er sich ausweist.
@@ -201,6 +202,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // lib/essensvorschlag.ts; der Default ist das Verhalten vom 30.10., damit
   // kein bestehendes Konto etwas merkt (tests/essenHinweise.test.mjs).
   essenHinweise: text("essen_hinweise").notNull().default("zaehlt"),
+  /** Was er in keinem Text des Coachs lesen will: Trinkmengen, Emojis (R-136, lib/textVorlieben.ts). */
+  textVorlieben: jsonb("text_vorlieben").$type<TextVorliebe[]>(),
   // Wirkt noch nirgends: die Verdrahtung ist Phase 5 und bewusst die letzte,
   // weil sie als einzige der drei Achsen die Trainingswissenschaft beruehrt.
   // Sie verschiebt dann nur die Position INNERHALB der Baender, die das
@@ -219,6 +222,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // finden. Abschalten geht dort weiterhin mit einem Klick.
   morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(true),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
+  /** Spaetester Zeitpunkt (HH:MM, seine Zone): dann geht der Bericht auch ohne die Nacht (R-143). null = Vorgabe. */
+  morningBriefingLatest: text("morning_briefing_latest"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
   // Zeitstempel des letzten AUTOMATISCHEN Hintergrund-Durchlaufs
   // (app/api/cron/activity-check). Bewusst getrennt von
@@ -303,6 +308,15 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * haengen deshalb am VERSUCH, das Alter des Plans am ERFOLG.
    */
   planLastAttemptAt: timestamp("plan_last_attempt_at", { withTimezone: true }),
+  /**
+   * Welchen Stand die letzte Umplanung EINER Woche gelesen hat (lib/umplanungAblauf.ts, Migration 0135).
+   *
+   * Eine eigene Spalte, weil sie nur diese Woche ansieht: rueckte sie plan_last_regenerated_at vor, galte
+   * ein wartender Neuaufbau («neues Rennen», «im Gespraech angepasst») als erledigt, den niemand gemacht
+   * hat, und der Makro-Ausblick zaehlte ab der falschen Woche. Wann zuletzt ueberhaupt geplant wurde, sagt
+   * zuletztGeplantAm (lib/planFenster.ts). null = noch nie.
+   */
+  planUmgeplantAm: timestamp("plan_umgeplant_am", { withTimezone: true }),
   /**
    * Wann sich zuletzt eine Grundeinstellung geaendert hat, die den GANZEN Plan
    * entwertet: Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel.
@@ -577,6 +591,26 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // (pflegeErholung), hoechstens einmal am Tag; gelesen ueber erholungWirksam, das einen
   // Stand ueber 14 Tage alt nicht mehr gelten laesst. NULL = nie gerechnet.
   erholung: jsonb("erholung").$type<ErholungEintrag>(),
+  // ── DIE LAUFENDE MASSNAHME AUS DER LASTPRUEFUNG (lib/massnahmeHorizont.ts, R-128, 25.12.2026) ──
+  //
+  // Hat die Pruefung einmal Umfang herausgenommen, gilt das sieben Tage und wiederholt sich in
+  // dieser Zeit nicht. Geschrieben NUR von lib/lastpruefungAblauf.ts; gelesen vom Coach (Kontext),
+  // vom Netz im Neuaufbau und vom Ablauf selbst. NULL = noch nie.
+  lastMassnahme: jsonb("last_massnahme").$type<LastMassnahme>(),
+  // ── DER LANGZEITWERT FUER RUHEPULS UND HRV (lib/langzeitBasis.ts, R-129, 25.12.2026) ──
+  //
+  // Der Schnitt der letzten vier Wochen gegen den besten des letzten halben Jahres, dazu die eine
+  // Nachricht, die deswegen hinausging. Geschrieben NUR von der Planpflege (lib/langzeitPflege.ts),
+  // am Mittag; gelesen vom Coach (Kontext) und von der Analyse-Seite. NULL = nie gerechnet.
+  langzeitBasis: jsonb("langzeit_basis").$type<LangzeitEintrag>(),
+  // ── DIE AUFNAHME NEUER ATHLETEN (lib/aufnahme.ts, lib/kalibrierung.ts, 26.12.2026) ──
+  //
+  // Nur, was sonst nirgends hingehoert: die Rolle der Zweitsportart, Trainer ja oder nein, die
+  // Beschwerden der letzten sechs Monate als ja/nein (der Text steht im Gedaechtnis), der erfragte
+  // Umfang, die Nachfragen und was in der Kalibrierphase geschah. `ab` ist die Marke «neues Konto»:
+  // NULL oder ohne `ab` heisst, das Konto war vor dem Einschalten eingerichtet. Dann gilt kein Tor,
+  // keine Einschraenkung, keine Frage. Geschrieben ueber lib/repo.ts aendereAufnahme.
+  aufnahme: jsonb("aufnahme").$type<AufnahmeEintrag>(),
   // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts, 17.11.2026) ─────────
   //
   // Ob an einem Datum die Hauptsportart moeglich ist (MX: Strecke, Wetter, Motorrad,
@@ -737,6 +771,12 @@ export type EssplanGrundlage = {
    * vor dem 28.09.2026).
    */
   personen?: number;
+  /**
+   * Woher die Messwerte stammen, aus denen er entstand: Gewicht, Naechte und
+   * Einheiten (Typ Quellen in lib/garminNennung.ts). Seite und PDF nennen Garmin
+   * daraus. Fehlt bei Plaenen vor dem 23.12.2026.
+   */
+  quellen?: { garmin: string[]; andere: boolean };
 };
 
 export type WakeState = {
@@ -760,6 +800,8 @@ export type WakeState = {
   gemeldetStunden?: number | null;
   /** Wann diese Meldung rausging (ISO) — nur fuer die Diagnose. */
   gemeldetAm?: string | null;
+  /** true = der Bericht ging ohne die Nacht raus; kommt sie noch, wird sie einmal nachgereicht (lib/nachtNachreichen.ts). */
+  ohneNacht?: boolean;
   /** true = die Korrektur fuer diesen Tag ist bereits raus. */
   korrekturGesendet?: boolean;
 };
@@ -981,6 +1023,12 @@ export type WatchSingleStep = {
   // ältere DB-Zeilen abdeckt.
   durationMinutes?: number;
   distanceMeters?: number;
+  /**
+   * Der Schritt endet erst auf Tastendruck (Lap, am Schluss Stopp): das Rennen mit Zielpace, die Stationen am
+   * HYROX (lib/renntag.ts). Eine Dauer oder Distanz daneben ist nur der Ersatz fuer Geraete, die das nicht
+   * koennen; bildeAb (lib/uhr/abbildung.ts) nimmt eines von beiden weg.
+   */
+  offen?: true;
   target?: WatchStepTarget;
   /**
    * Kraft: Wiederholungen je Satz. Garmin beendet den Schritt dann nach
@@ -999,6 +1047,12 @@ export type WatchSingleStep = {
   uebung?: string;
   /** Kraft/Core/HIIT/Yoga: kurzer Ausfuehrungshinweis ohne die Zahlen ("Knie über den Zehen"). */
   hinweis?: string;
+  /**
+   * Nur im Koppeltraining (lib/uhr/koppel.ts): die Sportart dieses Schritts,
+   * wenn sie von WatchPlan.sport abweicht. Fehlt sie, gilt die der Einheit —
+   * so bleibt jede Einheit mit einer Sportart, wie sie war.
+   */
+  sport?: WatchSport;
 };
 // Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
 // WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
@@ -1195,7 +1249,7 @@ export type SkelettWochenregel = {
    * sondern ein Zeitraum (ab, bis, grund; 4-12 Wochen), in dem das Blockmodell gilt.
    */
   typ: "kraft" | "qualitaet" | "vo2max" | "sport" | "block";
-  /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
+  /** Nur bei typ "sport": welche Sportart — die SPORTS-Kennung ("radsport") oder sein Wort ("Rudern", lib/freieSportart.ts). */
   sport?: string;
   /**
    * Nur bei typ "sport": "wenn es drin liegt" (Entscheid vom 17.11.2026). Eingeplant an einem
@@ -1235,6 +1289,12 @@ export type FundamentEintrag = {
   entscheid?: { seit: string; grund: string } | null;
   /** Das Ende. Danach gilt die regulaere Steuerung. */
   ende?: { am: string; grund: "kriterien" | "entscheid" | "ohne-antwort" | "athlet" | "betreiber" | "level" } | null;
+  /**
+   * Bis zu diesem Tag ist keine Luecke in den Aufzeichnungen eine Pause: er hat gesagt, er habe
+   * trainiert, nur nicht aufgezeichnet. Gilt fuer die Fundamentphase und den kurzen Wiedereinstieg
+   * (lib/wiedereinstieg.ts). Eine Luecke danach zaehlt wieder.
+   */
+  ohnePauseBis?: string | null;
 };
 
 /**
@@ -1254,6 +1314,12 @@ export type BeschwerdeMeldung = {
   stufe: BeschwerdeStufe | "frei";
   /** Schmerz bei Belastung, 0–10. */
   schmerzBelastung?: number;
+  /**
+   * Hat der Athlet die Zahl selbst genannt? (R-146, lib/wertBeleg.ts) Fehlt es, ist die Herkunft
+   * unbekannt: bis zum 23.12.2026 trug der Coach auch geschaetzte Werte ein. Dann zitiert er sie
+   * nie als Angabe des Athleten.
+   */
+  urheber?: "athlet";
   /** Am Morgen nach der Belastung gegenueber dem Vortag. */
   morgenDanach?: "besser" | "gleich" | "schlechter";
   /** Ist der Alltag (Gehen, Treppen) schmerzfrei? */
@@ -1298,10 +1364,94 @@ export type Beschwerde = {
   testAb?: string;
   /** An diesem Tag ging die Empfehlung zur Abklaerung hinaus (einmal je Beschwerde). */
   abklaerungEmpfohlenAm?: string;
+  /** Wie oft die Stelle bis zu diesem Eintrag zurueckkam (lib/beschwerdeRueckkehr.ts rechnet es aus dem Verlauf). */
+  rueckfaelle?: number;
+  /** Seit diesem Tag wartet die Intensitaet auf eine Abklaerung (zweiter Rueckfall innert 8 Wochen). */
+  abklaerungOffenSeit?: string;
+  /** An diesem Tag hat der Athlet die Abklaerung durch eine Fachperson bestaetigt, mit dem Ergebnis in seinen Worten. */
+  abgeklaertAm?: string;
+  abgeklaertText?: string;
+  /** Der laengste Lauf in den Wochen vor der Verletzung, in Minuten — bis dorthin fuehrt der Wiederaufbau. */
+  laengsteVorherMin?: number;
 };
+
+/** Worueber eine feste Regel spricht (lib/festeRegeln.ts). */
+export type RegelEinheit = "kraft" | "beinkraft" | "hart" | "lang" | "lauf" | "rad" | "schwimmen" | "mx" | "fussball" | "training";
+/** Wo die Einheit gegenueber dem Bezug nie steht. */
+export type RegelLage = "selberTag" | "tagDavor" | "tagDanach";
+
+/** Wonach eine Einheit gesteuert wird (lib/fuehrendeVorgabe.ts). */
+export type VorgabeGroesse = "puls" | "tempo" | "watt" | "gefuehl";
+
+/** Ein Zeitfenster in seiner Woche: an diesen Tagen (sonst an allen), von wann bis wann ("HH:MM", Ortszeit). */
+export type RegelFenster = { tage?: Wochentag[]; abUhr?: string; bisUhr?: string };
+
+type SkelettRegelBasis = {
+  /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
+  id: string;
+  /** Kommt sie aus dem Plan seines Trainers? */
+  von?: "trainer";
+  /** Seit diesem Tag will er es anders als sein Trainer: die Regel gilt nicht mehr, steht aber als Abweichung da. */
+  ausgesetzt?: string;
+  /** Was der Athlet gesagt hat. */
+  wortlaut?: string;
+  /** Wann er es gesagt hat (YYYY-MM-DD). */
+  am?: string;
+  ab?: string;
+  bis?: string;
+};
+/**
+ * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
+ * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, Woerter, die in keiner Einheit
+ * vorkommen, die eine Groesse, nach der er eine Art von Einheit steuert (24.12.2026), wie viele
+ * Tage in Folge er etwas macht, dass nichts ohne Rueckfrage gekuerzt wird (R-127), oder wann er
+ * das Geraet dafuer hat (R-131): `wann` leer heisst gar nicht, `mit` und `ausser` nennen Geraete.
+ * `von`: die Regel kommt aus dem Plan seines Trainers.
+ */
+export type SkelettRegel =
+  | (SkelettRegelBasis & { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage })
+  | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit })
+  | (SkelettRegelBasis & { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart"; fuehrt: VorgabeGroesse })
+  | (SkelettRegelBasis & { art: "folge"; einheit: RegelEinheit; hoechstens: number; danach?: "ruhe" | "locker" })
+  | (SkelettRegelBasis & { art: "rueckfrage" })
+  | (SkelettRegelBasis & { art: "fenster"; einheit: RegelEinheit; mit?: string[]; ausser?: string[]; wann: RegelFenster[]; ort?: string });
+
+/** Wer eine Woche des Makroplans vorgibt. Fehlt es, haben Athlet und Coach sie im Gespraech abgemacht. */
+export type MakroUrheber = "trainer" | "athlet";
+
+/**
+ * Eine Woche des abgemachten Makroplans (lib/makroplan.ts): "KW 1: 8 h, 2 Fahrtage, Grundlage".
+ * Bis zum 22.12.2026 stand so ein Plan nur als Chatnachricht da und fiel nach vier Tagen aus
+ * dem Blick des Modells. Seit R-127 traegt sie auch den Plan eines Trainers.
+ */
+export type SkelettMakroWoche = {
+  /** Montag der Woche (YYYY-MM-DD). */
+  montag: string;
+  /** Trainingsstunden der Woche. */
+  stunden?: number;
+  /** Fahrtage (Motocross) der Woche. */
+  fahrtage?: number;
+  /** Die wichtigste Einheit der Woche, auf Wunsch mit Dauer und Wochentag. */
+  anker?: { art: RegelEinheit; minuten?: number; tag?: Wochentag };
+  /** Wie viele Einheiten je Art die Woche traegt. Motocross steht in `fahrtage`. */
+  anzahl?: Partial<Record<RegelEinheit, number>>;
+  von?: MakroUrheber;
+  /** "Grundlage", "Belastung", "Entlastung", "Taper" … in den Worten der Abmachung. */
+  schwerpunkt?: string;
+  notiz?: string;
+};
+
+/** Woran eine Woche vom Makroplan abweicht: eine seiner Zahlen, der Anker oder eine Folge-Regel (ihre Kennung). */
+export type MakroWas = "stunden" | "fahrtage" | "anker" | RegelEinheit | `folge-${RegelEinheit}`;
+/** Eine Abweichung, die der Athlet ausdruecklich so wollte. Der Plan bleibt daneben stehen. */
+export type MakroAbweichung = { montag: string; was: MakroWas; soll: number; ist: number; am: string; wortlaut?: string };
 
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
+  /** Feste Regeln des Athleten, siehe SkelettRegel. Optional lesen. */
+  festeRegeln?: SkelettRegel[];
+  /** Der abgemachte oder vorgegebene Makroplan, Woche fuer Woche. Optional lesen. */
+  makroplan?: { am: string; wochen: SkelettMakroWoche[]; abweichungen?: MakroAbweichung[] };
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
   ausfaelle?: SkelettAusfall[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */
@@ -1371,6 +1521,56 @@ export type ErholungEintrag = {
   hrvAbfallProzent: number | null;
   /** Zuerich-Datum der Rechnung. */
   am: string;
+};
+
+/** Was die Lastpruefung herausgenommen hat (athlete_profiles.last_massnahme, lib/massnahmeHorizont.ts). */
+export type LastMassnahme = {
+  /** Hat sie am Plan etwas geaendert? Nur dann sagt das Dashboard «weniger Umfang bis …». */
+  geaendert: boolean;
+  /** Zuerich-Datum, an dem die Pruefung angeschlagen hat. */
+  am: string;
+  /** Der letzte Tag, an dem sie gilt. */
+  bis: string;
+  /** Der Grund als Satz fuer den Athleten, mit der Zahl, die auch in der App steht. */
+  grund: string;
+  /** Was am Plan geaendert wurde, in Worten — auch, dass nichts zu aendern war. */
+  was: string;
+};
+
+/** Eine Vorliebe fuer die Texte des Coachs (athlete_profiles.text_vorlieben, lib/textVorlieben.ts). */
+export type TextVorliebe = "trinkmengen" | "emojis";
+
+/** Ein Vier-Wochen-Schnitt gegen den besten des letzten halben Jahres (lib/langzeitBasis.ts). */
+export type LangzeitWert = { jetzt: number; basis: number };
+
+/** Der Langzeitwert (athlete_profiles.langzeit_basis, lib/langzeitBasis.ts). */
+export type LangzeitEintrag = {
+  /** Zuerich-Datum der Rechnung. */
+  am: string;
+  /** null, wo die Tage mit einem Wert nicht reichen. */
+  ruhepuls: LangzeitWert | null;
+  hrv: LangzeitWert | null;
+  /** Der laufende Anlass: wann er darauf angesprochen wurde und mit welchen Zahlen. */
+  gemeldet: { am: string; ruhepuls: LangzeitWert | null; hrv: LangzeitWert | null } | null;
+};
+
+/** Die Aufnahme (athlete_profiles.aufnahme, lib/aufnahme.ts). Jeder Teil fehlt, solange er nicht beantwortet ist. */
+export type AufnahmeEintrag = {
+  /** ISO-Zeitpunkt des ersten Abschlusses mit den Pflichtfeldern. Fehlt er, ist es ein Bestandskonto. */
+  ab?: string;
+  /** Je Zweitsportart: will er dort besser werden, oder ist sie ein Ausgleich? */
+  rollen?: Record<string, "ernsthaft" | "ausgleich">;
+  /** Beschwerden oder laengere Krankheit in den letzten sechs Monaten. Nie der Text dazu. */
+  beschwerden?: { antwort: "nein" | "ja"; springen?: boolean; am: string };
+  trainer?: { ja: boolean; am: string };
+  /** Minuten je Woche und Sportart in den letzten vier Wochen, wie er sie schaetzt. */
+  umfang?: { minuten: Record<string, number>; am: string };
+  /** Wann er Laenge, Essen und Trinkmengen bestaetigt hat (die Werte stehen in ihren Spalten). */
+  vorliebenAm?: string;
+  /** Was der Coach schon nachgefragt hat: je Feld wann zuletzt und wie oft. */
+  fragen?: { feld: string; am: string; mal: number }[];
+  /** Die Kalibrierphase (lib/kalibrierung.ts): gesetzte Tests und die Zusammenfassung am Ende. */
+  kalibrierung?: { tests?: { sport: "lauf" | "rad"; datum: string; am: string }[]; zusammenfassungAm?: string };
 };
 
 /** Ein Tag, an dem die Hauptsportart moeglich ist oder nicht (athlete_profiles.verfuegbarkeit). */
@@ -1454,6 +1654,16 @@ export type WettkampfDaten = {
   };
   /** 16.5.5 / R-64: die vorab fixierten Entscheidungen. */
   taktik?: { punkte: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[]; fixiertAm: string };
+  /** R-155: was der Athlet fuer den Renntag selbst abgemacht hat (lib/renntag.ts). Fehlt etwas, gilt der Normalfall. */
+  renntag?: {
+    /** Was auf die Uhr kommt. Ohne Angabe nur das Einlaufen. */
+    uhr?: "einlaufen" | "zielpace" | "ganz" | "nichts";
+    /** Zielpace in Sekunden je Kilometer, `vonSek` ist das schnellere Ende. */
+    zielPace?: { vonSek: number; bisSek: number };
+    /** "HH:MM". Am Rennen gab es sonst keine Uhrzeit: races.date ist nur ein Tag. */
+    startzeit?: string;
+    gesetztAm: string;
+  };
 };
 
 /**
@@ -1532,9 +1742,44 @@ export type WatchPlan = {
    * fehlerhafte Struktur trotzdem auf die Uhr.
    */
   vereinfacht?: string;
+  /**
+   * Wer die Schritte gebaut hat (R-135): der Code aus dem Plantext (lib/uhr/bauplan.ts), oder ein Modell,
+   * wenn der Text dafuer nicht reicht. Gezaehlt auf /admin/technik. Fehlt bei Strukturen von vor dem 25.12.2026.
+   */
+  quelle?: "code" | "modell";
+  /** Die Schritte sind nur der Rahmen (Motocross, Renntag): was darin zu tun ist, steht im Text der Einheit. */
+  nurRahmen?: true;
+  /** Der Plan ist fuer einen Renntag gebaut (lib/renntag.ts): nur Einlaufen, nur das Rennen, oder alles. */
+  renntag?: "einlaufen" | "zielpace" | "ganz";
+  /** Name auf der Uhr, wenn er nicht der Titel der Einheit ist: dort steht nur das Einlaufen, im Plan das Rennen. */
+  titel?: string;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
+/**
+ * Ein Geraet und was es zeigt (lib/messbar.ts, R-125, seit dem 23.12.2026). `versatzProzent`:
+ * so viel weniger (−) oder mehr (+) zeigt es als der Leistungsmesser, an dem die Schwelle bestimmt ist.
+ */
+export type Geraet = {
+  sport: "rad" | "lauf";
+  name?: string;
+  ort?: "drinnen" | "draussen";
+  misst?: ("watt" | "tempo" | "puls_brustgurt" | "puls_handgelenk" | "kadenz" | "nichts")[];
+  versatzProzent?: number;
+  seit: string;
+};
+export type Pulsmessung = { womit: "brustgurt" | "handgelenk"; seit?: string };
+/** Ein neuer Schwellenwert, der auf eine Rueckfrage wartet (lib/schwellenPruefung.ts, seit dem 23.12.2026). */
+export type SchwelleOffen = {
+  wert: number;
+  /** Der Wert, der bis zur Klaerung gilt. Aendert er sich, ist die Frage erledigt. */
+  vorwert: number | null;
+  /** Wann die Frage entstand (ISO-Zeit): bestaetigen kann er erst mit einer Nachricht danach. */
+  seit: string;
+  quelle: "test" | "garmin" | "apple";
+  protokoll?: string;
+  grund: string;
+};
 export type PerformanceSettings = {
   ftpWatts?: number;
   lthrRide?: number;
@@ -1576,13 +1821,30 @@ export type PerformanceSettings = {
    * dass jeder Weg es loeschen muss. Fynns Delta vom 14.11.2026: pro Athlet dasselbe Protokoll.
    */
   ftpProtokoll?: { protokoll: string; wert: number };
-  paceProtokoll?: { protokoll: string; wert: number };
+  /** `faktor` seit dem 23.12.2026: womit gerechnet wurde. Ohne ihn galt beim 20-min-Lauftest noch 0.98. */
+  paceProtokoll?: { protokoll: string; wert: number; faktor?: number };
+  /** Neue Werte, die auf eine Rueckfrage warten, je Feld (lib/schwellenPruefung.ts). */
+  __offen?: Record<string, SchwelleOffen>;
+  /**
+   * Werte, die der Coach dem Athleten gegenueber selbst falsch genannt hat (lib/schwellenZweifel.ts,
+   * R-133 e): Feld -> der Wert, um den es ging, und der Tag. Mit einem neuen Wert oder seiner
+   * Bestaetigung (`__bestaetigt`) ist der Zweifel erledigt, ohne dass ihn jemand loescht.
+   */
+  __zweifel?: Record<string, { wert: number; am: string }>;
+  /** Was seine Geraete zeigen, samt Versatz (lib/messbar.ts). Gesetzt vom Coach auf seine Aussage. */
+  geraete?: Geraet[];
+  /**
+   * Womit er den Puls misst, je Sportart (lib/pulsPruefung.ts, R-130). Gesetzt vom Coach auf seine
+   * Aussage. Ein eigenes Feld, weil `geraete.misst` alles nennt, was ein Geraet zeigt: «Laufen mit
+   * Brustgurt» hiesse dort, dass er kein Tempo sieht. `seit` nur bei einem neuen Gurt.
+   */
+  pulsmessung?: { lauf?: Pulsmessung; rad?: Pulsmessung };
   /**
    * Die Tests mit Protokoll, aelteste zuerst, hoechstens zwoelf (lib/fortschrittspfad.ts): daran misst
    * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
    * nur vom Werkzeug fuer die Schwellen, wenn ein Wert aus einem Test mit Protokoll kommt.
    */
-  testVerlauf?: { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string }[];
+  testVerlauf?: { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string; faktor?: number }[];
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
@@ -1859,8 +2121,9 @@ export const activities = pgTable(
     distanceKm: real("distance_km").notNull().default(0),
     durationMin: integer("duration_min").notNull().default(0),
     /**
-     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert (Strava
-     * elapsed_time; duration_min ist dort moving_time). Nur fuer den Wochenumfang
+     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert. Bis zum
+     * 23.12.2026 fuellte sie nur Strava (elapsed_time); seither schreibt sie niemand
+     * (lib/stravaGrenze.ts), die Rechnung bleibt fuer eine Quelle, die sie kennt. Nur fuer den Wochenumfang
      * (lib/wochenumfang.ts umfangsMinuten): Stopps zaehlen bis zu einem Viertel der
      * Bewegungszeit mit, sonst sank der Plan eines Stadtfahrers Woche fuer Woche, weil die
      * Planzeile die ganze Dauer meint (Migration 0124, 17.11.2026). null = unbekannt.
@@ -1886,6 +2149,12 @@ export const activities = pgTable(
     // damit argumentiert (RPE-Trend als drittes Injury-Risk-Kriterium, 5.4).
     // Kommt vom Athleten selbst, über den Coach (log_training).
     rpe: integer("rpe"),
+    /**
+     * Woher das RPE stammt (R-146, Migration 0130, lib/rpePruefung.ts RpeQuelle): 'chat', 'knopf',
+     * 'uhr', 'app' oder 'bestaetigt'. Null = unbekannt (alles von vor dem 23.12.2026). Nur ein Wert,
+     * den der Athlet selbst genannt hat, darf der Coach als seine Angabe zitieren.
+     */
+    rpeSource: text("rpe_source"),
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),
@@ -1953,17 +2222,14 @@ export const activities = pgTable(
      * EINE Spalte fuer alle Quellen, aus demselben Grund wie die Watt-Spalten:
      * der einzige Leser ist berechneTdee (ueber lib/redsZufuhr.ts und
      * lib/nutritionStore.ts), und der ist quellen-agnostisch — "gemessen
-     * schlaegt geschaetzt" gilt fuer Strava genauso wie fuer Garmin.
-     *
-     * Strava liefert den Wert in DERSELBEN Detailantwort, aus der die Segmente
-     * kommen (lib/stravaSegments.ts); bis zum 07.09.2026 wurde er dort
-     * weggeworfen — jeder Athlet ohne Garmin rechnete deshalb mit der
-     * MET-Schaetzung, die an 25 echten Einheiten im Mittel 34 % daneben lag.
+     * schlaegt geschaetzt" gilt fuer Polar genauso wie fuer Garmin. Ohne Wert
+     * rechnet der Bedarf mit der MET-Schaetzung, die an 25 echten Einheiten im
+     * Mittel 34 % daneben lag. Von Strava holen wir ihn nicht (lib/stravaGrenze.ts).
      * Garmins Wert steht zusaetzlich im jsonb (garminDetail.kalorien) und wird
      * beim Detailabruf hierher gespiegelt; der Altbestand kam per Migration
      * 0091.
      *
-     * NICHT verwechseln mit Stravas `kilojoules` (mechanische Arbeit bei
+     * NICHT verwechseln mit `kilojoules` (mechanische Arbeit bei
      * Radfahrten mit Leistungsmesser) — das ist eine andere Groesse.
      */
     calories: integer("calories"),
@@ -2025,11 +2291,6 @@ export const activities = pgTable(
     //     Einheit in jeden Durchlauf und würde das Rate-Limit für alle
     //     anderen mit aufbrauchen.
     garminDetailAt: timestamp("garmin_detail_at", { withTimezone: true }),
-    // Strava-Segmente dieser Einheit. Nach demselben Muster wie garminDetail:
-    // die Werte aendern sich nach dem Training nicht mehr, also genau EINMAL
-    // holen und ablegen statt bei jeder Frage neu. Zwei Spalten aus demselben
-    // Grund wie oben — "noch nie versucht" und "versucht, nichts bekommen"
-    // sind verschiedene Zustaende.
     /**
      * MX-spezifische Messwerte dieser Einheit (R-55/R-56, 16.4.6/16.4.8):
      * Griffkraft je Hand, RPE-Subscores, gefahrener Baustein.
@@ -2038,11 +2299,14 @@ export const activities = pgTable(
      * eine eigene Spalte statt garmin_detail. Typ: MxMessung.
      */
     mxMessung: jsonb("mx_messung").$type<MxMessung>(),
+    // Seit dem 23.12.2026 schreibt und liest das niemand mehr (lib/stravaGrenze.ts).
+    // Die Spalten fallen mit einer spaeteren Migration: erst der Code, dann der Drop.
     stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
     stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
     /**
-     * Verlauf INNERHALB der Einheit aus HealthKit (Puls, Distanz, Leistung,
-     * Trittfrequenz je Zeitscheibe) — nur bei Quelle "Apple Health".
+     * Verlauf INNERHALB der Einheit (Puls, Distanz, Leistung, Trittfrequenz, Hoehe
+     * je Zeitscheibe): aus HealthKit, Health Connect oder der Datei der Uhr
+     * (Garmin, COROS).
      *
      * Haengt an der Aktivitaet und NICHT in healthkit_samples, weil er dort
      * dem Rohwert-Verfall unterlaege (ROH_FRIST_HOCHFREQUENZ_TAGE, heute 7):
@@ -2099,28 +2363,24 @@ export const activities = pgTable(
 );
 
 /**
- * Zeitreihen einer Einheit, wie die Sync-App sie aus HealthKit schneidet.
- * `reihen` ist nach Kennung geordnet ("heartRate", "distance", "power",
- * "cadence"); jede Reihe hat einen Eintrag je Zeitscheibe im Abstand
- * `schrittSek` ab `startAt`, null = keine Messung in dieser Scheibe.
+ * Zeitreihen einer Einheit, wie die Sync-App sie aus HealthKit schneidet oder
+ * lib/corosFit.ts sie aus der Datei der Uhr liest. `reihen` ist nach Kennung
+ * geordnet ("heartRate", "distance" in Metern je Scheibe, "power", "cadence",
+ * "altitude" in Metern ueber Meer); jede Reihe hat einen Eintrag je Zeitscheibe im
+ * Abstand `schrittSek` ab `startAt`, null = keine Messung in dieser Scheibe.
  */
 export type WorkoutVerlauf = {
   schrittSek: number;
   startAt: string;
   reihen: Record<string, (number | null)[]>;
+  /**
+   * Was die Uhr sonst noch laufend misst (Bodenkontakt, Schrittlaenge, Atmung ...,
+   * Kennungen in lib/fitWerte.ts), in einem groeberen Raster. Getrennt, damit die
+   * Leser von `reihen` nichts davon merken.
+   */
+  zusatz?: { schrittSek: number; reihen: Record<string, (number | null)[]> };
 };
 
-// ── Strava-Segmente einer Einheit (activities.stravaSegments) ───────────────
-//
-// Ein Segment ist ein von der Strava-Gemeinschaft definierter Streckenabschnitt
-// (ein Anstieg, eine Runde, ein Sprintstueck). Nach jedem Lauf oder jeder
-// Ausfahrt vergleicht Strava automatisch, wie schnell der Athlet DIESE
-// Abschnitte im Vergleich zu seinen eigenen frueheren Versuchen war.
-//
-// Genau das ist der Wert fuer den Coach: eine Bestzeit auf einem bekannten
-// Anstieg ist ein Formsignal, das aus Gesamtdistanz und Ø-Puls nicht
-// hervorgeht — der Athlet vergleicht sich hier mit SICH SELBST auf identischer
-// Strecke, unter Ausschluss von Streckenprofil und Laenge.
 /**
  * Stand der Strava-Beschreibung einer Aktivitaet (activities.strava_beschreibung).
  *
@@ -2210,6 +2470,48 @@ export type GarminRunde = {
   sekunden?: number;
   paceMinProKm?: number;
   puls?: number;
+  /** Ø-Leistung der Runde. Gezeigt nur beim Rad: Laufwatt ist keine Radleistung. */
+  watt?: number;
+  /** Ø Schritte, Umdrehungen oder Armzuege je Minute, wie `trittfrequenz` der ganzen Einheit. */
+  frequenz?: number;
+  /** Was die Runde im Training auf der Uhr war. Fehlt, wenn die Uhr keine Arten unterschied. */
+  art?: "aufwaermen" | "belastung" | "pause" | "cooldown";
+};
+
+/**
+ * Was die Uhr je Runde sonst noch misst, in derselben Reihenfolge wie `runden`.
+ *
+ * Ein eigenes Feld, weil es nur jemand liest, der danach fragt: getActivities
+ * laesst es weg (lib/repo.ts), getActivityById bringt es mit.
+ */
+export type GarminRundeMehr = {
+  maxPuls?: number;
+  normWatt?: number;
+  maxWatt?: number;
+  bestesTempoMinProKm?: number;
+  hmAuf?: number;
+  hmAb?: number;
+  schrittlaengeM?: number;
+  bodenkontaktMs?: number;
+  bodenkontaktLinksPct?: number;
+  vertikaleBewegungCm?: number;
+  vertikalesVerhaeltnisPct?: number;
+  atmung?: number;
+  balanceLinksPct?: number;
+  bahnen?: number;
+  zuegeJeBahn?: number;
+  swolf?: number;
+};
+
+/** Die Zeit einer Einheit nach dem, was der Athlet tat: Belastung und Pause, Laufen und Gehen, Abfahrt und Lift. */
+export type GarminPhase = {
+  art: string;
+  anzahl?: number;
+  sekunden?: number;
+  distanzM?: number;
+  puls?: number;
+  hmAuf?: number;
+  hmAb?: number;
 };
 
 /**
@@ -2231,12 +2533,25 @@ export type GarminKraftSatz = {
   wiederholungen?: number;
   gewichtKg?: number;
   dauerSek?: number;
+  /** Pause bis zum naechsten Satz. */
+  pauseSek?: number;
 };
 
 export type GarminActivityDetail = {
   maxHr?: number;
   kalorien?: number;
   hoehenmeter?: number;
+  /**
+   * Das Geraet, das die Einheit aufgezeichnet hat ("Forerunner 965"). Steht als
+   * Quelle neben den Werten (lib/garminNennung.ts). Fehlt bei von Hand erfassten.
+   */
+  geraet?: string;
+  /**
+   * Nur die Eckwerte aus der Meldung zur Einheit, die Aufzeichnung (Runden, Zonen,
+   * Strecke) fehlt noch oder kommt nie. Wer an `garminDetail != null` abliest, ob
+   * eine Einheit ausgewertet ist, fragt hatAufzeichnung (lib/einheitDetail.ts).
+   */
+  nurZusammenfassung?: true;
   /** Hoehenmeter bergab — Garmin (elevationLoss) und COROS (totalDescent), sonst fehlt er. */
   hoehenmeterAb?: number;
   trittfrequenz?: number;
@@ -2253,6 +2568,10 @@ export type GarminActivityDetail = {
   /** Zeit je Herzfrequenzzone — macht die 80/20-Regel überhaupt prüfbar. */
   zonenMinuten?: GarminZonenMinuten[];
   runden?: GarminRunde[];
+  /** Nur beim Lesen, statt `runden`: getActivities traegt die ganze Liste nur bei den neuesten Einheiten (lib/repo.ts). */
+  letzteRunde?: GarminRunde | null;
+  /** Ebenso nur beim Lesen: je Runde Puls, Sekunden, Pace, Frequenz und Watt, fuer lib/pulsPruefung.ts. */
+  pulsRunden?: (number | null)[][] | null;
   wetter?: GarminWetter;
   kraftSaetze?: GarminKraftSatz[];
   /** Zeit je Leistungszone (Watt) — nur bei bekannter FTP und Wattmesser. */
@@ -2271,12 +2590,75 @@ export type GarminActivityDetail = {
    * mit denselben Feldern, die niemand parallel pflegt.
    */
   quelle?: string;
-  /** Laufdynamik aus Apple Health (Watch ab Series 6 / watchOS 9): Bodenkontakt in ms. */
+  // ── Alles Weitere, was die Uhr misst (24.12.2026, Fynn: "der coach soll alles sehen") ──
+  // Gelesen in lib/fitWerte.ts, gezeigt in lib/einheitWerte.ts. Die Laufdynamik
+  // kommt auch aus Apple Health (Watch ab Series 6 / watchOS 9).
+  /** Bodenkontakt in ms. */
   bodenkontaktMs?: number;
+  /** Anteil des linken Fusses am Bodenkontakt, rechts ist der Rest. */
+  bodenkontaktLinksPct?: number;
   /** Vertikale Bewegung in cm. */
   vertikaleBewegungCm?: number;
+  /** Vertikale Bewegung im Verhaeltnis zur Schrittlaenge. */
+  vertikalesVerhaeltnisPct?: number;
   /** Schrittlaenge in m. */
   schrittlaengeM?: number;
+  /** Hoechste Frequenz, wie `trittfrequenz`. */
+  frequenzMax?: number;
+  schritte?: number;
+  /** Schnellstes Tempo in min/km. */
+  bestesTempoMinProKm?: number;
+  /** Zeit in Bewegung, und die ganze Zeit samt Stopps. */
+  bewegtSek?: number;
+  gesamtSek?: number;
+  minHr?: number;
+  hoeheMinM?: number;
+  hoeheMaxM?: number;
+  /** Atemzuege je Minute. */
+  atmungAvg?: number;
+  atmungMin?: number;
+  atmungMax?: number;
+  /** Trainingslast der Einheit, wie die Uhr sie rechnet. NICHT unsere (lib/trainingLoad.ts). */
+  trainingslastUhr?: number;
+  /** VO2max, die die Uhr aus dieser Einheit schaetzt. */
+  vo2max?: number;
+  phasen?: GarminPhase[];
+  /**
+   * Angeschlossene Sensoren: ein Pulsgurt misst anders als das Handgelenk (lib/pulsPruefung.ts).
+   * Leer heisst: es war keiner verbunden. Fehlt das Feld, sagt die Aufzeichnung nichts dazu.
+   */
+  sensoren?: string[] | null;
+  // Rad und Leistung. TSS und IF nach der Schwelle auf der UHR, nicht nach unserer.
+  arbeitKj?: number;
+  tssUhr?: number;
+  intensitaetUhr?: number;
+  /** Anteil des linken Beins an der Leistung, rechts ist der Rest. */
+  balanceLinksPct?: number;
+  drehmomentLinksPct?: number;
+  drehmomentRechtsPct?: number;
+  trittruheLinksPct?: number;
+  trittruheRechtsPct?: number;
+  /** Zeit im Stehen auf dem Rad. */
+  stehendSek?: number;
+  stehendAnzahl?: number;
+  grit?: number;
+  flow?: number;
+  spruenge?: number;
+  // Schwimmen und Rudern
+  zuege?: number;
+  beckenM?: number;
+  bahnen?: number;
+  zuegeJeBahn?: number;
+  swolf?: number;
+  schwimmstil?: string;
+  // Ruhige Einheiten (Yoga, Atmung)
+  stressAvg?: number;
+  spo2Avg?: number;
+  hrvMs?: number;
+  /** Koerperkerntemperatur, nur mit eigenem Sensor. */
+  kerntemperaturC?: number;
+  /** Je Runde, was nur auf Nachfrage gebraucht wird (siehe GarminRundeMehr). */
+  rundenMehr?: GarminRundeMehr[];
   /**
    * Apples GESCHAETZTE Anstrengung 1-10 (HKQuantityTypeIdentifierEstimated-
    * WorkoutEffortScore, iOS 18). Bewusst NICHT in activities.rpe: das Feld ist
@@ -2586,6 +2968,13 @@ export type MorgenCheck = {
   /** Motivation, 1 = keine Lust bis 5 = brennt. */
   motivation?: number;
   /**
+   * Angaben dieses Morgens (auch der Stress), die nicht zum Rest passen und auf seine Bestaetigung
+   * warten (R-130, lib/morgenPruefung.ts): sie stehen da, zaehlen aber nicht.
+   */
+  offen?: ("muedigkeit" | "muskelkater" | "stress" | "motivation")[];
+  /** Die Zahl, die er auf die Rueckfrage bestaetigt hat, auf der Skala 1-5. */
+  bestaetigt?: Partial<Record<"muedigkeit" | "muskelkater" | "stress" | "motivation", number>>;
+  /**
    * Countermovement Jump, MITTELWERT aus drei Spruengen in cm — opt-in.
    *
    * Der Mittelwert, nicht der Bestwert: Claudino et al. 2017 (Meta-Analyse,
@@ -2622,8 +3011,38 @@ export type TagesDetail = {
   stuerze?: number;
   /** Apples Symptom-Protokoll: Kurzname -> Stufe (0 nicht vorhanden … 4 stark). */
   symptome?: Record<string, number>;
+  /**
+   * Die Entwarnung: er hat gesagt, dass er an diesem Tag wieder gesund ist
+   * (log_health_metric, nur in der manuellen Zeile). Bis dahin bleibt ein
+   * Infektzeichen offen (lib/krankheit.ts).
+   */
+  symptomfrei?: true;
+  /**
+   * Wann er sich gesund gemeldet hat (Zeitstempel ISO), auf dem Tag, an dem er es SAGTE. Die
+   * Entwarnung kann einen frueheren Tag nennen ("seit Montag beschwerdefrei"); die Freigabe
+   * nach 48 h rechnet mit dem Tag der Aussage.
+   */
+  gesundGemeldetAm?: string;
+  /** Er hat gesagt, dass seine Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
+  arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
   ereignisse?: string[];
+  /** Nur in der manuellen Zeile: er sagt, die Nacht auf diesen Tag sei nicht (ganz) aufgezeichnet. */
+  nachtMeldung?: NachtMeldung;
+};
+
+/**
+ * «Uhr nicht getragen» oder «das ist noch nicht die ganze Nacht» (lib/nachtMeldung.ts, R-143). Die
+ * Nacht gilt als fehlend, bis ein anderer Schlafwert oder ein anderes Nachtende da ist als bei der
+ * Meldung (nachtMeldungGilt, lib/nachtLage.ts).
+ */
+export type NachtMeldung = {
+  art: "ohne_uhr" | "unvollstaendig";
+  /** Wann er es gesagt hat (ISO). */
+  am: string;
+  /** Schlafwert und Nachtende des Geraets zu diesem Zeitpunkt. */
+  schlafH: number | null;
+  endeAm: string | null;
 };
 
 /**
@@ -2681,11 +3100,6 @@ export type EngineSettings = {
   // ── Aufwach-Erkennung (lib/engines/wake.ts) ──────────────────────────────
   wakeGeduldStunden?: number;
   wakeStabilMinuten?: number;
-  // ── Memory Engine ────────────────────────────────────────────────────────
-  memoryBasisAnzahl?: number;
-  memoryTrefferAnzahl?: number;
-  memoryMaxZeichen?: number;
-  memoryBudgetZeichen?: number;
   ernaehrungKalorienAnteil?: number;
   ernaehrungKohlenhydratAnteil?: number;
   /** 0 = nach jeder Einheit eine Rückmeldung, 1 = nur bei Auffälligkeit (5.12). */
@@ -3017,7 +3431,9 @@ export const races = pgTable(
    * Trackpoints und 3-4 MB. Gespeichert wird, was die beiden Abschnitte
    * tatsaechlich brauchen — Distanz, Hoehenmeter und die Einteilung in
    * Anstiege/flache Stuecke/Abfahrten. Das sind ein paar Kilobyte und
-   * ueberlebt jede Neuberechnung der Empfehlungen.
+   * ueberlebt jede Neuberechnung der Empfehlungen. Dazu seit 23.12.2026 die
+   * ausgeduennte Linie fuer die Uhr (`spur`, bis 40 KB): getRaces laesst sie
+   * weg, neue Leser sollen es auch.
    *
    * null heisst: keine Strecke hinterlegt. Dann bleibt es beim rein
    * zeitbasierten Verpflegungsschema aus 13.4 — 13.5 ist ausdruecklich eine
@@ -3405,7 +3821,45 @@ export const memoryEntries = pgTable("memory_entries", {
   content: text("content").notNull(),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("memory_entries_user_created_idx").on(t.userId, t.createdAt)]);
+  // ── WAS FUER EIN EINTRAG (lib/engines/gedaechtnisStruktur.ts, R-131, 25.12.2026) ──
+  // Alles leer heisst: von frueher. Dann leitet das Modul Art und Urheber aus Quelle und
+  // Wortlaut ab und schreibt nichts zurueck: Abgeleitetes ist keine Angabe.
+  art: text("art").$type<GedaechtnisArt>(),
+  urheber: text("urheber").$type<GedaechtnisUrheber>(),
+  /** Wovon er handelt («Doppeltage»). Zu einem Thema gilt nur ein Stand. */
+  thema: text("thema"),
+  /** Der letzte Tag, an dem er gilt (YYYY-MM-DD). */
+  gueltigBis: text("gueltig_bis"),
+  /** Seit wann ein neuerer an seiner Stelle gilt (YYYY-MM-DD), und welcher. */
+  ersetztAm: text("ersetzt_am"),
+  ersetztDurch: uuid("ersetzt_durch").references((): AnyPgColumn => memoryEntries.id, { onDelete: "set null" }),
+}, (t) => [
+  index("memory_entries_user_created_idx").on(t.userId, t.createdAt),
+  index("memory_entries_ersetzt_durch_idx").on(t.ersetztDurch).where(sql`${t.ersetztDurch} is not null`),
+]);
+
+/**
+ * Messreihen, die health_metrics nicht kennt (Magermasse, Bauchumfang): eine Zahl je Groesse und
+ * Tag. Bis Dezember 2026 standen sie als Text im Gedaechtnis und gingen in jede Nachricht mit
+ * (lib/messreihen.ts, R-131).
+ */
+export const messwerte = pgTable(
+  "messwerte",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD, wie in health_metrics. */
+    datum: text("datum").notNull(),
+    groesse: text("groesse").notNull(),
+    wert: doublePrecision("wert").notNull(),
+    einheit: text("einheit").notNull().default(""),
+    quelle: text("quelle").notNull().default("gespraech"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("messwerte_user_groesse_datum").on(t.userId, t.groesse, t.datum)],
+);
 
 // role: "user" | "assistant"
 export const coachMessages = pgTable("coach_messages", {
@@ -4463,17 +4917,19 @@ export const runclubAbsagen = pgTable(
   (t) => [unique("runclub_absagen_einmal").on(t.userId, t.laufId, t.datum)],
 );
 
-// ── MARKETING-ZENTRALE (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────────
+// ── MARKETING ───────────────────────────────────────────────────────────────
 //
-// Neun Tabellen fuer das Team aus KI-Rollen unter /admin/marketing. Zwei
-// Regeln tragen alles:
+// In Gebrauch: marketing_herkunft (woher ein Konto kam), marketing_zahlungen
+// (die Quelle von /admin/finanzen), marketing_kosten (Werbekosten) und
+// marketing_rueckmeldungen (Conversions an Google und Meta).
 //
-//   1. Die Zahlen rechnet der Code (lib/marketing/kennzahlen.ts), nicht das
-//      Modell. Diese Tabellen sind die Rohdaten dafuer: woher ein Konto kam,
-//      was es bezahlt hat, was die Werbung gekostet hat.
-//   2. Was ein Agent TUT, ist eine Zeile in marketing_aktionen mit einer Stufe,
-//      die der Code festlegt (lib/marketing/aktionen.ts). Ausgefuehrt wird nur,
-//      was diese Stufe erlaubt — eine Anweisung im Prompt ist keine Grenze.
+// STILLGELEGT seit dem 28.12.2026: marketing_laeufe, marketing_aktionen,
+// marketing_inhalte, marketing_wissen, marketing_nachrichten und
+// marketing_bilder gehoerten dem Team aus KI-Rollen, das seither ausserhalb
+// der App laeuft. Kein Code liest oder schreibt sie mehr. Die Definitionen
+// bleiben trotzdem stehen: ohne sie erzeugte `drizzle-kit generate` DROPs, und
+// Freigaben, Wissen und Berichte des Teams waeren weg. Loeschen nur auf
+// ausdruecklichen Auftrag des Inhabers.
 
 /**
  * Woher ein Konto kam — genau eine Zeile je Konto, geschrieben bei der
@@ -4591,7 +5047,7 @@ export const marketingLaeufe = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     rolle: text("rolle").notNull(),
-    /** takt | chat | auftrag | manuell | abo (Claude-Code-Routine, lib/marketing/arbeiter.ts) */
+    /** takt | chat | auftrag | manuell | abo (Claude-Code-Routine) */
     anlass: text("anlass").notNull(),
     /** laeuft | fertig | fehler | uebersprungen */
     status: text("status").notNull().default("laeuft"),
@@ -4606,7 +5062,7 @@ export const marketingLaeufe = pgTable(
   (t) => [
     index("marketing_laeufe_rolle").on(t.rolle, t.startAm),
     index("marketing_laeufe_start").on(t.startAm),
-    // Hoechstens ein laufender Abo-Lauf je Rolle (Migration 0113, lib/marketing/arbeiter.ts).
+    // Hoechstens ein laufender Abo-Lauf je Rolle (Migration 0113).
     uniqueIndex("marketing_laeufe_abo_einer").on(t.rolle).where(sql`${t.anlass} = 'abo' and ${t.status} = 'laeuft'`),
   ],
 );
@@ -4621,7 +5077,7 @@ export const marketingAktionen = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     rolle: text("rolle").notNull(),
     laufId: uuid("lauf_id").references(() => marketingLaeufe.id, { onDelete: "set null" }),
-    /** Ein Eintrag aus dem Katalog (lib/marketing/aktionen.ts) — sonst gibt es die Aktion nicht. */
+    /** Art der Aktion, z. B. instagram.beitrag. */
     typ: text("typ").notNull(),
     nutzlast: jsonb("nutzlast").notNull(),
     /** Eine Zeile fuer Menschen: was passiert, wenn du Ja sagst. */
@@ -4753,9 +5209,8 @@ export const marketingNachrichten = pgTable(
 );
 
 /**
- * Folien, die eine Claude-Code-Routine selbst gestaltet und hochgeladen hat
- * (lib/marketing/arbeiter.ts). Instagram und Meta holen sie ueber die
- * signierte Bild-Route ab (Vorlage "eigen").
+ * Stillgelegt (siehe oben): Folien, die eine Claude-Code-Routine selbst
+ * gestaltet und hochgeladen hat.
  *
  * In der Datenbank statt in einem Bucket — dieselbe Begruendung wie bei
  * runclub_bilder oben: kein zweiter Speicher, die Sicherung nimmt sie mit.
@@ -4877,7 +5332,7 @@ export const instagramBeitraege = pgTable(
 );
 
 /**
- * Eigene Buchungen fuer /admin/marketing/finanzen — was keine Schnittstelle
+ * Eigene Buchungen fuer /admin/finanzen — was keine Schnittstelle
  * kennt: Fixkosten (Vercel, Supabase, Domain, Apple, Claude-Abo …) und
  * einmalige Kosten oder Einnahmen ausserhalb von Stripe.
  *
@@ -4902,7 +5357,7 @@ export const finanzBuchungen = pgTable(
     kategorie: text("kategorie").notNull(),
     /** In der kleinsten Einheit der Waehrung (Rappen bzw. Cent), immer > 0 — die Richtung sagt das Vorzeichen. */
     betragRappen: integer("betrag_rappen").notNull(),
-    /** chf | usd | eur — umgerechnet mit dem Kurs aus den Marketing-Einstellungen. */
+    /** chf | usd | eur — umgerechnet mit dem Kurs aus /admin/einstellungen. */
     waehrung: text("waehrung").notNull().default("chf"),
     /** einmalig | monatlich | jaehrlich */
     rhythmus: text("rhythmus").notNull().default("einmalig"),
@@ -5044,4 +5499,74 @@ export const mcpKonten = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("mcp_konten_subscription").on(t.aboSubscriptionId).where(sql`${t.aboSubscriptionId} IS NOT NULL`)],
+);
+
+/**
+ * Der Eingang fuer Garmins Pushes (lib/garminPush.ts, offizielle Anbindung).
+ *
+ * Garmin schickt jede Einheit und jede Nacht von selbst und erwartet sofort ein
+ * 200. Was hier liegt, ist also schon quittiert und kommt NICHT noch einmal —
+ * deshalb zuerst ablegen, dann antworten, dann verarbeiten. Verarbeitete Zeilen
+ * werden geloescht.
+ */
+export const garminPushEingang = pgTable(
+  "garmin_push_eingang",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Garmins Name der Art: activities, sleeps, activityFiles … */
+    art: text("art").notNull(),
+    /** Die Eintraege dieses Athleten aus einem Push, wie Garmin sie schickte. */
+    inhalt: jsonb("inhalt").$type<Record<string, unknown>[]>().notNull(),
+    /** Nur activityFiles: Garmins Kennung der Datei. */
+    kennung: text("kennung"),
+    /** Nur activityFiles: die geladene Aufzeichnung. Garmin gibt sie genau einmal heraus. */
+    datei: bytea("datei"),
+    empfangenAm: timestamp("empfangen_am", { withTimezone: true }).notNull().defaultNow(),
+    versuche: integer("versuche").notNull().default(0),
+    naechsterVersuchAm: timestamp("naechster_versuch_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Ein Lauf arbeitet gerade daran; verfaellt von selbst. */
+    beanspruchtAm: timestamp("beansprucht_am", { withTimezone: true }),
+    fehler: text("fehler"),
+  },
+  (t) => [
+    index("garmin_push_eingang_offen").on(t.userId, t.naechsterVersuchAm),
+    index("garmin_push_eingang_alter").on(t.empfangenAm),
+  ],
+);
+
+/**
+ * Das Aenderungsprotokoll des Plans (23.12.2026): was sich an einer geplanten Einheit geaendert
+ * hat, von wem und warum. Geschrieben ausschliesslich von lib/planProtokoll.ts. Der Grund steht
+ * als Satz da, wie man ihn dem Athleten sagt; `konflikt` nennt, was dabei in Kauf genommen wurde.
+ */
+export const planAenderungen = pgTable(
+  "plan_aenderungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** athlet, trainer, krankheit, beschwerde, coach, lastpruefung, planer, einstellung (lib/aenderungsQuelle.ts). */
+    quelle: text("quelle").notNull(),
+    /** Stufe der Rangfolge, 1 (Sicherheit) bis 5 (Optimierung). */
+    stufe: integer("stufe").notNull(),
+    grund: text("grund").notNull(),
+    konflikt: text("konflikt"),
+    /** neu, dazu, geaendert, verschoben, entfernt (lib/planProtokoll.ts AenderungsArt). */
+    art: text("art").notNull(),
+    datum: text("datum").notNull(),
+    slot: text("slot").notNull(),
+    vorher: jsonb("vorher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    nachher: jsonb("nachher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    /** Leer, solange der Athlet von einer Aenderung ohne ihn noch nichts weiss (lib/planMeldung.ts). */
+    gemeldetAm: timestamp("gemeldet_am", { withTimezone: true }),
+  },
+  (t) => [
+    index("plan_aenderungen_datum").on(t.userId, t.datum),
+    index("plan_aenderungen_offen").on(t.userId).where(sql`${t.gemeldetAm} is null`),
+  ],
 );

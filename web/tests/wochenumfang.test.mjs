@@ -1,6 +1,6 @@
 // Der Wochenumfang aus dem Ist (lib/wochenumfang.ts).
 //
-// Geplant wird nie mehr als der reale Schnitt der letzten vier ganzen Wochen plus
+// Geplant wird nie mehr als der reale Schnitt seiner letzten normalen Wochen plus
 // 10 % je Woche (unter vier Stunden plus 30 Minuten je Woche), und eine
 // Entlastungswoche liegt 30 bis 35 % darunter — auch eine, die nur so heisst.
 //
@@ -107,13 +107,13 @@ test("Zu viel: die Woche liegt ueber der Rampe — ein Verstoss fuer den zweiten
   assert.equal(zuViel[0].geplant, 480);
   assert.equal(zuViel[0].grenze, 363);
   assert.equal(zuViel[0].hart, true);
-  assert.match(zuViel[0].text, /Woche ab 12\.10\.: 480 Min geplant — hoechstens 363 Min \(realer Schnitt der letzten vier Wochen 300 Min, \+10 % je Woche\)/);
+  assert.match(zuViel[0].text, /Woche ab 12\.10\.: 480 Min geplant — hoechstens 363 Min \(realer Schnitt seiner letzten normalen Wochen 300 Min, \+10 % je Woche\)/);
   // Das Spiel: knapp darueber ist kein Verstoss.
   assert.deepEqual(umfangsVerstoesse(plan(MO2, [60, 60, 0, 60, 60, 0, 120 + 363 - 360 + UMFANG_SPIEL_MIN]), k), []);
   // Unter vier Stunden: +30 Min je Woche.
   const klein = umfangsVerstoesse(plan(MO2, [60, 0, 60, 0, 60, 0, 120]), kontext([200, 200, 200, 200]));
   assert.equal(klein.length, 1);
-  assert.match(klein[0].text, /hoechstens 260 Min \(realer Schnitt der letzten vier Wochen 200 Min, \+30 Min je Woche\)/);
+  assert.match(klein[0].text, /hoechstens 260 Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
 });
 
 test("Die laufende Woche: vor heute zaehlt, was trainiert wurde, ab heute der Plan", () => {
@@ -168,7 +168,7 @@ test("Der Auftrag nennt Schnitt, Grenze je Woche und die Entlastung", () => {
   const k = kontext([300, 300, 300, 300], { entlastungAm: (m) => m === MO3 });
   const text = umfangAuftrag(k, MO2, "2026-10-25", 8);
   assert.match(text, /## Wochenumfang \(gerechnet\)/);
-  assert.match(text, /Realer Schnitt der letzten vier ganzen Wochen: 300 Min je Woche/);
+  assert.match(text, /Realer Schnitt seiner letzten normalen Wochen: 300 Min je Woche/);
   assert.match(text, /Woche ab 12\.10\.: hoechstens 363 Min/);
   assert.match(text, /Woche ab 19\.10\.: Entlastungswoche — 195–210 Min/);
   assert.match(text, /Das Wochenziel von 8 h ist die Zielgroesse: bis dorthin steigt der Umfang Schritt fuer Schritt, darueber nicht/);
@@ -271,14 +271,15 @@ test("Was zum Schnitt zaehlt: nur Wochen mit Aufzeichnung, ohne Entlastungswoche
   // Eine Woche ohne Aufzeichnung mit zwei geplanten Krafteinheiten (Sync ausgefallen) zaehlt nicht.
   const einheiten = [...aufzeichnung(VORWOCHEN[0], [400, 0, 0, 0, 0, 0, 0]), ...aufzeichnung(VORWOCHEN[1], [420, 0, 0, 0, 0, 0, 0])];
   const vergangen = [VORWOCHEN[2], VORWOCHEN[3]].flatMap((m) => [
-    { date: m, title: "Kraft", sessionTyp: "kraft", durationMin: 45 },
-    { date: tage(m)[3], title: "Kraft", sessionTyp: "kraft", durationMin: 45 },
+    { date: m, title: "Kraft", sessionTyp: "kraft", durationMin: 130 },
+    { date: tage(m)[3], title: "Kraft", sessionTyp: "kraft", durationMin: 130 },
   ]);
   const proTag = vergangeneMinutenJeTag(einheiten, vergangen, HEUTE);
-  assert.equal(wochenSchnitt(proTag, HEUTE).minuten, Math.round((400 + 420 + 90 + 90) / 4), "ohne Angabe zaehlt jede Woche mit Minuten");
+  assert.equal(wochenSchnitt(proTag, HEUTE).minuten, Math.round((400 + 420 + 260 + 260) / 4), "ohne Angabe zaehlt jede Woche mit Minuten");
   const s = wochenSchnitt(proTag, HEUTE, { aufgezeichnet: aufzeichnungsTage(einheiten) });
   assert.equal(s.minuten, 410);
   assert.deepEqual(s.wochen.map((w) => w.zaehlt), [true, true, false, false]);
+  assert.deepEqual(s.wochen.map((w) => w.grund), [undefined, undefined, "ohne", "ohne"]);
   // Eine Entlastungswoche des Zyklus zaehlt nicht: sonst laege jede dritte Aufbauwoche darueber.
   const block = [...aufzeichnung(VORWOCHEN[0], [440]), ...aufzeichnung(VORWOCHEN[1], [484]), ...aufzeichnung(VORWOCHEN[2], [280]), ...aufzeichnung(VORWOCHEN[3], [420])];
   const proBlock = vergangeneMinutenJeTag(block, [], HEUTE);

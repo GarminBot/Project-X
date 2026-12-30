@@ -9,22 +9,40 @@
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
-import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
-import { ladeEngineSettings } from "./engines/settings";
+import { hatAlarm, type HealthAlert } from "./alerts";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, merkeTokens } from "./coach";
+import { namensSatz, stilFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
-import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
+import { addCoachMessage, claimNotification, confirmNotification, releaseNotification } from "./repo";
+import { zeitzoneOderZurich } from "./time";
 import { zustellen, zustellwege } from "./deliver";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
+import { vonHeute, wertGenannt, type NachtArt } from "./engines/besprochen";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
 import { FORMAT_KURZ } from "./textFormat";
+import { antwortZuerst } from "./antwortZuerst";
 
 export type AlertResult =
-  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
+  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" | "besprochen" }
   | { sent: true; alerts: HealthAlert[] }
   | { sent: false; grund: "fehler"; error: string };
+
+/**
+ * Hat er diesen Wert in den letzten sechs Stunden schon gehoert (R-141)? Zwei der drei Alarme seit
+ * Oktober 2026 kamen im selben Lauf wie der Morgengruss, der dieselben Zahlen nannte. Ein Alarm ohne
+ * erkennbaren Messwert gilt nie als besprochen: im Zweifel wird gewarnt.
+ */
+export function alarmBesprochen(a: Pick<HealthAlert, "key">, s: Pick<AthleteState, "healthDays" | "verlauf">, jetzt: Date, zone: string): boolean {
+  const m = /^(rhr|hrv)\b.*?(\d{4}-\d{2}-\d{2})/.exec(a.key);
+  const tag = m && s.healthDays.find((h) => h.date === m[2]);
+  if (!m || !tag) return false;
+  const [art, wert]: [NachtArt, number | null] = m[1] === "rhr" ? ["ruhepuls", tag.restingHr] : ["hrv", tag.hrv];
+  return wert != null && wertGenannt(vonHeute(s.verlauf, jetzt, zone), art, wert, jetzt);
+}
 
 /**
  * `state` durchreichen, wenn der Aufrufer den Tresor-Zustand ohnehin schon
@@ -34,29 +52,16 @@ export type AlertResult =
  * Mal erzeugt — mit dem Risiko, dass beide Seiten unterschiedlich urteilen.
  */
 export async function checkHealthAlerts(userId: string, state?: AthleteState): Promise<AlertResult> {
-  const alerts =
-    state?.alerts ??
-    (await (async () => {
-      const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
-      return detectHealthAlerts(
-        healthDays.map((h) => ({
-          date: h.date,
-          restingHr: h.restingHr,
-          restingHrMethod: h.restingHrMethod,
-          hrv: h.hrv,
-          sleepHours: h.sleepHours,
-          sleepStatus: h.sleepStatus,
-          tagesDetail: h.tagesDetail ?? null,
-          handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
-        })),
-        cfg,
-      );
-    })());
+  // Ohne mitgegebenen Zustand wird er hier geladen, statt die Alarme ein zweites Mal zu rechnen: er kennt
+  // den Tag des Athleten in seiner Zone und die Regel zur unvollstaendigen Nacht (R-143).
+  const s = state ?? (await loadAthleteState(userId));
+  const { alerts } = s;
 
   // DER Punkt der ganzen Datei: ohne Alarm endet es hier — kein Modellaufruf.
   if (!hatAlarm(alerts)) return { sent: false, grund: "kein-alarm" };
 
   const alarme = alerts.filter((a) => a.level === "alarm");
+  if (alarme.every((a) => alarmBesprochen(a, s, new Date(), zeitzoneOderZurich(s.profile.timezone)))) return { sent: false, grund: "besprochen" };
   // ── EIN Alarm pro Tag, nicht einer pro Alarm-KOMBINATION ─────────────────
   //
   // Der Schluessel war vorher die Verkettung aller ausgeloesten Alarme
@@ -107,8 +112,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   }
 
   try {
-    // Ist der Zustand schon geladen, wird er benutzt — sonst nachgeladen.
-    const s = state ?? (await loadAthleteState(userId));
     const { profile, activities, races, memory, healthDays, zyklusTage } = s;
     const zyklusMarker = s.zyklusMarker;
     const ext = {
@@ -122,11 +125,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       currentPhase: s.currentPhase,
     };
     const adherence = s.adherence;
-    // Die vier Gedaechtnis-Regler von /admin. Weiter oben wird cfg nur INNERHALB
-    // der Alarm-Ermittlung geladen; hier steht es ausserhalb, und ohne
-    // Durchreichen griffen die Funktionsvorgaben aus lib/engines/memory.ts
-    // statt der Einstellung.
-    const cfg = s.settings;
 
     // Kontext-Paritaet mit Morgengruss und Post-Workout: Garmin-Kennzahlen,
     // heutige Mahlzeiten (aus dem bereits geladenen Zustand), Wetter und
@@ -152,6 +150,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // auffaelligen Wert als raetselhaft, obwohl der Athlet die Ursache
     // Minuten vorher selbst genannt hatte (lib/proaktivVerlauf.ts).
     const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(s.verlauf), profile.timezone);
+    const fadenBlock = fadenFuerSchreiber({ verlauf: s.verlauf, einheiten: activities, tage: healthDays, profil: profile, geplant: s.geplant, plan: s.plan }, { hinweise: false });
 
     // Seit dem 30.08. mit der EINEN Werkzeug-Runde (lib/proaktivRunde.ts):
     // ausgerechnet der Kanal, der wegen auffaelliger Erholungswerte feuert,
@@ -160,6 +159,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     const ergebnis = await proaktiveWerkzeugRunde({
       userId,
       label: "alarm",
+      alleHinweise: true,
       model: routing.model,
       // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
       // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze.
@@ -169,7 +169,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
       // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.
       system: coachSystemBlocks(
-        `\n- Dies ist eine kurze Warnmeldung im Messenger. ${FORMAT_KURZ}`,
+        `\n- ${namensSatz(stilFuer(profile))}\n- Dies ist eine kurze Warnmeldung im Messenger. ${FORMAT_KURZ}`,
       ),
       // Kein eigener Breakpoint auf dem Athletenkontext — siehe lib/briefing.ts:
       // ein Aufruf pro Lauf, der naechste fruehestens am naechsten Tag, also
@@ -186,10 +186,12 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               eigenePrognose: null /* bewusst weggelassen: Gesundheitsalarm, es geht um Krankheit und nicht um Wettkampfzeiten */,
               activities,
               healthDays,
+              krankheitsVorher: s.krankheitsVorher,
               zyklusTage,
               zyklusMarker,
               races,
               rennserien: s.rennserien,
+              bestaetigteWochen: s.bestaetigteWochen,
               plan: ext.plan,
               roughPlan: ext.roughPlan,
               macroOutlook: ext.macroOutlook,
@@ -204,14 +206,15 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               mealsToday: s.mealsToday,
               geplant: s.geplant,
               mahlzeitenFenster: s.mahlzeitenFenster,
-              compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
+              compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp",
             })}\n</athlete_context>\n\n` +
             (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
+            (fadenBlock ? `${fadenBlock}\n\n` : "") +
             `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
               .map((a) => `- ${a.titel}: ${a.detail}`)
               .join("\n")}\n\n` +
             "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
-            "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+            "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt, ausser er hat es oben schon gesagt. " +
             `${PROAKTIV_VERLAUF_HINWEIS} ` +
             `${PROAKTIV_WERKZEUG_HINWEIS} ` +
             "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
@@ -223,7 +226,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // Anders als frageModell schreibt die Werkzeug-Runde keine Kostenzeile
     // selbst (chatAufruf bucht nur den Fehlversuch) — merkeTokens uebernimmt
     // DB-Zeile UND /admin-Momentaufnahme, je tatsaechlichem Aufruf.
-    for (const a of ergebnis.aufrufe) merkeTokens(userId, "alarm", a.usage, a.model);
+    for (const a of ergebnis.aufrufe) merkeTokens(userId, "alarm", a.usage, a.model, a.rueckfall);
     const antwort = { text: ergebnis.text, stopReason: ergebnis.stopReason };
 
     let text = antwort.text;
@@ -246,6 +249,9 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };
     }
 
+    text = mitQuelle(text, coachQuelle({ tage: healthDays.slice(0, 7) }));
+
+    await antwortZuerst(userId);
     try {
       await addCoachMessage(userId, "assistant", text);
     } catch (err) {

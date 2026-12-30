@@ -12,6 +12,7 @@
 // eigene Handlung ausloest (neue Verabredung, Status nach E5 Fall B). Und es
 // legt keine Verabredung fuer den Coach an (E9: lesen ja, schreiben nein).
 
+import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { addCoachMessage, claimNotification, confirmNotification, getAthleteProfile, getUserName } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
@@ -19,6 +20,7 @@ import { erzeugeEinladung, gibEinladungZurueck, loeseEinladungEin, merkeEinloese
 import { ladePlanSicht, PLAN_TAGE, type PlanSichtTag } from "./plan";
 import { loadOverloadVerdict } from "./overload";
 import { skelettFuerTag } from "./skeleton";
+import { zuletztGeplantAm } from "./planFenster";
 import { shiftIsoDate, todayIsoIn, weekdayShortZurich, zurichDayKey } from "./time";
 import { vorname } from "./vorname";
 import {
@@ -61,6 +63,7 @@ import {
   type VerabredungStatus,
 } from "./partnerTermine";
 import { WOCHENTAGE, wochentageText, wochentagIso } from "./tagesbloecke";
+import { antwortZuerst } from "./antwortZuerst";
 
 /**
  * Wie viele Tage der Vergleich voraus schaut. Vier Wochen, nicht zwei: wer nur
@@ -133,14 +136,26 @@ export async function nimmEinladungAn(userId: string, code: string): Promise<Ann
  * Kurze Coach-Nachricht — im Chatverlauf UND per Messenger, falls verbunden.
  * Kein Modellaufruf: der Text steht fest, es gibt nichts zu formulieren.
  * Wirft nie; eine Zustellung, die scheitert, darf die Handlung nicht kippen.
+ *
+ * Wartet der Empfaenger gerade auf eine Antwort des Coachs, kommt die zuerst (R-140). Geklickt hat
+ * aber jemand anderes: gewartet wird erst, wenn dessen Seite schon steht (after). Ausserhalb einer
+ * Anfrage gibt es kein after, dann laeuft es direkt.
  */
 async function benachrichtige(userId: string, text: string): Promise<void> {
+  const senden = async (): Promise<void> => {
+    try {
+      await antwortZuerst(userId);
+      await addCoachMessage(userId, "assistant", text);
+      const wege = await zustellwege(userId);
+      if (wege.moeglich) await zustellen(wege, text, "Trainingspartner");
+    } catch (err) {
+      console.error(`Trainingspartner: Nachricht an ${userId} nicht zugestellt:`, err);
+    }
+  };
   try {
-    await addCoachMessage(userId, "assistant", text);
-    const wege = await zustellwege(userId);
-    if (wege.moeglich) await zustellen(wege, text, "Trainingspartner");
-  } catch (err) {
-    console.error(`Trainingspartner: Nachricht an ${userId} nicht zugestellt:`, err);
+    after(senden);
+  } catch {
+    await senden();
   }
 }
 
@@ -444,13 +459,13 @@ const NEUAUFBAU_HOECHSTENS_MS = 10 * 60_000;
 
 export function planStand(
   c: Pick<TerminMitCheck, "check" | "eigeneEinheit"> & { termin: Pick<GemeinsamerTermin, "geaendertAm" | "datum"> },
-  profil: { planLastAttemptAt?: Date | null; planLastRegeneratedAt?: Date | null; planLastRegenerationError?: string | null },
+  profil: { planLastAttemptAt?: Date | null; planLastRegeneratedAt?: Date | null; planUmgeplantAm?: Date | null; planLastRegenerationError?: string | null },
   jetzt: Date,
 ): PlanStand {
   if (!c.check) return "hinter-plan";
   const geaendertAm = c.termin.geaendertAm ?? null;
   const geaendert = geaendertAm?.getTime() ?? 0;
-  const erfolg = profil.planLastRegeneratedAt?.getTime() ?? 0;
+  const erfolg = zuletztGeplantAm(profil)?.getTime() ?? 0;
   const versuch = profil.planLastAttemptAt?.getTime() ?? 0;
   // Verlangt die letzte Aenderung noch einen Neuaufbau? Nur wenn sie juenger ist
   // als der Plan UND der Tag damals schon im Planfenster lag — dieselbe Regel

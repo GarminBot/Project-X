@@ -38,22 +38,36 @@
 
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { darfProaktiv } from "@/lib/budget";
+import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
-import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { laufLastpruefung } from "@/lib/lastpruefungAblauf";
+import { PLANPFLEGE, ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext, reichtUmplanung } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
+import { setzeKrankheitDurch } from "@/lib/krankheitAblauf";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
+import { gingHinaus } from "@/lib/gingHinaus";
+import { pflegeRadFrage } from "@/lib/radFragePflege";
+import { pflegeStartzeitFrage } from "@/lib/startzeitFragePflege";
+import { pflegeAufnahme } from "@/lib/aufnahmePflege";
+import { pflegeKalibrierEnde, setzeKalibrierTests } from "@/lib/kalibrierungPflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
+import { pflegeLangzeit } from "@/lib/langzeitPflege";
 import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
+import { pflegeGedaechtnis } from "@/lib/merkLauf";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
-import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan } from "@/lib/wochenvertragNetz";
+import { setzeRegelnImPlanDurch } from "@/lib/festeRegelnNetz";
+import { grundMitRegel, mitAusloeser } from "@/lib/planAusloeser";
+import { pflegePlanMeldung } from "@/lib/planMeldungPflege";
+import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan, streicheKraftAmFahrtagImPlan } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
   confirmNotification,
@@ -88,6 +102,8 @@ const MAX_REGENERATIONS_PER_RUN = 2;
 // den letzten Athleten samt einem Neuaufbau. Wer nicht mehr drankommt, ist beim
 // naechsten Tick vorn.
 const LAUF_BUDGET_MS = 480_000;
+// Der Merk-Lauf wartet je Athlet 5 bis 20 s auf ein Modell. Danach gehoert die Zeit den Plaenen.
+const MERK_BIS_MS = 300_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
@@ -132,15 +148,15 @@ async function lauf() {
     // Die Frist eines Modellaufrufs kommt aus fristMs(), und fristMs liest sie
     // aus der Spur — ohne Spur galt die feste Frist von 35 s.
     //
-    // budget: 2 — nachgezaehlt: der Neuaufbau macht hoechstens zwei Modellaufrufe
+    // budget: 3 — nachgezaehlt: der Neuaufbau macht hoechstens zwei Modellaufrufe
     // (Vorschlag und, bei einem Verstoss gegen Vereinbarung oder Wochenvertrag,
-    // ein Zweitversuch). Die Wochenplanung laeuft in einer eigenen Invocation,
+    // ein Zweitversuch), dazu einmal am Tag der Merk-Lauf (lib/merkLauf.ts). Die Wochenplanung laeuft in einer eigenen Invocation,
     // die Fundamentpflege und das Kraft-Netz rufen kein Modell.
     //
     // Der Schleifenkoerper steht in einem Callback — dort gibt es kein
     // "continue", deshalb sind die Abbrueche unten Rueckgaben.
     await mitSpur(
-      { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
+      { quelle: "cron", userId, budget: 3, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
     try {
       // ZUERST zaehlen, nicht erst nach den teuren Abfragen: checked ist der
@@ -156,24 +172,24 @@ async function lauf() {
       // R-61: die Einheitendichte der laufenden Woche entscheidet, ob ein
       // Ausfall umverteilt (R-06) oder uebersprungen wird.
       const einheitenProWoche = sicht.plan.filter((p) => p.sessionTyp !== "ruhe" && !/ruhetag/i.test(p.title)).length;
-      // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
-      // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
-      // werden muss, hilft es nichts, wenn der Plan erst am Sonntag neu kommt.
+      // Überlastung wartet nicht auf den nächsten Plan: schlägt die Prüfung nach
+      // Abschnitt 5 an, nimmt die Lastprüfung unten Umfang aus dem, der schon steht.
+      const acts = await getActivities(userId, LAST_ZEILEN);
+      // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
+      // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
+      const races = await getRaces(userId);
       const overload = await loadOverloadVerdict(
         userId,
         profile.performanceSettings,
         heute,
         profile.sourcePriority,
         profile.sex,
+        { aktivitaeten: acts, races },
       );
       // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
-      const acts = await getActivities(userId, LAST_ZEILEN);
       const adherence = await getPlanAdherence(userId, acts, heute);
-      // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
-      // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
-      const races = await getRaces(userId);
       // R-85: eine neue oder geaenderte MX-Rennserie ist ein Ausloeser wie ein Lager.
       const rennserien = wirksameRennserien(profile.sport, await getRennserien(userId));
       // Das Ende der letzten Abo-Pause: danach plant der Coach neu (lib/aboPause.ts).
@@ -206,6 +222,12 @@ async function lauf() {
       })) {
         console.log(`[plan-review] ${userId}: ${zeile}`);
       }
+      // Dasselbe Netz fuer eine offene Krankheit und den Wiedereinstieg danach (lib/krankheitAblauf.ts):
+      // der Stopp wandert mit jedem Tag ohne Freigabe weiter, ohne dass jemand etwas eintraegt.
+      const krankheit = await ladeKrankheitsLage(userId, heute).catch(() => null);
+      if (krankheit) {
+        for (const zeile of await setzeKrankheitDurch(userId, { heute, lage: krankheit })) console.log(`[plan-review] ${userId}: Krankheit — ${zeile}`);
+      }
       // ── DER QUALITAETS-WAECHTER (lib/qualitaetsWaechter.ts, Fynns Delta vom 14.11.2026) ──
       //
       // Mehr als zehn Tage ohne Reiz ab der Schwelle bei unauffaelligen Signalen: einmal ein
@@ -228,9 +250,25 @@ async function lauf() {
       if (levelFrage) console.log(`[plan-review] ${userId}: ${levelFrage}`);
       // ── ZWEI TAGE VOR EINEM FAHRTAG (lib/fahrtagPlanB.ts) ──
       // Nur MX: klappt der Fahrtag? Bei einer Absage wandert der Reiz frueh genug ins Rad. Fester
-      // Text, ohne Modell, einmal je Fahrtag, wirft nie.
+      // Text, ohne Modell, einmal je Block von Fahrtagen, wirft nie.
       const fahrtagFrage = await pflegeFahrtagFrage(userId, planProfil);
       if (fahrtagFrage) console.log(`[plan-review] ${userId}: ${fahrtagFrage}`);
+      // ── AM LETZTEN TAG OHNE RAD: IST WIEDER EINES DA? (lib/radFrage.ts) ──
+      // Sonst endet die Sperre, und ab morgen steht wieder Rad im Plan, ob eines da ist oder nicht. Einmal je
+      // Sperre, fester Text, ohne Modell, wirft nie. Warten kann sie nicht, darum steht sie vor denen, die warten.
+      const radFrage = await pflegeRadFrage(userId, { profil: planProfil, heute, krankheit });
+      if (radFrage) console.log(`[plan-review] ${userId}: ${radFrage}`);
+      // ── VOR EINEM RENNEN: UM WIE VIEL UHR STARTEST DU? (lib/startzeitFrage.ts, R-155) ──
+      // Einmal je Rennen, in den letzten vier Tagen davor: ohne die Startzeit weiss niemand, wann das
+      // Einlaufen beginnt. Fester Text, ohne Modell, wirft nie.
+      const startzeitFrage = await pflegeStartzeitFrage(userId, {
+        profil: planProfil,
+        heute,
+        races,
+        krankheit,
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage),
+      });
+      if (startzeitFrage) console.log(`[plan-review] ${userId}: ${startzeitFrage}`);
       // ── DIE GELERNTE ERHOLUNGSFAEHIGKEIT (lib/erholungsfaehigkeit.ts) ──
       // Einmal am Tag aus HRV, Ruhepuls und den harten Tagen; langsam heisst die Grenzen ab 45.
       // Ohne Modell, wirft nie. Wirkt ab dem naechsten Aufbau dieses Kontexts.
@@ -241,11 +279,61 @@ async function lauf() {
       // Anbieter, kein Modell. Fuer das Limiter-Gespraech (FTP gegen die besten 5 Minuten).
       const kurven = await pflegeLeistungskurven(userId, { bisMs: startedAt + LAUF_BUDGET_MS - 120_000 });
       if (kurven) console.log(`[plan-review] ${userId}: ${kurven}`);
+      // ── DER LANGZEITWERT FUER RUHEPULS UND HRV (lib/langzeitBasis.ts, R-129) ──
+      // Am Mittag: der Schnitt der letzten vier Wochen gegen den besten des letzten halben Jahres. Liegt
+      // er weit daneben, geht einmal eine Nachricht mit der Frage nach Krankheit, Schlaf und Essen
+      // hinaus. Hat er heute schon eine andere feste Meldung bekommen, wartet diese bis morgen.
+      const langzeit = await pflegeLangzeit(userId, {
+        profil: planProfil,
+        heute,
+        krankheit,
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage),
+      });
+      if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
+      // ── NEUE KONTEN: DIE ZUSAMMENFASSUNG UND DIE NACHFRAGEN (lib/kalibrierung.ts, lib/aufnahme.ts) ──
+      // Nach vierzehn Tagen einmal, wo er steht; davor und danach hoechstens eine Frage am Tag nach
+      // dem, was noch fehlt. Beides fester Text, ohne Modell. Bestandskonten bekommen nichts davon.
+      const einheitenEinmal = mergeDuplicateActivities(acts, planProfil.sourcePriority);
+      const kalibrierEnde = await pflegeKalibrierEnde(userId, {
+        profil: planProfil,
+        heute,
+        einheiten: einheitenEinmal,
+        ausblick: sicht.macroOutlook,
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage, langzeit),
+      });
+      if (kalibrierEnde) console.log(`[plan-review] ${userId}: ${kalibrierEnde}`);
+      const nachfrage = await pflegeAufnahme(userId, {
+        profil: planProfil,
+        heute,
+        einheiten: einheitenEinmal,
+        races,
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage, langzeit, kalibrierEnde),
+      });
+      if (nachfrage) console.log(`[plan-review] ${userId}: ${nachfrage}`);
+      // ── DER MERK-LAUF (lib/merkLauf.ts) ──
+      // Einmal am Tag liest ein guenstiges Modell die neuen Nachrichten des Athleten nach und
+      // merkt sich, was der Coach im Gespraech nicht eingetragen hat. VOR der Planung, damit ein
+      // Neuaufbau dieses Laufs es schon kennt. Nur solange der Lauf jung ist: sonst der naechste
+      // Tick, die Nachrichten bleiben neu. Schreibt dem Athleten nichts, wirft nie.
+      if (Date.now() - startedAt < MERK_BIS_MS) {
+        const merk = await pflegeGedaechtnis(userId, { profil: planProfil, heute });
+        if (merk) console.log(`[plan-review] ${userId}: ${merk}`);
+      }
+      // ── DIE LASTPRUEFUNG (lib/lastpruefungAblauf.ts, R-128) ───────────────
+      // Einmal am Tag, ohne Modell: haelt die Grenze je Sportart und nimmt bei Ueberlastung einmal
+      // fuer sieben Tage Last heraus. VOR der Planung: wird in diesem Lauf neu gebaut, haelt sich
+      // der neue Plan schon an die Massnahme. Wirft nie.
+      const lastHinweise = await laufLastpruefung(userId, {
+        heute,
+        profil: planProfil,
+        urteil: overload,
+        darf: async () => (await darfProaktiv(userId, "plan")).erlaubt,
+      });
+      for (const h of lastHinweise) netz.push(`${userId}: ${h}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,
         heute,
-        overload.level,
         adherence,
         races,
         overload.nfor,
@@ -259,7 +347,32 @@ async function lauf() {
         rennserien,
         // Eine neue oder geaenderte Beschwerde (lib/beschwerden.ts): der Plan folgt ihr.
         beschwerdenGeaendertAm(planProfil.beschwerden),
+        // Die Freigabe nach einer Krankheit (lib/krankheit.ts).
+        krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
       );
+      // Betrifft der Anlass nur eine Woche, reicht deren Umplanung (lib/umplanung.ts) — ausser es steht
+      // zugleich etwas an, das den ganzen Plan betrifft: dieselbe Pruefung ohne Ausfall, Termine und Beschwerden.
+      const nurWoche =
+        need.klein === true &&
+        reichtUmplanung(
+          need,
+          planRefreshNeed(
+            { ...planProfil, verfuegbarkeit: null },
+            customCoverageUntil,
+            heute,
+            undefined,
+            races,
+            overload.nfor,
+            acts,
+            einheitenProWoche,
+            undefined,
+            pauseBis == null ? null : new Date(pauseBis),
+            rennserien,
+            null,
+            krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
+          ),
+          planProfil,
+        );
 
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────
       //
@@ -295,9 +408,19 @@ async function lauf() {
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
         // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
         // wandern, entscheidet allein die Einstellung auf /verbindungen.
-        const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
+        const grund = grundMitRegel(need.athlet, {
+          regeln: planProfil.trainingSkeleton?.festeRegeln,
+          plan: sicht.plan,
+          geplantAm: planProfil.planLastRegeneratedAt,
+          heute,
+        });
+        const result = await mitAusloeser(grund, () =>
+          regeneratePlanFromFullContext(userId, PLANPFLEGE, false, startedAt + maxDuration * 1000, false, "neuaufbau", nurWoche),
+        );
+        // Angesehen und stehen gelassen, ohne das Modell zu fragen: der Platz bleibt fuer den Naechsten.
+        if (result.ok && result.ohneModell) neuaufbauVersuche--;
         if (result.ok) {
-          regenerated.push(`${userId}: ${need.reason}`);
+          regenerated.push(`${userId}: ${need.reason}${nurWoche ? " [nur die Woche]" : ""}`);
         } else if ("batchLaeuft" in result && result.batchLaeuft) {
           // KEIN Fehler: der Plan entsteht gerade im Hintergrund, das ist
           // der Normalfall dieses Wegs. Landete er in `errors`, meldete die
@@ -337,6 +460,33 @@ async function lauf() {
       // ist dieselbe wie bei den ungefragten Nachrichten.
       if (!planProfil.planPhaseLabel) return;
       if (!(await darfProaktiv(userId, "plan")).erlaubt) return;
+      // Kraft am Fahrtag (lib/kraftAbstand.ts), in JEDEM Lauf und nicht nur einmal am Tag: faehrt
+      // jemand am Nachmittag ungeplant, stuende die Kraft vom Abend sonst bis morgen im Plan. Vor
+      // dem Kraft-Netz, damit die Woche ihre Kraft an einem Tag ohne Motorrad zurueckbekommt.
+      if (planProfil.sport === "mx") {
+        const fahrtagHinweise = await streicheKraftAmFahrtagImPlan(userId, heute).catch((err) => {
+          console.error(`[plan-review] Kraft am Fahrtag fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of fahrtagHinweise) netz.push(`${userId}: ${h}`);
+      }
+      // Die festen Regeln des Athleten (lib/festeRegeln.ts), ebenfalls in jedem Lauf und vor dem Netz.
+      if (planProfil.trainingSkeleton?.festeRegeln?.length) {
+        const regelHinweise = await setzeRegelnImPlanDurch(userId, heute).catch((err) => {
+          console.error(`[plan-review] feste Regeln fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of regelHinweise) netz.push(`${userId}: ${h}`);
+      }
+      // Der Test der zweiten Woche fuer ein neues Konto (lib/kalibrierungPflege.ts). In jedem Lauf: nach
+      // einem Neuaufbau kann er fehlen. Steht er schon, geschieht nichts.
+      if (planProfil.aufnahme?.ab) {
+        const testHinweise = await setzeKalibrierTests(userId, { heute, races, krankheit }).catch((err) => {
+          console.error(`[plan-review] Kalibrier-Test fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of testHinweise) netz.push(`${userId}: ${h}`);
+      }
       if (!(await claimNotification(userId, "plan-netz", heute))) return;
       try {
         // ZUERST der Abstand harter Tage, dann das Kraft-Netz, dann die schwere Kraft —
@@ -372,6 +522,12 @@ async function lauf() {
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
       gescheitert++;
+    } finally {
+      // ── EINE NACHRICHT ZU ALLEM, WAS OHNE IHN GESCHAH (lib/planMeldung.ts) ──
+      // Am Schluss, auf jedem Weg durch diesen Lauf: was hier und seit dem letzten Lauf am Plan
+      // geaendert wurde. Fester Text aus dem Protokoll, tagsueber, ohne Modell, wirft nie.
+      const meldung = await pflegePlanMeldung(userId, todayIsoZurich());
+      if (meldung) console.log(`[plan-review] ${userId}: ${meldung}`);
     }
       },
     );

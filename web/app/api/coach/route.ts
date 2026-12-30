@@ -2,7 +2,6 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, sitzungIstAktuell } from "@/lib/auth";
-import { ladeEngineSettings } from "@/lib/engines/settings";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
 import { schlussErinnerung, stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
@@ -35,6 +34,7 @@ import {
   appendUserNote,
   coachTools,
   dispatchMitBeilagen,
+  nameImZug,
   TRUNCATION_HINT,
   withClosingRequest,
   mitAblehnungsHinweis,
@@ -43,7 +43,18 @@ import {
 } from "@/lib/coachTools";
 import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
-import { ohneDokumentVerweise, verweisFilter } from "@/lib/internesWissen";
+import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
+import { geraeteNachsatz, mitGeraeteHinweis, pruefeAussagen } from "@/lib/aussagenPruefung";
+import { merkeSchwellenZweifel } from "@/lib/schwellenZweifel";
+import { planWarumText } from "@/lib/planWarum";
+import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
+import { gesperrteThemen } from "@/lib/engines/frageTor";
+import { schonGegeben } from "@/lib/engines/hinweise";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor, vorliebenFilter } from "@/lib/gespraechsStand";
+import { ohneVorlieben } from "@/lib/textVorlieben";
+import { mehrereZustandsfragen } from "@/lib/engines/fragen";
+import { nichtNachgesehen } from "@/lib/engines/nachsehen";
+import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -56,6 +67,7 @@ import {
   getZyklusMarker,
   getMealsForDay,
   getMemoryEntries,
+  getMesswerte,
   getOffeneNachrichten,
   getRaces,
   getRennserien,
@@ -68,7 +80,10 @@ import {
 import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
-import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "@/lib/time";
+import { offeneZusagen } from "@/lib/zusagen";
+import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
+import { ladeBestaetigteWochen } from "@/lib/planProtokoll";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { fundamentStandFuerPruefung } from "@/lib/fundament";
@@ -82,7 +97,11 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
+import { merkeLaengenWunsch, merkeTextVorliebe } from "@/lib/laengenWunsch";
+import { merkeNachtMeldung } from "@/lib/nachtMeldung";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
+import { beantworteRadFrage } from "@/lib/radAntwort";
+import { letzteRadFrage } from "@/lib/radFrage";
 import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
 
@@ -207,6 +226,14 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     if (fahrtag) {
       return new Response(fahrtag.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
+    // Die Antwort auf die Frage, ob wieder ein Rad da ist (lib/radAntwort.ts), derselbe Weg wie im Messenger.
+    const rad = await beantworteRadFrage(user.sub, lastUserMessage.content).catch((err) => {
+      console.error(`Rad-Antwort fehlgeschlagen für ${user.sub}:`, err);
+      return null;
+    });
+    if (rad) {
+      return new Response(rad.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
     // Die Antwort auf die Frage vor dem naechsten Essplan (lib/essplanFrageAntwort.ts), derselbe Weg wie im Messenger.
     const kochweise = await beantworteEssplanFrage(user.sub, lastUserMessage.content).catch((err) => {
       console.error(`Essplan-Frage: Antwort fehlgeschlagen für ${user.sub}:`, err);
@@ -231,7 +258,13 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     if (lage?.art === "laeuft-jetzt") gleich.marke = lage.marke;
   }
 
-  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien] = await Promise.all([
+  // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
+  if (lastUserMessage) await merkeLaengenWunsch(user.sub, lastUserMessage.content);
+  if (lastUserMessage) await merkeTextVorliebe(user.sub, lastUserMessage.content);
+  // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
+  if (lastUserMessage) await merkeNachtMeldung(user.sub, lastUserMessage.content);
+
+  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
@@ -248,6 +281,8 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     getZyklusMarker(user.sub),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(user.sub),
+    ladeKrankheitsVorgeschichte(user.sub),
+    ladeBestaetigteWochen(user.sub, todayIsoZurich()),
   ]);
 
   // PDFs sofort als Gedächtnis-Eintrag ablegen, BEVOR der Athletenkontext
@@ -308,6 +343,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
       dateiMeldungen.push(`⚠️ **${pdf.name}** konnte ich nicht lesen: ${result.error}`);
     }
   }
+  for (const [i, m] of dateiMeldungen.entries()) dateiMeldungen[i] = await durchsVorliebenTor(user.sub, m);
   // FRÜHER wurde hier nach jedem erfolgreichen PDF-Upload automatisch
   // coachIntroCompleted=true gesetzt (Logik aus der Formular-Ära, als der
   // PDF-Upload das Kennenlernen WAR). Das Flag setzt heute ausschliesslich
@@ -331,7 +367,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant, eigenePrognose, essplan] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant, eigenePrognose, essplan, messwerte] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
     ladeMahlzeitenFenster(user.sub),
@@ -351,6 +387,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     // Scheitert die Abfrage, faellt nur der Block weg (undefined), nicht die
     // Nachricht.
     ladeAktuellenEssplan(user.sub, todayIsoIn(profile.timezone)).catch(() => undefined),
+    getMesswerte(user.sub),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -360,8 +397,6 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // Kalender: nur freigegebene, nur Struktur. Landet im FLUECHTIGEN Teil des
   // Kontexts, damit eine fremde Terminaenderung nicht den Cache entwertet.
   const kalenderKontext = await ladeKalenderFuerKontext(user.sub, profile.timezone);
-  // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
-  const cfgEngines = await ladeEngineSettings();
 
   if (lastUserMessage) {
     const attachNote = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
@@ -525,7 +560,15 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const radBestwerteStand = await getLeistungskurven(user.sub, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
     .then((z) => radBestwerte(z, todayIsoZurich()))
     .catch(() => null);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, bestaetigteWochen, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+
+  // Worauf sich eine kurze Nachricht bezieht (R-138) — siehe lib/chatbot.ts. Seine neue Nachricht
+  // steht hier schon im Verlauf; der Faden laesst sie weg.
+  const jetztIst = new Date();
+  const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
+  const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: lastUserMessage?.content ?? "" });
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
+  const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -537,12 +580,14 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
             // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, messwerte, frage: lastUserMessage?.content ?? "", vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
+            ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+            ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
             { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -625,14 +670,15 @@ ${ernaehrungOut.text}</jetzt>` },
   // echten Endantwort verlassen wird. Jede Werkzeug-Runde und jedes continue
   // verwerfen ihn.
   let rundenText = "";
+  const athletenText = lastUserMessage?.content ?? "";
   /** Uebernimmt den gepufferten Rundentext als Antwort und gibt ihn aus. */
   const uebernehmen = (controller: ReadableStreamDefaultController<Uint8Array>) => {
     if (!rundenText) return;
     fullReply += rundenText;
-    // Ohne Verweis auf die internen Grundlagen (lib/internesWissen.ts).
-    // fullReply bleibt roh: gespeichert wird ueber addCoachMessage, und das
-    // filtert dieselbe Fassung noch einmal.
-    controller.enqueue(encoder.encode(ohneDokumentVerweise(rundenText)));
+    // Ohne Verweis auf die internen Grundlagen und ohne Namen aus dem Code
+    // (lib/ausgabeFilter.ts). fullReply bleibt roh: gespeichert wird ueber
+    // addCoachMessage, und das filtert dieselbe Fassung noch einmal.
+    controller.enqueue(encoder.encode(fuerAthleten(rundenText)));
     rundenText = "";
   };
 
@@ -803,7 +849,7 @@ ${ernaehrungOut.text}</jetzt>` },
               ? null
               : await pruefeSpeicherBehauptung(
                   rundenText,
-                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
+                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory) },
                   speicherStandFuer(user.sub),
                 );
             // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach
@@ -813,17 +859,14 @@ ${ernaehrungOut.text}</jetzt>` },
             // Antwort das Wort nennt. Dazu die Fundamentphase — siehe lib/chatbot.ts.
             const phase = nachgefasst
               ? null
-              : await pruefePhasenBehauptung(rundenText, async () => ({
-                  ...wiedereinstiegAus(
-                    activities.map((a) => a.date),
-                    todayIsoZurich(),
-                  ),
-                  fundament: fundamentStandFuerPruefung({
-                    profile: await getAthleteProfile(user.sub),
-                    heute: todayIsoZurich(),
-                    trainingsTage: activities.map((a) => a.date),
-                  }),
-                }));
+              : await pruefePhasenBehauptung(rundenText, async () => {
+                  const profil = await getAthleteProfile(user.sub);
+                  const trainingsTage = activities.map((a) => a.date);
+                  return {
+                    ...wiedereinstiegAus(trainingsTage, todayIsoZurich(), profil.fundament?.ohnePauseBis ?? null),
+                    fundament: fundamentStandFuerPruefung({ profile: profil, heute: todayIsoZurich(), trainingsTage }),
+                  };
+                });
             // Und SCHMERZ ODER VERLETZUNG (15.11.2026): "Laufen bleibt gestrichen" ohne Eintrag
             // unter den Beschwerden aendert keinen Plan, und eine Diagnose stellt der Coach nie
             // (lib/engines/beschwerdeBehauptung.ts). Der Stand wird NACH den Werkzeugen dieses
@@ -834,17 +877,31 @@ ${ernaehrungOut.text}</jetzt>` },
                   liste: normalisiereBeschwerden((await getAthleteProfile(user.sub)).beschwerden),
                   heute: todayIsoZurich(),
                 }));
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde)) {
+            // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
+            const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
+            // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
+            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 });
+            // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139) — siehe lib/chatbot.ts.
+            const angebot = nachgefasst
+              ? null
+              : angebotUnerledigt({ faden, athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            // Und ein Messwert, den es angeblich nicht gibt — siehe lib/chatbot.ts.
+            const nachsehen = nachgefasst
+              ? null
+              : nichtNachgesehen({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, werkzeuge: coachTools(verbundeneApps), gelaufeneWerkzeuge: turnLog.tools });
+            // Und MEHRERE FRAGEN auf einmal, deren Antwort eingetragen wird (R-140) — siehe lib/chatbot.ts.
+            const fragen = nachgefasst ? null : mehrereZustandsfragen(rundenText);
+            if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen || fragen)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde });
-              vorNachfassen = rundenText;
+              turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen });
+              vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde }),
+                nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen }),
               );
               continue;
             }
@@ -855,12 +912,25 @@ ${ernaehrungOut.text}</jetzt>` },
               if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
               rundenText = nach.text;
             }
+            // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
+            rundenText = notfassung(rundenText, athletenText);
+            // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
+            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 }) : null;
+            if (falsch) rundenText = ohneAussagen(rundenText, falsch);
+            // Nennt sie auf seine Frage einen Wert seiner Uhr, steht dabei, was er ist (R-142).
+            rundenText = await mitGeraeteHinweis(user.sub, rundenText);
+            // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151) — siehe lib/chatbot.ts.
+            rundenText = (await durchsFrageTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "" })).text;
+            // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151) — siehe lib/chatbot.ts.
+            rundenText = (await durchsHinweisTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "", werkzeuge: turnLog.tools })).text;
+            // Zuletzt, was er in keinem Text lesen will (R-136).
+            rundenText = await durchsVorliebenTor(user.sub, rundenText, { aktuell: athletenText });
             uebernehmen(controller);
             toolsPending = false;
             break;
           }
           toolsPending = true;
-          turnLog.tools.push(...toolUses.map((t) => t.name));
+          turnLog.tools.push(...toolUses.map(nameImZug));
           // Vorlaeufigen Text verwerfen — die Abschluss-Antwort unten sagt,
           // was tatsaechlich passiert ist. Stattdessen ein kurzes Lebenszeichen
           // in den Stream, damit die Werkzeug-Laufzeit keine tote Pause ist.
@@ -868,17 +938,17 @@ ${ernaehrungOut.text}</jetzt>` },
           rundenText = "";
           if (!statusGezeigt) {
             statusGezeigt = true;
-            controller.enqueue(encoder.encode("⏳ Einen Moment …\n\n"));
+            controller.enqueue(encoder.encode(ohneVorlieben("⏳ Einen Moment …\n\n", profile.textVorlieben)));
           }
 
           const toolResults = await Promise.all(
             toolUses.map(async (toolUse) => ({
               type: "tool_result" as const,
               tool_use_id: toolUse.id,
-              content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen),
+              content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen, attachments.length > 0),
             })),
           );
-          werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
+          werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: nameImZug(toolUses[k]), text: r.content })));
           revalidatePath("/");
           revalidatePath("/plan");
           revalidatePath("/analytics");
@@ -901,7 +971,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Werkzeug: die Antwort von vorher — siehe denselben Block in
         // lib/chatbot.ts.
         if (nachgefasst && !fullReply.trim() && turnLog.tools.length === werkzeugeBeimHinweis && vorNachfassen.trim()) {
-          rundenText = vorNachfassen;
+          rundenText = await durchsVorliebenTor(user.sub, vorNachfassen, { aktuell: athletenText });
           uebernehmen(controller);
           turnLog.nachfassUnveraendert = true;
           toolLoopFailed = false;
@@ -917,12 +987,14 @@ ${ernaehrungOut.text}</jetzt>` },
         // der Abschluss-Aufruf unten die bessere Wahl — er sieht die
         // tool_results, dieser Rueckfall setzt bewusst auf dem urspruenglichen
         // Kontext auf und wuesste von den Aenderungen nichts.
+        const direktGestreamt = toolsPending || !fullReply.trim();
         if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
-          // Gestreamt wird Stueck fuer Stueck — der Filter haelt das Ende
-          // zurueck, bis klar ist, ob dort ein Verweis auf die internen
-          // Grundlagen beginnt (lib/internesWissen.ts).
-          const strom = verweisFilter();
+          // Gestreamt wird Satz fuer Satz — der Filter haelt den laufenden
+          // zurueck, bis klar ist, ob darin ein Verweis auf die internen
+          // Grundlagen oder ein Name aus dem Code steht (lib/ausgabeFilter.ts), oder
+          // etwas, das er nicht lesen will (lib/textVorlieben.ts).
+          const strom = ausgabeStrom(await vorliebenFilter(user.sub, { aktuell: athletenText }));
           const fallbackFinal = await chatAufruf({
             model: routing.model,
         herkunft: routing.entscheidung.herkunft,
@@ -966,8 +1038,8 @@ ${ernaehrungOut.text}</jetzt>` },
           await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, fallbackFrom: fallbackFinal.rueckfall ? routing.model : null, fallbackGrund: fallbackFinal.rueckfallGrund ?? null, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
-          // Wie beim Rueckfall oben: Stueck fuer Stueck, mit Rueckhalt am Ende.
-          const strom = verweisFilter();
+          // Wie beim Rueckfall oben: Satz fuer Satz, mit Rueckhalt am Ende.
+          const strom = ausgabeStrom(await vorliebenFilter(user.sub, { aktuell: athletenText }));
           let abschlussNachHinweis = "";
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
@@ -1048,6 +1120,20 @@ ${ernaehrungOut.text}</jetzt>` },
         // Abfolge beim nächsten Mal noch schiefer, und der Chat bleibt
         // dauerhaft kaputt (siehe lib/conversation.ts). Der Ersatztext sagt
         // ehrlich, dass es schiefging, statt Erfolg vorzutäuschen.
+        // Rueckfall und Abschluss sind gestreamt und lassen sich nicht zuruecknehmen;
+        // gespeichert wird trotzdem nur, was lesbar ist (R-154).
+        fullReply = await durchsVorliebenTor(user.sub, notfassung(fullReply, athletenText), { aktuell: athletenText });
+        // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
+        // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
+        // Steht ein Wert seiner Uhr darin, sagt derselbe Nachsatz wie sonst, was er ist und dass fuer den Plan
+        // seine Erholung zaehlt (R-142): das ist die Richtigstellung dazu.
+        const nachsatz = direktGestreamt ? await geraeteNachsatz(user.sub, fullReply) : null;
+        const falschGestreamt = (direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 }) : null)?.filter((f) => !nachsatz || f.art !== "geraet");
+        const berichtigt = (nachsatz ? `\n\n${nachsatz}` : "") + (falschGestreamt?.length ? richtigstellung(falschGestreamt) : "");
+        if (berichtigt) {
+          fullReply += berichtigt;
+          controller.enqueue(encoder.encode(berichtigt));
+        }
         if (!fullReply.trim()) {
           fullReply =
             "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";
@@ -1061,6 +1147,7 @@ ${ernaehrungOut.text}</jetzt>` },
           fullReply = mitDateien;
         }
         await addCoachMessage(user.sub, "assistant", vorspann + fullReply);
+        await merkeSchwellenZweifel(user.sub, fullReply);
         await meldeErgebnis(gleich.marke, vorspann + fullReply);
         turnLog.replyChars = fullReply.length;
         await recordCoachTurn(user.sub, turnLog);
@@ -1078,7 +1165,7 @@ ${ernaehrungOut.text}</jetzt>` },
         turnLog.error = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         turnLog.replyChars = fullReply.length;
         try {
-          await addCoachMessage(user.sub, "assistant", (vorspann + (fullReply.trim() || text.trim())).trim());
+          await addCoachMessage(user.sub, "assistant", await durchsVorliebenTor(user.sub, (vorspann + (fullReply.trim() || text.trim())).trim(), { aktuell: athletenText }));
         } catch (saveErr) {
           console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
         }

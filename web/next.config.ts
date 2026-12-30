@@ -52,8 +52,19 @@ const nextConfig: NextConfig = {
   // /framework zeigte bis zum 13.10.2026 die Trainingsgrundlagen jedem
   // Konto. Sie sind seither intern (lib/internesWissen.ts); ein alter
   // Lesezeichen-Link landet auf dem Dashboard statt auf einer Fehlerseite.
+  //
+  // /admin/marketing gibt es seit dem 28.12.2026 nicht mehr: das Marketing-Team
+  // laeuft ausserhalb der App. Finanzen und die Konten sind umgezogen, alte
+  // Lesezeichen (und Links in alten Telegram-Nachrichten) gehen mit. Nicht
+  // permanent — ein Browser merkt sich ein 308 fuer immer.
   async redirects() {
-    return [{ source: "/framework", destination: "/", permanent: true }];
+    return [
+      { source: "/framework", destination: "/", permanent: true },
+      { source: "/admin/marketing/finanzen", destination: "/admin/finanzen", permanent: false },
+      { source: "/admin/marketing/finanzen/export", destination: "/admin/finanzen/export", permanent: false },
+      { source: "/admin/marketing/einstellungen", destination: "/admin/einstellungen", permanent: false },
+      { source: "/admin/marketing/:rest*", destination: "/admin", permanent: false },
+    ];
   },
   experimental: {
     // Erlaubt PDF-Uploads (bisherige Unterlagen + Phasenplan, mehrere pro

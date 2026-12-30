@@ -23,7 +23,9 @@
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
 import { zielText } from "./abbildung";
 import { OHNE_STEUERGROESSE, pruefeZiel } from "./zielPlausibilitaet";
-import { gewichtFuer, repsFuer } from "./garminKraft";
+import { gewichtFuer, normiere, repsFuer } from "./garminKraft";
+import { istKoppel, sportDesSchritts, teilName } from "./koppel";
+import { INTERN, rahmenWort, schrittTeile, schrittText, schrittWort } from "./schrittText";
 import { NAMENSPFLICHT } from "../uhrStrukturTreue";
 import { kuratiertesVideo, uebungsSchluessel, type UebungVideo } from "../uebungVideos";
 
@@ -63,12 +65,18 @@ export type AufbauBlock = {
   zeilen: AufbauZeile[];
   /** "3 Min Pause zwischen den Sätzen", "1:30 Min Pause nach jeder Runde". */
   pause: string | null;
+  /** Nur im Koppeltraining, am ersten Block eines Teils: "Rad", "Kraft". */
+  teil?: string;
 };
 
 export type Aufbau = {
   /** Ein Satz, worum es geht (WatchPlan.kurz) — fehlt bei aelteren Strukturen. */
   kurz: string | null;
-  /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. */
+  /** Nur der Rahmen (WatchPlan.nurRahmen): was zu tun ist, steht im Text. Er bleibt daneben offen. */
+  nurRahmen?: true;
+  /** Am Renntag: was vom Tag auf der Uhr ist (WatchPlan.renntag). */
+  renntag?: WatchPlan["renntag"];
+  /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. Im Koppeltraining, sobald ein Teil es ist. */
   uebungen: boolean;
   bloecke: AufbauBlock[];
 };
@@ -107,9 +115,6 @@ function ziel(s: WatchSingleStep, sport: WatchSport): string | null {
 }
 
 // ── Namen aus aelteren Beschreibungen ─────────────────────────────────────────
-
-/** Interne Regel-Kennungen ("(R-66)") gehoeren nicht vor den Athleten. */
-const INTERN = /\s*\((?:R|S)-\d+[a-z]?\)/gi;
 
 /** Eine Vorgabe am Ende eines Namens: "Kniebeuge 55 kg", "Kniebeuge 3x5", "Plank 45 Sek". */
 const VORGABE_AM_ENDE =
@@ -173,6 +178,23 @@ export function satzzeitAusText(text: string): string | null {
 const PRO_SEITE = /\b(?:pro|je)\s+(Seite|Bein|Arm)\b/i;
 
 /**
+ * Was direkt hinter dem Uebungsnamen in der Uhr-Beschriftung steht und kein Wdh.-Satz ist: «30–45 s», «30 m»,
+ * «30 Bodenkontakte», «maximale Haltezeit». Die Schrittdauer sagt es dort nicht: bei «30 s je Seite» sind es
+ * beide Seiten, beim Tragen ist es eine Schaetzung.
+ */
+const MENGE = /^(?:(\d{1,3}(?:\s*[-–]\s*\d{1,3})?)\s*(s|sek\.?|sekunden|m|meter|bodenkontakte)(?![a-zäöüß])|((?:maximale|max\.)\s+haltezeit|bis\s(?!\d).*))/i;
+
+function mengeAus(s: WatchSingleStep): string | null {
+  const [text, name] = [s.description?.trim() ?? "", s.uebung?.trim() ?? ""];
+  if (!name || !text.toLowerCase().startsWith(name.toLowerCase())) return null;
+  const m = MENGE.exec(text.slice(name.length).replace(/^[\s,:—–-]+/, ""));
+  if (!m) return null;
+  if (m[3]) return kurzText(m[3].replace(PRO_SEITE, ""));
+  const einheit = /^s/i.test(m[2]) ? "Sek" : /^b/i.test(m[2]) ? "Bodenkontakte" : "m";
+  return `${m[1].replace(/\s*[-–]\s*/, "–")} ${einheit}`;
+}
+
+/**
  * Die Stellen des Rests, die schon in der Vorgabe stehen, fallen weg — je die
  * ERSTE. Nur die erste: "8-12 Wdh., moderate Last (2 Wdh. Reserve)" — die
  * zweite Zahl ist keine Vorgabe, sondern die Reserve, und bleibt stehen.
@@ -227,9 +249,12 @@ function uebungAus(s: WatchSingleStep): Uebung {
   const proSeite = seite ? ` pro ${seite[1][0].toUpperCase()}${seite[1].slice(1).toLowerCase()}` : "";
   const reps = repsFuer(s);
   const kg = gewichtFuer(s);
+  const menge = mengeAus(s);
   let vorgabe: string;
   let zeitAusText = false;
-  if (reps) {
+  if (menge) {
+    vorgabe = `${menge}${proSeite}`;
+  } else if (reps) {
     vorgabe = `${reps} Wdh.${proSeite}`;
   } else {
     // Halteuebung: bei aelteren, gefalteten Schritten ("3x60s Plank", 6 Min)
@@ -276,28 +301,19 @@ function uebungsZeile(u: Uebung): AufbauZeile {
   };
 }
 
-const SCHRITT_WORT: Record<WatchSingleStep["stepType"], string> = {
-  warmup: "Einlaufen",
-  interval: "Belastung",
-  recovery: "Erholung",
-  rest: "Pause",
-  cooldown: "Auslaufen",
-};
-
-/** Eine Zeile aus einem Ausdauer-Schritt: Name aus der Beschreibung, sonst die Art. */
+/** Eine Zeile aus einem Ausdauer-Schritt: sein Text wie auf der Uhr (lib/uhr/schrittText.ts), sonst die Art. */
 function ausdauerZeile(s: WatchSingleStep, sport: WatchSport): AufbauZeile {
-  const name = kurzText(s.description) ?? SCHRITT_WORT[s.stepType];
+  const t = schrittTeile(s);
   const vorgabe = [mass(s), ziel(s, sport)].filter(Boolean).join(" · ") || "—";
-  return { name, vorgabe, hinweis: null, schluessel: null, video: null, suche: null };
+  return { name: kurzText(t?.name) ?? schrittWort(s, sport, true), vorgabe, hinweis: kurzText(t?.hinweis), schluessel: null, video: null, suche: null };
 }
 
 // ── Bloecke ───────────────────────────────────────────────────────────────────
 
-function rahmenWort(sport: WatchSport, art: "warmup" | "cooldown"): string {
-  if (sport === "running" || sport === "walking" || sport === "hiking") return art === "warmup" ? "Einlaufen" : "Auslaufen";
-  if (sport === "cycling") return art === "warmup" ? "Einfahren" : "Ausfahren";
-  if (sport === "swimming") return art === "warmup" ? "Einschwimmen" : "Ausschwimmen";
-  return art === "warmup" ? "Aufwärmen" : "Ausklang";
+/** Der Text unter einem Block ohne Zeilen. Der Titel steht schon darueber, er kommt nicht ein zweites Mal. */
+function blockText(s: WatchSingleStep, titel: string): string | null {
+  const t = schrittTeile(s);
+  return kurzText(t && normiere(t.name) === normiere(titel) ? t.hinweis : schrittText(s));
 }
 
 const istPause = (s: WatchSingleStep) => s.stepType === "rest" || s.stepType === "recovery";
@@ -320,17 +336,30 @@ type RohBlock = Omit<AufbauBlock, "buchstabe">;
  *   - Aufeinanderfolgende Einzelschritte derselben Uebung = ausgeschriebene
  *     Saetze, zusammengefasst.
  * Ausdauer: Einlaufen, Hauptteil oder Intervalle ("4 ×"), Auslaufen.
+ * Koppeltraining (lib/uhr/koppel.ts): jeder Teil nach seiner Sportart, und sein
+ * erster Block nennt sie.
  *
  * Gibt null zurueck, wenn es nichts zu zeigen gibt (keine Schrittfolge).
  */
 export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
   if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) return null;
-  const uebungen = NAMENSPFLICHT.has(plan.sport);
   const roh: RohBlock[] = [];
+  /** Wo ein Teil beginnt: Nummer seines ersten Blocks und die Sportart. */
+  const teile = new Map<number, WatchSport>();
+  let sport: WatchSport | null = null;
+  let anfang = 0;
 
-  const letzter = () => roh[roh.length - 1];
+  /** Der Block davor, soweit er zum selben Teil gehoert. */
+  const letzter = () => (roh.length > anfang ? roh[roh.length - 1] : undefined);
 
-  for (const step of plan.steps as WatchStep[]) {
+  for (const [nr, step] of (plan.steps as WatchStep[]).entries()) {
+    const art = sportDesSchritts(step, plan.sport);
+    if (art !== sport) {
+      sport = art;
+      anfang = roh.length;
+      teile.set(anfang, art);
+    }
+    const uebungen = NAMENSPFLICHT.has(art);
     if (step.kind === "repeat") {
       const kinder = (step.steps ?? []).filter(Boolean);
       const belastung = kinder.filter((k) => !istPause(k));
@@ -374,29 +403,48 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
         runden: n > 1 ? `${n} ×` : null,
         vorgabe: null,
         text: null,
-        zeilen: kinder.map((k) => ausdauerZeile(k, plan.sport)),
+        zeilen: kinder.map((k) => ausdauerZeile(k, art)),
         pause: null,
       });
+      continue;
+    }
+
+    // ── Renntag (lib/renntag.ts): Schritte, die erst auf Tastendruck enden ──
+    if (step.offen) {
+      const bis = nr === plan.steps.length - 1 ? "bis zum Stopp" : "bis zur Lap-Taste";
+      if (step.uebung) {
+        // Die Teile eines HYROX-Rennens sind ein Block, nicht sechzehn.
+        const zeile = { name: step.uebung, vorgabe: (step.description ?? "").slice(step.uebung.length).replace(/^[:\s]+/, "") || "—", hinweis: null, schluessel: null, video: null, suche: null };
+        const vorher = letzter();
+        if (vorher?.titel === "Rennen") vorher.zeilen.push(zeile);
+        else roh.push({ titel: "Rennen", runden: null, vorgabe: "weiter mit der Lap-Taste", text: null, zeilen: [zeile], pause: null });
+        continue;
+      }
+      const warten = istPause(step);
+      roh.push({ titel: warten ? "Am Start" : "Rennen", runden: null, vorgabe: [bis, ziel(step, art)].filter(Boolean).join(" · "), text: warten ? blockText(step, "") : null, zeilen: [], pause: null });
       continue;
     }
 
     // ── Einzelschritt ──
     if (step.stepType === "warmup" || step.stepType === "cooldown") {
       roh.push({
-        titel: rahmenWort(plan.sport, step.stepType),
+        titel: rahmenWort(art, step.stepType),
         runden: null,
-        vorgabe: [mass(step), ziel(step, plan.sport)].filter(Boolean).join(" · ") || null,
-        text: kurzText(step.description),
+        vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
+        text: blockText(step, rahmenWort(art, step.stepType)),
         zeilen: [],
         pause: null,
       });
       continue;
     }
     if (istPause(step)) {
-      // Eine Pause zwischen zwei Bloecken gehoert zum Block davor.
-      const vorher = letzter();
+      // Eine Pause zwischen zwei Bloecken gehoert zum Block davor. Vor dem
+      // naechsten Teil ist es die Zeit zum Umziehen, nicht die zwischen den Saetzen.
+      const vorher = roh[roh.length - 1];
+      const danach = plan.steps[nr + 1];
+      const wechsel = !letzter() || (danach != null && sportDesSchritts(danach, plan.sport) !== art);
       const text = pauseText(step.durationMinutes, "danach");
-      if (vorher && text && !vorher.pause) vorher.pause = vorher.runden?.endsWith("Sätze") ? pauseText(step.durationMinutes, "zwischen den Sätzen") : text;
+      if (vorher && text && !vorher.pause) vorher.pause = !wechsel && vorher.runden?.endsWith("Sätze") ? pauseText(step.durationMinutes, "zwischen den Sätzen") : text;
       continue;
     }
     // Belastung.
@@ -423,13 +471,17 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     roh.push({
       titel: "Hauptteil",
       runden: null,
-      vorgabe: [mass(step), ziel(step, plan.sport)].filter(Boolean).join(" · ") || null,
-      text: kurzText(step.description),
+      vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
+      text: blockText(step, "Hauptteil"),
       zeilen: [],
       pause: null,
     });
   }
 
-  const bloecke = roh.map((b, i) => ({ ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)) }));
-  return { kurz: plan.kurz?.trim() || null, uebungen, bloecke };
+  const gekoppelt = istKoppel(plan);
+  const bloecke = roh.map((b, i) => {
+    const teil = gekoppelt && teile.has(i) ? teilName(teile.get(i)!) : null;
+    return { ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)), ...(teil ? { teil } : {}) };
+  });
+  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), ...(plan.renntag ? { renntag: plan.renntag } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
 }

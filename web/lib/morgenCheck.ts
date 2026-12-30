@@ -162,15 +162,34 @@ export function morgenCheckSignal(tage: MorgenCheckTag[]): MorgenCheckSignal {
  */
 export function morgenCheckZeile(m: MorgenCheck | null | undefined): string {
   if (!hatMorgenCheck(m)) return "";
+  const teile = selbstangaben({ morgenCheck: m });
+  return teile.length > 0 ? `Eigene Einschaetzung heute Morgen: ${teile.join(", ")} (${SKALEN_RICHTUNG})` : "";
+}
+
+/** Steht fuer diese Angabe seine Bestaetigung noch aus (R-130, lib/morgenPruefung.ts)? */
+export function angabeOffen(check: MorgenCheck | null | undefined, feld: MorgenKartenSchluessel): boolean {
+  return check?.offen?.includes(feld) ?? false;
+}
+
+/** Die Leserichtung der Skalen, eindeutig: «Motivation umgekehrt» liess sich auch als «1 = viel Motivation» lesen. */
+export const SKALEN_RICHTUNG = "bei Muedigkeit und Muskelkater ist 5 schlecht, bei Motivation ist 5 gut";
+
+const UNBESTAETIGT = " (UNBESTÄTIGT: nichts daraus ableiten, nicht nochmals danach fragen)";
+
+/**
+ * Was er selbst angegeben hat, als Text fuer den Coach. Eine Angabe, deren Bestaetigung aussteht,
+ * steht da, aber mit dem Zusatz, dass sie nichts begruendet.
+ */
+export function selbstangaben(tag: { stressScore?: number | null; morgenCheck?: MorgenCheck | null }): string[] {
+  const c = tag.morgenCheck;
+  const zusatz = (feld: MorgenKartenSchluessel) => (angabeOffen(c, feld) ? UNBESTAETIGT : "");
   const teile: string[] = [];
-  if (istItem(m?.muedigkeit)) teile.push(`Muedigkeit ${m!.muedigkeit}/5`);
-  if (istItem(m?.muskelkater)) teile.push(`Muskelkater ${m!.muskelkater}/5`);
-  if (istItem(m?.motivation)) teile.push(`Motivation ${m!.motivation}/5`);
-  if (typeof m?.cmjCm === "number" && Number.isFinite(m.cmjCm)) {
-    teile.push(`Sprunghoehe ${m.cmjCm.toFixed(1)} cm`);
-  }
-  if (teile.length === 0) return "";
-  return `Eigene Einschaetzung heute Morgen: ${teile.join(", ")} (1 = wenig, 5 = viel; Motivation umgekehrt)`;
+  if (tag.stressScore != null) teile.push(`Stress ${tag.stressScore}/10${zusatz("stress")}`);
+  if (istItem(c?.muedigkeit)) teile.push(`Muedigkeit ${c!.muedigkeit}/5${zusatz("muedigkeit")}`);
+  if (istItem(c?.muskelkater)) teile.push(`Muskelkater ${c!.muskelkater}/5${zusatz("muskelkater")}`);
+  if (istItem(c?.motivation)) teile.push(`Motivation ${c!.motivation}/5${zusatz("motivation")}`);
+  if (typeof c?.cmjCm === "number" && Number.isFinite(c.cmjCm)) teile.push(`Sprunghoehe ${Math.round(c.cmjCm * 10) / 10} cm`);
+  return teile;
 }
 
 /** Plausibler Bereich der Sprunghoehe in cm. */
@@ -280,8 +299,8 @@ export const MORGEN_KARTE = [
 
 export type MorgenKartenSchluessel = (typeof MORGEN_KARTE)[number]["schluessel"];
 
-/** Was auf der Karte schon gewaehlt ist, je Item 1-5. */
-export type MorgenStand = Partial<Record<MorgenKartenSchluessel, number>>;
+/** Was auf der Karte schon gewaehlt ist, je Item 1-5. `nachfrage`: hier fehlt noch seine Bestaetigung (lib/morgenPruefung.ts). */
+export type MorgenStand = Partial<Record<MorgenKartenSchluessel, number>> & { nachfrage?: MorgenKartenSchluessel[] };
 
 /**
  * Der Stand eines Tages fuer die Karte. Stress steht nicht im Morgen-Check,
@@ -299,6 +318,8 @@ export function morgenStand(check: MorgenCheck | null | undefined, stressScore: 
   if (typeof stressScore === "number" && Number.isFinite(stressScore)) {
     s.stress = Math.min(ITEM_MAX, Math.max(ITEM_MIN, Math.round(stressScore / 2)));
   }
+  const nachfrage = MORGEN_KARTE.map((x) => x.schluessel).filter((x) => check?.offen?.includes(x) && s[x] != null);
+  if (nachfrage.length > 0) s.nachfrage = nachfrage;
   return s;
 }
 
@@ -320,6 +341,6 @@ export function morgenKarteOffen(datum: string, heute: string): boolean {
 /** "Müdigkeit 2 · Muskelkater 3 · Stress 2 · Motivation 4" — nur Gewaehltes, in der Reihenfolge der Karte. */
 export function morgenZusammenfassung(s: MorgenStand): string {
   return MORGEN_KARTE.filter((k) => s[k.schluessel] != null)
-    .map((k) => `${k.name} ${s[k.schluessel]}`)
+    .map((k) => `${k.name} ${s[k.schluessel]}${s.nachfrage?.includes(k.schluessel) ? " (offen)" : ""}`)
     .join(" · ");
 }

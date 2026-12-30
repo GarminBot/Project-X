@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { passtZurEinheit, sportFamilie, watchSportHinweis } from "../lib/sportFamilie.ts";
+import { passtZurEinheit, sportDerEinheit, sportFamilie, watchSportHinweis } from "../lib/sportFamilie.ts";
 import { comparePlanToActual } from "../lib/plan.ts";
 
 test("Aktivitaetstypen beider Quellen landen in der richtigen Familie", () => {
@@ -33,6 +33,14 @@ test("Aktivitaetstypen beider Quellen landen in der richtigen Familie", () => {
   assert.equal(sportFamilie("other"), null, "other ist unbekannt, nicht sonst");
 });
 
+test("Kennungen der Uhr, in denen ein Wort etwas anderes heisst als im Plan", () => {
+  for (const k of ["inline_skating", "skating_ws", "american_football", "Inline Skating", "American Football"]) assert.equal(sportFamilie(k), null, k);
+  for (const k of ["enduro_mtb", "e_enduro_mtb", "ENDURO_MTB"]) assert.equal(sportFamilie(k), "rad", k);
+  // Nur die ganze Kennung: im Plan bleibt Skating Langlauf und Football Fussball.
+  assert.equal(sportFamilie("Skating locker"), "ski");
+  assert.equal(sportFamilie("mountaineering"), sportFamilie("hiking"));
+});
+
 test("Plan-Titel: Krafttraining ist kraft, Longrun ist lauf, Vereinstraining ist fussball", () => {
   assert.equal(sportFamilie("Krafttraining"), "kraft");
   assert.equal(sportFamilie("Krafttraining Maximalkraft", "strength"), "kraft");
@@ -40,6 +48,9 @@ test("Plan-Titel: Krafttraining ist kraft, Longrun ist lauf, Vereinstraining ist
   assert.equal(sportFamilie("Künten - Longrun Zone 1-2"), "lauf");
   assert.equal(sportFamilie("Fussballtraining (fix)"), "fussball");
   assert.equal(sportFamilie("Radtraining Grundlage", "cycling"), "rad");
+  assert.equal(sportFamilie("VO2max auf dem Peloton — Kurzintervalle"), "rad");
+  assert.equal(sportFamilie("Lauf auf dem Peloton"), "lauf", "das Laufband heisst auch so");
+  assert.equal(sportFamilie("Krafttraining mit Peloton"), "kraft");
   assert.equal(sportFamilie("Dauerlauf locker"), "lauf");
 });
 
@@ -98,6 +109,56 @@ test("AM Rad + PM Kraft mit EINER Radfahrt: Rad gemacht, Kraft offen — nicht z
   );
   assert.equal(r[0].outcome, "gemacht");
   assert.equal(r[1].outcome, "ausgefallen");
+});
+
+test("Dehnen am Abend nimmt der Kraft nichts weg, auch wenn sie erst am Nachmittag lief (26.12.2026)", () => {
+  const plan = (title, slot, o = {}) => ({ date: heute, day: "Sa", title, slot, outcome: null, ...o });
+  const kraft = plan("Krafttraining (Athletik)", "am", { watchSport: "strength", sessionTyp: "kraft" });
+  const lauf = plan("Lockerer Lauf", "am", { watchSport: "running", sessionTyp: "z1z2" });
+  const dehnen = plan("Stretching", "pm", { sessionTyp: "z1z2" });
+  const akt = (title, type, um) => ({ date: heute, title, type, distanceKm: 0, durationMin: 57, startZeit: um ? `${heute} ${um}:00` : null });
+  const urteil = (p, a) => comparePlanToActual(p, a).map((x) => x.outcome);
+  const krafttraining = (um) => akt("Krafttraining", "strength_training", um);
+  for (const um of ["09:10", "13:10", "19:30", null]) {
+    assert.deepEqual(urteil([kraft, dehnen], [krafttraining(um)]), ["gemacht", "ausgefallen"], String(um));
+    assert.deepEqual(urteil([dehnen, kraft], [krafttraining(um)]), ["ausgefallen", "gemacht"], `Reihenfolge ${um}`);
+  }
+  // Das Dehnen selbst aufgezeichnet: beides gemacht, und allein ist es nicht die Kraft.
+  const gedehnt = akt("Mobilität", "mobility", "19:30");
+  assert.deepEqual(urteil([kraft, dehnen], [krafttraining("13:10"), gedehnt]), ["gemacht", "gemacht"]);
+  assert.deepEqual(urteil([kraft, dehnen], [gedehnt]), ["ausgefallen", "gemacht"]);
+  // Zwei Trainingseinheiten derselben Sportart trennt weiter die Startzeit.
+  const abendlauf = plan("Lockerer Abendlauf", "pm", { watchSport: "running", sessionTyp: "z1z2" });
+  assert.deepEqual(urteil([lauf, abendlauf, dehnen], [akt("Lauf", "running", "18:10")]), ["ausgefallen", "gemacht", "ausgefallen"]);
+  // Sagt die Aufzeichnung keine Sportart, entscheidet wie bisher die Tageshaelfte.
+  assert.deepEqual(urteil([kraft, dehnen], [akt("Morgenrunde", "other", "13:10")]), ["ausgefallen", "gemacht"]);
+});
+
+test("Eine andere Sportart ohne eigene Familie erfuellt keinen Lauf: gerudert ist nicht gelaufen", () => {
+  const plan = (title, o = {}) => ({ date: heute, day: "Mi", title, slot: "ganztags", outcome: null, ...o });
+  const akt = (title, type) => ({ date: heute, title, type, distanceKm: 0, durationMin: 40 });
+  const urteil = (p, a) => comparePlanToActual([p], [a])[0].outcome;
+  const lauf = plan("Schwellenlauf 3×10 Min", { watchSport: "running", sessionTyp: "schwelle" });
+  // Je Beispiel nur EIN Hinweis: im Titel oder in der Kennung der Uhr.
+  for (const [titel, typ] of [["Ruderergometer", "other"], ["Rowing", "other"], ["Training", "indoor_rowing"], ["Padel", "other"], ["Training", "paddelball"], ["Eishockey", "Sonstiges"], ["Training", "tennis_v2"], ["Training", "indoor_climbing"], ["Bouldern", "other"], ["Beachvolleyball", "other"], ["Training", "kayaking_v2"]]) {
+    assert.equal(urteil(lauf, akt(titel, typ)), "ausgefallen", `${titel} / ${typ}`);
+  }
+  // Dieselbe Sportart passt, auch in der Sprache der Uhr, und umgekehrt erfuellt ein Lauf das Rudern nicht.
+  assert.equal(urteil(plan("Rudern locker", { watchSport: "other" }), akt("Rowing", "indoor_rowing")), "gemacht");
+  assert.equal(urteil(plan("Rudern locker", { watchSport: "other" }), akt("Morgenlauf", "running")), "ausgefallen");
+  // Unklares sperrt weiterhin nichts: ersetzte und abgewandelte Einheiten.
+  for (const [titel, typ] of [["Gehen", "walking"], ["Wanderung", "hiking"], ["Treppensteiger", "stair_climbing"], ["Mobilität", "mobility"], ["Morgenrunde", "other"]]) assert.equal(urteil(lauf, akt(titel, typ)), "gemacht", titel);
+  assert.equal(urteil(plan("Stabi und Mobility", { sessionTyp: "kraft" }), akt("Mobilität", "mobility")), "gemacht");
+});
+
+test("Rudern oder laufen: eine Wahl im Titel passt zu beidem, im Krafttitel ist Rudern eine Uebung", () => {
+  assert.equal(sportDerEinheit("Rudern oder locker laufen"), "sonst");
+  assert.equal(sportDerEinheit("Rudern oder Tennis"), "sonst");
+  assert.equal(sportDerEinheit("Oberkörper: Klimmzüge, Rudern vorgebeugt", null, "kraft"), "kraft");
+  assert.equal(sportDerEinheit("Ruderergometer 40 Min"), "rudern");
+  // Die Familie selbst bleibt, was sie war: Wochenvertrag und Zaehler lesen sportFamilie.
+  assert.equal(sportFamilie("Ruderergometer 40 Min"), null);
+  for (const t of ["Dauerlauf locker", "Krafttraining", "Rad + Kraft", "Grundlage 60 Min", "Supersatz Beine", "Runde am See"]) assert.equal(sportDerEinheit(t), sportFamilie(t), t);
 });
 
 test("Regression: ohne erkennbare Sportart bleibt die Datums-Zuordnung wie bisher", () => {

@@ -13,7 +13,10 @@
 // BEWUSST NUR EINE RUNDE UND NUR HANDLUNGS-WERKZEUGE:
 //  - Eine Runde, weil proaktive Pfade im Zeitbudget eines Cron-Laufs leben
 //    (60 s, harter Vercel-Abbruch umgeht jedes catch) — zwei Modellaufrufe
-//    sind das Maximum, das dort zuverlaessig Platz hat.
+//    sind das Maximum, das dort zuverlaessig Platz hat. Einzige Ausnahme seit
+//    dem 23.12.2026: ein verdorbener Text wird einmal neu erzeugt (unten).
+//    Reicht die Restzeit dafuer nicht, faengt der Aufruf gar nicht an
+//    (fristMs in lib/llm/kontext.ts).
 //  - Nur edit_planned_workouts und schedule_message, KEINE Lese-Werkzeuge:
 //    alles Lesbare steht bereits im Kontext (dafuer sorgt die Kontext-
 //    Paritaet der proaktiven Pfade), und ein Lese-Aufruf wuerde die eine
@@ -23,7 +26,13 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { chatAufruf, type ChatAnfrage, type ChatAntwort } from "./llm/chatAufruf";
-import { dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { appendUserNote, dispatchCoachTool, nameImZug, withClosingRequest } from "./coachTools";
+import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
+import { pruefeAussagen } from "./aussagenPruefung";
+import { merkeSchwellenZweifel } from "./schwellenZweifel";
+import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
+import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -34,16 +43,18 @@ export const PROAKTIV_WERKZEUGE: Anthropic.Tool[] = [PLAN_EDIT_TOOL, SCHEDULE_TO
 
 /**
  * Der Satz, der den Kanaelen sagt, DASS sie handeln koennen — einmal
- * formuliert. Zum Handeln VERPFLICHTET nur das harte Signal (REDUZIEREN aus
- * der Ueberlastungs-Pruefung); weichere Gate-Downgrades bleiben ein Angebot an
- * den Athleten — diese Abstufung steht so in den Kanal-Anweisungen selbst.
+ * formuliert. Bis zum 25.12.2026 verpflichtete ein REDUZIEREN aus der
+ * Ueberlastungs-Pruefung zum Handeln, in jeder Nachricht von neuem. Die Last
+ * nimmt jetzt der Code heraus, einmal (lib/lastpruefungAblauf.ts); weichere
+ * Gate-Downgrades bleiben ein Angebot an den Athleten — diese Abstufung steht
+ * so in den Kanal-Anweisungen selbst.
  */
 export const PROAKTIV_WERKZEUG_HINWEIS =
-  "Du kannst handeln, nicht nur schreiben: steht im Kontext bei der Ueberlastungs-Pruefung REDUZIEREN, " +
-  "fuehre die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwaehnen — " +
-  "und schreib in einem Satz, was du geaendert hast und warum. Die Massnahme gilt nur innerhalb ihrer REICHWEITE " +
-  "(steht darunter); steht dort keine harte Einheit, aenderst du nichts. Ein Tag, den du so aenderst, ist nie " +
-  "'vereinbart' — der Athlet hat dazu nichts gesagt. " +
+  "Du kannst handeln, nicht nur schreiben. Was du am Plan aenderst, aenderst du wirklich, mit edit_planned_workouts, " +
+  "und schreibst in einem Satz, was und warum. Deine REICHWEITE sind heute und die sechs Tage danach, und ein Tag, den " +
+  "du so aenderst, ist nie 'vereinbart' — der Athlet hat dazu nichts gesagt. Steht im Kontext bei der " +
+  "Ueberlastungs-Pruefung REDUZIEREN, aenderst du deswegen NICHTS: die Last nimmt die Lastpruefung selbst heraus, und " +
+  "er bekommt dazu eine eigene Nachricht. " +
   "Und wenn es hilft, spaeter am Tag nachzuhaken (z.B. nach dem geplanten Training oder am fruehen Abend), " +
   "plane mit schedule_message eine kurze Nachricht fuer eine konkrete Uhrzeit ein — sparsam, " +
   "hoechstens eine pro Tag, und nie fuer Dinge, die auch in dieser Nachricht Platz haben. " +
@@ -64,8 +75,12 @@ export type ProaktivErgebnis = {
    * (merkeTokens). `unknown` wie in ChatAntwort: die beiden Anbieter liefern
    * verschiedene usage-Formen, normalisiert wird erst in leseVerbrauch.
    */
-  aufrufe: { usage: unknown; model: string }[];
+  aufrufe: { usage: unknown; model: string; rueckfall?: ModellRueckfall }[];
+  /** Fragen, die schon gestellt oder beantwortet sind (lib/engines/frageTor.ts). Ist der Text leer und steht hier etwas, gab es sonst nichts zu sagen. */
+  gestrichen: string[];
 };
+/** Ein Ausweichmodell nur bei einem Ausfall, und dann mit Vermerk im Protokoll (R-141). */
+export type ModellRueckfall = { von: string; grund: ChatAntwort["rueckfallGrund"] | null };
 
 export async function proaktiveWerkzeugRunde(p: {
   userId: string;
@@ -78,9 +93,23 @@ export async function proaktiveWerkzeugRunde(p: {
   system: ChatAnfrage["system"];
   messages: Anthropic.MessageParam[];
   tools?: Anthropic.Tool[];
+  /** Die Einheit, von der die Nachricht handelt: «Wie war's?» meint dann genau sie. */
+  einheit?: string;
+  /** Eine weitere Pruefung des fertigen Texts, die nur dieser Schreiber kennt (lib/engines/tadel.ts). */
+  pruefeDazu?: (text: string) => Falschaussage[] | null;
   /** Test-Naehte: echte Vorgaben sind chatAufruf/dispatchCoachTool. */
   aufruf?: (a: ChatAnfrage) => Promise<ChatAntwort>;
   dispatch?: typeof dispatchCoachTool;
+  /** Test-Naht: sonst liest pruefeAussagen aus der Datenbank. */
+  aussagen?: (text: string) => Promise<Falschaussage[] | null>;
+  /** Test-Naht: sonst laedt durchsFrageTor den Verlauf. */
+  frageTor?: (text: string) => Promise<{ text: string; gestrichen: readonly { frage: string }[] }>;
+  /** Test-Naht: sonst laedt durchsHinweisTor die letzten sieben Tage. */
+  hinweisTor?: (text: string, werkzeuge: readonly string[]) => Promise<{ text: string }>;
+  /** Der Gesundheits-Alarm: «früh ins Bett» und die Lastpruefung sind dort der Inhalt, keine Floskel. */
+  alleHinweise?: true;
+  /** Der einzelne grosse, geplante Tag (lib/overload.ts grosserTag): dass er in der Last steht und der Plan bleibt, soll er einmal hoeren. */
+  lastHinweis?: boolean;
 }): Promise<ProaktivErgebnis> {
   const rufe = p.aufruf ?? chatAufruf;
   const fuehreAus = p.dispatch ?? dispatchCoachTool;
@@ -91,6 +120,9 @@ export async function proaktiveWerkzeugRunde(p: {
   const tools = p.tools ?? PROAKTIV_WERKZEUGE;
   const aufrufe: ProaktivErgebnis["aufrufe"] = [];
   const messages = [...p.messages];
+  const buche = (r: ChatAntwort): void => {
+    aufrufe.push({ usage: r.usage, model: r.model, ...(r.rueckfall ? { rueckfall: { von: p.model, grund: r.rueckfallGrund ?? null } } : {}) });
+  };
 
   const basis = {
     userId: p.userId,
@@ -103,10 +135,10 @@ export async function proaktiveWerkzeugRunde(p: {
   };
 
   let response = await rufe({ ...basis, ...(tools.length > 0 ? { tools } : {}), messages });
-  aufrufe.push({ usage: response.usage, model: response.model });
+  buche(response);
 
   const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-  const benutzteWerkzeuge = toolUses.map((t) => t.name);
+  const benutzteWerkzeuge = toolUses.map(nameImZug);
   // ── KEIN RUECKFALL AUF DEN ENTWURF ──────────────────────────────────────
   //
   // Naheliegend waere, bei leerem Abschluss den Text aus Runde 1 zu nehmen —
@@ -123,8 +155,8 @@ export async function proaktiveWerkzeugRunde(p: {
   // Reservierung wird freigegeben. Die anderen beiden Kanaele senden dann
   // nichts — auch das ist besser, als eine Zusage zu verschicken, die niemand
   // eingeloest hat.
+  const results: Anthropic.ToolResultBlockParam[] = [];
   if (toolUses.length > 0) {
-    const results: Anthropic.ToolResultBlockParam[] = [];
     for (const t of toolUses) {
       // Plan-Aenderungen aus einer ungefragten Nachricht: nur die naechsten
       // Tage und nie gepinnt (lib/massnahmeHorizont.ts) — hart hier, nicht nur
@@ -210,23 +242,79 @@ export async function proaktiveWerkzeugRunde(p: {
     // von OpenRouters Uebersetzung, mit einer Anthropic-Modellwahl ein 400er
     // in einem Hintergrund-Job, wo ihn niemand sieht.
     response = await rufe({ ...basis, tools, toolChoice: { type: "none" }, messages: withClosingRequest(messages, true) });
-    aufrufe.push({ usage: response.usage, model: response.model });
+    buche(response);
   }
 
+  // ── VERDORBEN HEISST: EINMAL NEU ────────────────────────────────────────
+  //
+  // Fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf (R-154,
+  // 23.12.2026, lib/ausgabeFilter.ts). Der Entwurf geht nicht zurueck, aus
+  // demselben Grund wie oben: stuende er im Verlauf, hielte das Modell die
+  // Nachricht fuer gesagt. Ohne Werkzeuge, damit nichts doppelt laeuft. Reicht
+  // die Zeit nicht oder bleibt es dabei, gilt der lesbare Rest — oder leer, und
+  // jeder Aufrufer tut, was er bei einer leeren Antwort immer tat.
+  //
+  // Ebenso eine Behauptung ueber den Athleten, die nicht stimmt ("du hast 3/10
+  // gemeldet", "12 Tage in Folge", lib/aussagenPruefung.ts). Bleibt sie auch in der
+  // zweiten Fassung, faellt der Satz weg. Und mehr als EINE Frage, wenn eine der Antworten in einen
+  // Zustand gehoert (R-140, lib/engines/fragen.ts): dann bleibt am Ende nur eine stehen.
+  const befund = neuErzeugen(rohText(response));
+  // Die Minuten einer Woche, die ein Werkzeug eben gerechnet hat, darf die Nachricht nennen.
+  const gerechnet = results.flatMap((r) => (typeof r.content === "string" ? [r.content] : []));
+  const pruefe = async (t: string): Promise<Falschaussage[] | null> => {
+    const alle = [...((await (p.aussagen ?? ((x: string) => pruefeAussagen(p.userId, x, "", null, { gerechnet })))(t)) ?? []), ...(p.pruefeDazu?.(t) ?? [])];
+    return alle.length > 0 ? alle : null;
+  };
+  const falsch = befund ? null : await pruefe(rohText(response));
+  const fragen = befund ? null : zuVieleFragen(rohText(response));
+  if (befund || falsch || fragen) {
+    const grund = befund?.grund ?? [...(falsch ?? []).map((f) => f.art), ...(fragen ? [`${fragen.length} Fragen`] : [])].join(", ");
+    console.warn(`Proaktive Runde (${p.label}): ${grund} — die Nachricht wird neu erzeugt.`);
+    try {
+      const bisher = toolUses.length > 0 ? withClosingRequest(messages, true) : messages;
+      const zweite = await rufe({
+        ...basis,
+        ...(tools.length > 0 ? { tools, toolChoice: { type: "none" as const } } : {}),
+        messages: appendUserNote(
+          bisher,
+          befund ? neuErzeugenHinweis(befund, false) : [falsch && aussagenHinweis(falsch), fragen && zuVieleFragenHinweis(fragen)].filter(Boolean).join("\n"),
+        ),
+      });
+      buche(zweite);
+      if (textAus(zweite)) response = zweite;
+    } catch (err) {
+      console.error(`Proaktive Runde (${p.label}): zweiter Versuch gescheitert:`, err);
+    }
+  }
+
+  const text = textAus(response);
+  const uebrig = befund || falsch || fragen ? await pruefe(text) : null;
+  // Zuletzt das Frage-Tor (R-141, R-151): was heute schon gefragt oder beantwortet ist, fragt auch dieser Schreiber nicht.
+  const tor = await (p.frageTor ?? ((t: string) => durchsFrageTor(p.userId, t, { einheit: p.einheit })))(nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text));
+  // Und derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung (R-151).
+  const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w, lastHinweis: p.lastHinweis })))(tor.text, benutzteWerkzeuge);
+  // Nennt sie eine gespeicherte Schwelle selbst falsch, gilt die ab jetzt als ungeklaert (R-133).
+  await merkeSchwellenZweifel(p.userId, fertig.text);
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: textAus(response),
+    // Zuletzt, was er in keinem Text lesen will (R-136).
+    text: await durchsVorliebenTor(p.userId, fertig.text),
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,
+    gestrichen: tor.gestrichen.map((g) => g.frage),
   };
 }
 
-function textAus(response: ChatAntwort): string {
+function rohText(response: ChatAntwort): string {
   const block = response.content.find((b) => b.type === "text");
-  const text = block && block.type === "text" ? block.text.trim() : "";
+  return block && block.type === "text" ? block.text.trim() : "";
+}
+
+function textAus(response: ChatAntwort): string {
+  const text = rohText(response);
   // Werkzeug-Syntax im Text: Reste abschneiden, und wenn danach keine Prosa
   // bleibt, wie eine leere Antwort behandeln (siehe ohneWerkzeugReste).
   // Jeder Aufrufer hat fuer den leeren Fall eine erprobte Reaktion; ohne
@@ -239,5 +327,5 @@ function textAus(response: ChatAntwort): string {
   } else if (gepruft.text !== text) {
     console.warn(`Proaktive Runde: Werkzeug-Reste aus der Nachricht entfernt (${text.length} -> ${gepruft.text.length} Zeichen).`);
   }
-  return gepruft.text;
+  return notfassung(gepruft.text);
 }

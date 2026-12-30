@@ -16,6 +16,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { athletenZeile, pruefePlan, planUnvollstaendig } from "../lib/planSanity.ts";
 import { faelltAus } from "../lib/skeleton.ts";
+import { planRefreshNeed } from "../lib/plan.ts";
+import { mitKurzenDaten } from "../lib/zeitformat.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const LEER = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
@@ -50,6 +52,16 @@ test("Ein abgesagter fester Termin fehlt nicht", async (t) => {
     assert.equal(f.length, 1, JSON.stringify(f));
     assert.match(f[0].text, /Hallentraining.*fest vereinbart/);
     assert.equal(planUnvollstaendig(pruefePlan(woche(RUHE_SO), LEER, { skelett: ohneAusfall })), true);
+  });
+
+  await t.test("der Athlet liest das Datum wie ueberall in der App", () => {
+    const [f] = fehler(woche(RUHE_SO), ohneAusfall);
+    assert.match(athletenZeile(f), /^Hallentraining \(So\) fehlt in der Woche ab 05\.10\. — /);
+    // Dasselbe beim Grund, warum der Plan bald erneuert wird.
+    const { needed, reason } = planRefreshNeed({ coachIntroCompleted: true, planLastRegeneratedAt: null, planLastAttemptAt: null, trainingSkeleton: null, settingsChangedAt: null }, "2026-10-11", "2026-10-10", [], [], false, [], 0, [], null);
+    assert.equal(needed, true);
+    assert.equal(mitKurzenDaten(reason), "Plan reicht nur noch 1 Tag (bis 11.10.)");
+    assert.match(lies("../app/plan/page.tsx"), /\{mitKurzenDaten\(refresh\.reason\)\}/);
   });
 
   await t.test("mit dem Ausfall an genau diesem Datum ist es keiner", () => {
@@ -146,5 +158,5 @@ test("/plan zeigt die Befunde nur noch ueber athletenZeile", () => {
 test("Dashboard: ein offenes Wochenziel (0) steht nicht als 'von 0 Min' da", () => {
   const seite = lies("../app/page.tsx");
   assert.match(seite, /profile\.weeklyGoalHours != null && profile\.weeklyGoalHours > 0\s*\?\s*`von \$\{dauerText\(profile\.weeklyGoalHours \* 60\)\}/);
-  assert.match(seite, /: `Ziel bestimmt der Coach · /);
+  assert.match(seite, /: `Ziel bestimmt der Coach[`$]/);
 });

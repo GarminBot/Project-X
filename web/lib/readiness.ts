@@ -2,6 +2,12 @@
 // echten Gesundheits- und Trainingsdaten (Garmin-Anbindung oder manuell) —
 // reine Funktion, damit sie unabhängig von der Datenquelle testbar bleibt.
 //
+// Beim Athleten heisst der Wert ueberall «Erholung» (R-142, 24.12.2026): ein Name, eine Skala, eine Stufe
+// fuer /status, Chat, Morgenbericht, Nachricht nach dem Training und Startseite. Alle rechnen ueber
+// `erholungHeute` und schreiben ueber `erholungText`. Bis dahin verglich die Startseite mit den letzten
+// 7 Tagen und der Chat mit 60: an 232 echten Tagen von neun Konten stimmten die Zahlen an 63 ueberein,
+// an 49 stand sogar eine andere Stufe da.
+//
 // ─────────────────────────────────────────────────────────────────────────
 // ABGRENZUNG ZU computeTrainingReadiness (lib/analyticsReadiness.ts)
 //
@@ -12,7 +18,7 @@
 // Abgrenzung gehoert trotzdem festgehalten, weil beide Zahlen auch nach der
 // Heilung nicht identisch sein werden und das kein Mangel ist:
 //
-//   HIER (Dashboard, "Tagesform"): das ABSOLUTE Erholungsniveau von HEUTE.
+//   HIER (Startseite, Chat, /status: «Erholung»): das ABSOLUTE Niveau von HEUTE.
 //   Schlaf gegen 8 Stunden, Body Battery als Rohwert, gestrige Belastung als
 //   Abzug. Blickt 7 Tage zurueck. Antwortet auf: "Wie erholt bin ich?"
 //
@@ -27,7 +33,9 @@
 // Ruhepuls-Methoden.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { nachtTraegt, type NachtStand } from "./nachtLage";
 import { gleicheRhrMethode } from "./restingHrMethod";
+import { shiftIsoDate } from "./time";
 
 export type HealthDay = {
   date: string;
@@ -50,6 +58,9 @@ export type HealthDay = {
  * eine einzelne Messung mit einem anderen Etikett.
  */
 const MIN_BASELINE_DAYS = 3;
+
+/** So viele Tage mit Werten gehen ein: der neueste und die sechs davor. Fuer alle Schreiber gleich viele. */
+export const ERHOLUNG_TAGE = 7;
 export type ActivitySummary = { date: string; durationMin: number };
 
 export type Readiness = {
@@ -66,6 +77,14 @@ export type Readiness = {
    * Tendenz, keine Messung — die Oberflaeche sollte das sagen duerfen.
    */
   signale: number;
+  /** Dieselben Signale beim Namen, fuer die Anzeige: HRV, Schlaf, Ruhepuls, Body Battery. */
+  signalNamen: string[];
+  /** Der Tag, von dem die Werte stammen. null ohne Wert. */
+  datum: string | null;
+  /** Kein Wert, weil die Nacht auf heute fehlt — nicht, weil er nichts misst. */
+  wartet: boolean;
+  /** Woraus die Zahl entstanden ist, je Eintrag ein Wert mit seinem Vergleich: damit «warum?» dieselben Zahlen nennt. */
+  bestandteile: string[];
 };
 
 function aufzaehlung(werte: string[]): string {
@@ -78,11 +97,15 @@ const EMPTY: Readiness = {
   score: 0,
   status: "moderat",
   label: "Keine Daten",
-  note: "Verbinde Garmin (oder ein anderes Gerät) mit Gesundheitsdaten, um deinen Readiness-Score zu sehen.",
+  note: "Verbinde Garmin (oder ein anderes Gerät) mit Gesundheitsdaten, um deine Erholung zu sehen.",
   hrvBaseline: 0,
   hrvTrendFalling: false,
   hasData: false,
   signale: 0,
+  signalNamen: [],
+  datum: null,
+  wartet: false,
+  bestandteile: [],
 };
 
 export function computeReadiness(healthDays: HealthDay[], activities: ActivitySummary[]): Readiness {
@@ -98,7 +121,7 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
   //
   // Jetzt zählt jedes VORHANDENE Signal, die Gewichte werden auf das
   // Vorhandene normiert. Nur wenn gar nichts da ist, gibt es keinen Score.
-  const days = healthDays;
+  const days = healthDays.slice(0, ERHOLUNG_TAGE);
   const today = days[0];
   if (!today) return EMPTY;
 
@@ -126,6 +149,8 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
 
   // [Gewicht, Wert] — nur Signale, die es heute wirklich gibt.
   const parts: [number, number][] = [];
+  const signalNamen: string[] = [];
+  const bestandteile: string[] = [];
   const missing: string[] = [];
   // Fehlt ein Signal, weil das Geraet es nicht liefert, oder weil es (noch)
   // keine vergleichbaren Vortage gibt? Der Unterschied gehoert in den Text:
@@ -135,23 +160,33 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
 
   if (today.hrv != null && hrvBaseline > 0) {
     parts.push([0.35, clamp(100 + ((today.hrv - hrvBaseline) / hrvBaseline) * 400)]);
+    signalNamen.push("HRV");
+    bestandteile.push(`HRV ${Math.round(today.hrv)} ms (Schnitt der Tage davor ${Math.round(hrvBaseline)})`);
   } else {
     missing.push("HRV");
     if (today.hrv != null) fehltWegenVergleich.push("HRV");
   }
   if (today.sleepHours != null) {
     parts.push([0.25, clamp((today.sleepHours / 8) * 100)]);
+    signalNamen.push("Schlaf");
+    bestandteile.push(`Schlaf ${Math.round(today.sleepHours * 10) / 10} h (gegen 8 h)`);
   } else {
     missing.push("Schlaf");
   }
   if (today.restingHr != null && rhrBaseline != null) {
     parts.push([0.15, clamp(100 - (today.restingHr - rhrBaseline) * 10)]);
+    signalNamen.push("Ruhepuls");
+    bestandteile.push(`Ruhepuls ${Math.round(today.restingHr)} (Schnitt der Tage davor ${Math.round(rhrBaseline)})`);
   } else {
     missing.push("Ruhepuls");
     if (today.restingHr != null) fehltWegenVergleich.push("Ruhepuls");
   }
   if (today.bodyBattery != null) {
     parts.push([0.25, today.bodyBattery]);
+    signalNamen.push("Body Battery");
+    // Der Wert der Uhr geht mit einem Viertel ein. Seine Zahl nennt der Coach nur auf Frage (R-142),
+    // darum steht hier, DASS er zaehlt, und nicht, wie hoch er ist.
+    bestandteile.push("der Energiewert der Uhr nach der Nacht");
   } else {
     missing.push("Body Battery");
   }
@@ -171,6 +206,8 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
   const hrvTrendFalling =
     hrvVerlauf.length >= 3 && hrvVerlauf[0].hrv! < hrvVerlauf[1].hrv! && hrvVerlauf[1].hrv! < hrvVerlauf[2].hrv!;
   const trendPenalty = hrvTrendFalling ? 15 : 0;
+  if (Math.round(loadPenalty) > 0) bestandteile.push(`minus ${Math.round(loadPenalty)} fuer ${Math.round(minutesYesterday)} Min Training am Vortag`);
+  if (trendPenalty > 0) bestandteile.push("minus 15, weil die HRV drei Tage in Folge faellt");
 
   const weightSum = parts.reduce((s, [w]) => s + w, 0);
   const weighted = parts.reduce((s, [w, v]) => s + w * v, 0) / weightSum;
@@ -241,7 +278,49 @@ export function computeReadiness(healthDays: HealthDay[], activities: ActivitySu
     note += ` (Berechnet ohne ${teile.join(" und ohne ")}.)`;
   }
 
-  return { score, status, label, note, hrvBaseline, hrvTrendFalling, hasData: true, signale: parts.length };
+  return { score, status, label, note, hrvBaseline, hrvTrendFalling, hasData: true, signale: parts.length, signalNamen, datum: today.date, wartet: false, bestandteile };
+}
+
+/** Hat der Tag wenigstens eines der vier Signale? */
+const traegtSignal = (d: HealthDay): boolean => d.sleepHours != null || d.restingHr != null || d.hrv != null || d.bodyBattery != null;
+
+/**
+ * Die Erholung von HEUTE, fuer alle Schreiber und die App dieselbe (R-142).
+ *
+ * `nacht` ist die Rueckgabe von `mitFertigerNacht` (lib/nachtLage.ts), `einheiten` die ZUSAMMENGEFUEHRTE
+ * Liste: aus zwei Quellen zaehlte dieselbe Fahrt sonst doppelt gegen ihn.
+ *
+ * Ein Wert von frueher ist kein Urteil ueber heute. Fehlt die Nacht noch, gibt es darum keinen; nur wer
+ * die Nacht nie misst, sieht den Stand von gestern, mit dem Tag dabei (`erholungText`).
+ */
+export function erholungHeute(nacht: { tage: readonly HealthDay[]; stand: NachtStand }, einheiten: readonly ActivitySummary[], heute: string): Readiness {
+  // Eine Zeile nur mit Schritten oder Gewicht ist kein Tag mit Erholungswerten.
+  const tage = nacht.tage.filter((t) => t.date <= heute && traegtSignal(t));
+  const neuester = tage[0]?.date;
+  const gilt = nachtTraegt(nacht.stand) && (neuester === heute || (nacht.stand === "ohne-tracking" && neuester === shiftIsoDate(heute, -1)));
+  if (!gilt) {
+    return neuester ? { ...EMPTY, wartet: true, label: "Noch kein Wert", note: "Die Messwerte der Nacht auf heute fehlen noch." } : EMPTY;
+  }
+  return computeReadiness(
+    tage.map((t) => ({ date: t.date, sleepHours: t.sleepHours, restingHr: t.restingHr, restingHrMethod: t.restingHrMethod, hrv: t.hrv, bodyBattery: t.bodyBattery })),
+    einheiten.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+  );
+}
+
+const tagUndMonat = (iso: string): string => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.`;
+
+/** «Erholung 72/100 (Moderat)»: derselbe Wortlaut in /status und in jedem Kontext. null ohne Wert. */
+export function erholungText(r: Pick<Readiness, "score" | "label" | "hasData"> & { datum?: string | null }, heute?: string): string | null {
+  if (!r.hasData) return null;
+  const alt = heute && r.datum && r.datum !== heute ? `, Stand ${tagUndMonat(r.datum)}` : "";
+  return `Erholung ${Math.round(r.score)}/100 (${r.label})${alt}`;
+}
+
+/** Die Zeile im Kontext des Coachs: der Wert und woraus er entstanden ist. Leer, wenn er nichts misst. */
+export function erholungHeuteZeile(r: Readiness, heute: string): string {
+  const text = erholungText(r, heute);
+  if (!text) return r.wartet ? "Erholung heute: noch kein Wert, die Messwerte der Nacht fehlen. Schaetze keinen." : "";
+  return `${text}. Gerechnet aus: ${r.bestandteile.join(", ")}. Das ist SEIN Erholungsstand, derselbe in /status, im Morgenbericht und in der App.`;
 }
 
 function shiftDate(iso: string, days: number): string {

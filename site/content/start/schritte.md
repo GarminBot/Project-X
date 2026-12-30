@@ -7,7 +7,7 @@ titel: Vier Schritte, dann läuft es von selbst.
 
 ## Geräte verbinden
 
-Uhr, Strava, Kalender, Messenger. Deine letzten Wochen kommen gleich mit.
+Uhr, Apple Health, Kalender, Messenger. Der erste Abgleich holt die letzten Wochen.
 
 ## In fünf Minuten einrichten
 

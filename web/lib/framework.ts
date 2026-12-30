@@ -25,6 +25,10 @@ import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
 import { HARTE_TAGE_MAX, mastersSatz, vo2maxSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
+import { KADENZ_GEFUEHL } from "./kadenz";
+import type { KadenzLage } from "./messbar";
+import type { Cocktail } from "./sportBausteine";
+import { SPORT_PROFILE, hatMerkmal, sportProfil } from "./sportProfil";
 
 export type Sport =
   | "laufsport"
@@ -128,26 +132,12 @@ export function istSport(v: unknown): v is Sport {
   return typeof v === "string" && SPORTS.some((s) => s.id === v);
 }
 
-export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [
-  { id: "laufsport", label: "Laufsport" },
-  { id: "radsport", label: "Radsport" },
-  { id: "mtb", label: "Mountainbike" },
-  { id: "triathlon", label: "Triathlon" },
-  { id: "hyrox", label: "Hyrox" },
-  { id: "fitness", label: "Fitness / Allgemein" },
-  {
-    id: "fussball",
-    label: "Fussball",
-    evidenceNote: "Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt.",
-  },
-  {
-    id: "mx",
-    label: "Motocross",
-    evidenceNote:
-      "Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.",
-  },
-  { id: "ski", label: "Langlauf" },
-];
+/** Die waehlbaren Sportarten: genau die mit eigenem Profil, in dessen Reihenfolge (lib/sportProfil.ts). */
+export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = Object.values(SPORT_PROFILE).map((p) => ({
+  id: p.id as Sport,
+  label: p.name,
+  ...(p.evidenz ? { evidenceNote: p.evidenz } : {}),
+}));
 
 export const LEVELS: { id: Level; label: string; description: string }[] = [
   {
@@ -168,7 +158,7 @@ export const LEVELS: { id: Level; label: string; description: string }[] = [
 ];
 
 export function sportLabel(sport: Sport): string {
-  return SPORTS.find((s) => s.id === sport)?.label ?? sport;
+  return sport ? sportProfil(sport).name : sport;
 }
 
 export function levelLabel(level: Level): string {
@@ -176,124 +166,7 @@ export function levelLabel(level: Level): string {
 }
 
 // --- Abschnitt 4: Sport-Cocktails (LIT/HIT/KPI je Level) -------------------
-
-type Cocktail = { lit: string; hit: string; kpi: string };
-
-const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
-  radsport: {
-    elite: {
-      lit: "Lange Zone-2-Rides",
-      hit: "Qualitätsreize nach Wochenstunden: Schwelle jede Woche (z. B. 4×8 Min FTP), dazu VO2max oder Rennsimulation im Wechsel",
-      kpi: "FTP-Test",
-    },
-    amateur: {
-      lit: "1 langer Ride + Pendel-Zone2",
-      hit: "Qualitätsreize nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Rennsimulation im Wechsel",
-      kpi: "Pace/Power @ RPE",
-    },
-    einsteiger: {
-      lit: "Reine Zone-1/2-Gewöhnung, 1 moderate Tempo-Einheit alle 2–3 Wochen",
-      hit: "Kein Block — stattdessen langsame lineare Steigerung",
-      kpi: "Feldtest 20 Min @ RPE 6",
-    },
-  },
-  mtb: {
-    elite: { lit: "Gelände-Grundlage + Technik", hit: "Anstiegsintervalle und Kraftausdauer, Anzahl nach Wochenstunden", kpi: "Segment-Zeiten" },
-    amateur: { lit: "1 lange Fahrt, Technikfokus", hit: "Intervall- und Anstiegseinheiten nach Wochenstunden (Schwelle und VO2max im Wechsel)", kpi: "Standardstrecke-Zeit" },
-    einsteiger: {
-      lit: "Balance/Technik in Zone 1–2",
-      hit: "Keine echten HIT-Blöcke — stattdessen Techniksteigerung",
-      kpi: "Technik-Checkliste",
-    },
-  },
-  laufsport: {
-    elite: {
-      lit: "Hohes Volumen, Double-Threshold-Vorbereitung",
-      hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo; Double-Threshold-Tage (Bakken) nur ueber 10 h/Woche, mit mindestens drei Jahren Trainingsalter und sicherer Steuerung",
-      kpi: "VDOT, LT2-Pace",
-    },
-    amateur: { lit: "80/20-Grundlage mit langem Lauf", hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden", kpi: "VDOT-Feldtest" },
-    einsteiger: {
-      lit: "Maffetone/MAF (HF-gesteuert)",
-      hit: "1 sanfte Tempo-Steigerung, kein LT2-Training",
-      kpi: "5-km-Zeit @ fixer HF",
-    },
-  },
-  triathlon: {
-    elite: {
-      lit: "Hohe Stundenzahl über 3 Disziplinen",
-      hit: "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (Bu-Modell; Double-Threshold nur mit sicherer Steuerung)",
-      kpi: "Laktat/HRV pro Disziplin",
-    },
-    amateur: {
-      lit: "Grundlage je Disziplin, 1 Brick",
-      hit: "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (nie zwei am selben Tag)",
-      kpi: "CSS, Pace, Power",
-    },
-    einsteiger: { lit: "Getrennte Basis je Disziplin", hit: "1 leichte Kopplungseinheit", kpi: "Disziplin-Einzelzeiten" },
-  },
-  hyrox: {
-    elite: {
-      lit: "Aerobe Basis + Grundkraft",
-      hit: "Hybrid-Sessions (Kraft+Schwelle kombiniert)",
-      kpi: "Simulations-Zeit",
-    },
-    amateur: { lit: "Kraft/Ausdauer getrennt", hit: "1–2 kombinierte Sessions", kpi: "Station-Splits" },
-    einsteiger: {
-      lit: "GPP: Kraft & Ausdauer getrennt",
-      hit: "Hyrox-Stationen nur technisch, nicht maximal",
-      kpi: "Bewegungsqualität + Zeit",
-    },
-  },
-  fitness: {
-    elite: {
-      lit: "Volumenblock (Hypertrophie/Grundlage)",
-      hit: "Intensitätsblock (Kraft/Leistung)",
-      kpi: "1RM-Proxy, Wdh.-Reserve",
-    },
-    amateur: { lit: "Ganzkörper, moderate Last", hit: "1 intensivere Session/Woche", kpi: "Wiederholungen @ fixer Last" },
-    einsteiger: {
-      lit: "Technikaufbau, geringe Last",
-      hit: "Leichte Progression, kein echtes HIT",
-      kpi: "Bewegungsqualität-Score",
-    },
-  },
-  fussball: {
-    elite: {
-      lit: "Technik + aerobe Spielformen",
-      hit: "Small-sided Games hoher Intensität",
-      kpi: "Distanz/Sprints (GPS)",
-    },
-    amateur: {
-      lit: "1 lockere Ausdauer-/Technikeinheit",
-      hit: "1 intensive Spielform",
-      kpi: "Wiederholbare Sprintzeit",
-    },
-    einsteiger: {
-      lit: "Grundlagenausdauer + Koordination",
-      hit: "Keine isolierten HIT-Blöcke",
-      kpi: "Ausdauer-Feldtest",
-    },
-  },
-  mx: {
-    elite: {
-      lit: "Rad/Lauf-Grundlage",
-      hit: "Kraftausdauer/Griff-/Nackentraining intensiv",
-      kpi: "Haltezeiten, Feldtest",
-    },
-    amateur: { lit: "1 Grundlageneinheit", hit: "1 Kraftausdauereinheit", kpi: "Wiederholungen" },
-    einsteiger: { lit: "Allgemeine Fitness", hit: "Keine spezifischen HIT-Blöcke", kpi: "Grundfitness-Test" },
-  },
-  ski: {
-    elite: { lit: "80/20-Basis", hit: "Schwelle jede Woche, saisonal Double-Threshold-Blöcke", kpi: "Laktatkurve" },
-    amateur: { lit: "1 lange Zone-1/2-Einheit", hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden", kpi: "Pace @ RPE" },
-    einsteiger: {
-      lit: "MAF/RPE-Basis, Technikfokus",
-      hit: "Leichte Tempo-Steigerung",
-      kpi: "Technik + Zeit über Strecke",
-    },
-  },
-};
+// Die Inhalte stehen in lib/sportBausteine.ts und haengen am Sportprofil.
 
 // Sportarten mit Standard-Kraft-Slot laut Abschnitt 8.2 (Ausdauersportarten).
 //
@@ -307,7 +180,7 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
 //
 // Ob die WOCHENVORLAGE einen Athletik-Slot traegt, ist eine andere Frage —
 // die beantwortet hasStrengthSlot direkt darunter.
-const STRENGTH_SLOT_SPORTS = new Set<Sport>(["radsport", "laufsport", "triathlon", "mtb", "ski"]);
+// Beides sind Merkmale im Sportprofil: "maximalkraft" und "athletik".
 
 // sport/level kommen aus der DB als freie Textspalten. Alle Schreibpfade
 // (Profil-Formular, update_athlete_settings-Tool) validieren zwar gegen
@@ -323,7 +196,7 @@ export const BLOCKPHASE_HIT =
   "im Blockmodell der vereinbarten Blockphase: in der Blockwoche dichte Schwellen- und VO2max-Einheiten (Double-Threshold-Logik), in den Grundlagenwochen eine harte Einheit";
 
 export function getCocktail(sport: Sport, level: Level): Cocktail {
-  const bySport = COCKTAILS[sport] ?? COCKTAILS.laufsport;
+  const bySport = sportProfil(sport).profil.bausteine.woche;
   const cocktail = bySport[level];
   if (!cocktail) {
     console.warn(`getCocktail: unbekannte Kombination sport="${sport}" level="${level}" — Fallback auf einsteiger.`);
@@ -349,15 +222,15 @@ export function getCocktail(sport: Sport, level: Level): Cocktail {
  * und session_typ=ruhe.
  *
  * WAS an diesem Slot steht, sagt der Cocktail (Kraftausdauer, Griff, Nacken)
- * — nicht der Maximalkraft-Satz aus 8.2, siehe STRENGTH_SLOT_SPORTS oben.
+ * — nicht der Maximalkraft-Satz aus 8.2, siehe das Merkmal "maximalkraft" oben.
  */
 /** Sieht die 8.2-Tabelle fuer diese Sportart den Maximalkraft-Slot vor? (Rad, Lauf, Triathlon, Ski, MTB) */
 export function hatMaximalkraftSlot(sport: Sport): boolean {
-  return STRENGTH_SLOT_SPORTS.has(sport);
+  return hatMerkmal(sport, "maximalkraft");
 }
 
 export function hasStrengthSlot(sport: Sport): boolean {
-  return STRENGTH_SLOT_SPORTS.has(sport) || sport === "mx";
+  return hatMaximalkraftSlot(sport) || hatMerkmal(sport, "athletik");
 }
 
 const ZONE_GUIDANCE: Record<Level, string> = {
@@ -638,6 +511,8 @@ export function buildFrameworkContext(
      * Obergrenze wie ab 45 — hoechstens 2 harte Tage. Fehlt = nicht bekannt.
      */
     erholungLangsam?: boolean;
+    /** Kommt seine Tritt- bzw. Schrittfrequenz an (lib/messbar.ts kadenzLage, R-150)? Fehlt = das Zielband wie im Dokument. */
+    kadenz?: KadenzLage;
   },
   /**
    * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
@@ -687,10 +562,10 @@ export function buildFrameworkContext(
   // Kraftlage mitgibt.
   const strengthNote = kraft
     ? (() => {
-        const s = kraftSatz({ sport, level, lage: kraft.lage, maximalkraftSlot: STRENGTH_SLOT_SPORTS.has(sport), alter: kraft.alter });
+        const s = kraftSatz({ sport, level, lage: kraft.lage, maximalkraftSlot: hatMaximalkraftSlot(sport), alter: kraft.alter });
         return s ? s + "\n" : "";
       })()
-    : STRENGTH_SLOT_SPORTS.has(sport)
+    : hatMaximalkraftSlot(sport)
       ? level === "einsteiger"
         ? "Kraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\n"
         : "Kraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\n"
@@ -840,12 +715,12 @@ export function buildFrameworkContext(
   // Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die
   // Muskulatur statt auf das Herz-Kreislauf-System — in Z1/Z2 also genau das
   // Gegenteil des Trainingsziels. Nur fuer die Sportarten, fuer die das
-  // Dokument einen Zielbereich nennt.
+  // Dokument einen Zielbereich nennt. Und als Zahl nur, wenn sie bei ihm ankommt (R-150).
   const kadenzNote =
     sport === "radsport" || sport === "mtb"
-      ? "Kadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n"
+      ? `Kadenz Z1/Z2: ${makro?.kadenz?.rad === false ? `seine Trittfrequenz kommt nicht an, also keine Zahl, sondern das Gefuehl «${KADENZ_GEFUEHL.rad}»` : "85-95 U/min"} — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n`
       : sport === "laufsport" || sport === "triathlon"
-        ? "Kadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n"
+        ? `Kadenz Z1/Z2: ${makro?.kadenz?.lauf === false ? `seine Schrittfrequenz kommt nicht an, also keine Zahl, sondern das Gefuehl «${KADENZ_GEFUEHL.lauf}»` : "170-180 Schritte/min gesamt"} — kuerzerer Bodenkontakt, weniger Stossbelastung.\n`
         : "";
 
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
@@ -922,5 +797,5 @@ Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : makro?.blockmodell === true && BLOCK_OPTION_SPORTARTEN.has(sport) ? BLOCKPHASE_HIT : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}${intensitaetsZeile}${mastersZeile}${vo2maxZeile}
 ${kadenzNote}
-Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;
+Progression: max. +10 % Umfang/Woche ab dem Schnitt seiner letzten normalen Wochen, nie ab der letzten Woche allein (Krankheits- und Ausfallwochen zaehlen nicht, die Minuten rechnet der Code); nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;
 }

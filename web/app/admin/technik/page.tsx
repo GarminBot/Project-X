@@ -38,7 +38,7 @@ import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { gesamtlage, leseBudget } from "@/lib/budget";
 import { GESAMTGRENZE_MAX_USD, GESAMTGRENZE_MIN_USD, gesamtgrenzeFehlerText, gesamtgrenzeQuelleText, type GesamtgrenzeQuelle } from "@/lib/gesamtgrenze";
 import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
-import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
+import { CHAT_AUSWEICH, MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
   FELD_TEXTE,
   MODELL_FELDER,
@@ -55,7 +55,7 @@ import { syncStateFuer, tresorUebersicht } from "@/lib/healthkit/tresor";
 import { getSyncAppSpur } from "@/lib/healthkit/verarbeite";
 import { hkTyp } from "@/lib/healthkit/typen";
 import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
-import { selectRelevantMemory } from "@/lib/engines/memory";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "@/lib/engines/gedaechtnisGespraech";
 import { schnellAntwort } from "@/lib/engines/quickReply";
 import { pruefeAufwachen } from "@/lib/engines/wake";
 import {
@@ -76,6 +76,7 @@ import {
   getBackendUeberblick,
   getCoachTurn,
   getConnectionOhneToken,
+  getHealthMetricForDate,
   getLatestGarminSnapshot,
   getProactiveRun,
   getRecentNotifications,
@@ -85,8 +86,16 @@ import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
+import { ladeMessgroessen } from "@/lib/messgroessenLaden";
+import { ladeBetrieb, vergleichAus } from "@/lib/messgroessenBetriebLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
+import { ladeSchritteKpi } from "@/lib/uhr/schritteKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
+import { aktivitaetAmMorgen, type NachtStand } from "@/lib/nachtLage";
+import { schlafNorm } from "@/lib/engines/schlafGuete";
+import { MANUAL_SOURCE } from "@/lib/sourcePriority";
+import { APPLE_HEALTH_QUELLE } from "@/lib/syncAnstoss";
+import { STARTWERTE } from "@/lib/startwerte";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
@@ -95,6 +104,8 @@ import { leseKassenLage, zahlungsartName } from "@/lib/stripe";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import AlleAufklappen from "@/components/admin/AlleAufklappen";
+import Messgroessen from "@/components/admin/Messgroessen";
+import Betriebswerte from "@/components/admin/Betriebswerte";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
@@ -158,6 +169,13 @@ function quellenLage(a: BackendUeberblick): Lage {
  * sichtbar, NACHDEM zwei Athleten nichts bekommen hatten. Diese Vorschau hätte
  * ihn vorher gezeigt — für jede eingestellte Schwelle, sofort.
  */
+const NACHT_TEXT: Record<NachtStand, string> = {
+  fertig: "fertig",
+  fehlt: "fehlt (Bericht ohne Nachtwerte)",
+  unvollstaendig: "unvollständig (Bericht ohne Nachtwerte)",
+  "ohne-tracking": "kein Schlaf-Tracking",
+};
+
 function morgenVorschau(
   eingabe: {
     sleepHours: number | null;
@@ -168,6 +186,7 @@ function morgenVorschau(
     schlafSignalMoeglich: boolean;
     zeitzone: string | null;
     todayIso: string;
+    spaetestensMin: number | null;
   },
   cfg: Required<EngineSettings>,
 ): { ankunft: string; spanne: string; vollstaendig: boolean }[] {
@@ -214,6 +233,7 @@ function morgenVorschau(
         morgenEndeStunde: cfg.wakeMorgenEndeStunde,
         letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
         zeitzone: eingabe.zeitzone,
+        spaetestensMin: eingabe.spaetestensMin,
       });
       if (r.neuerZustand) vorher = r.neuerZustand;
       if (r.bereit) {
@@ -378,6 +398,7 @@ const HERKUNFT_TEXT: Record<string, string> = {
   global_default: "global",
   code_default: "Vorgabe aus dem Code",
   fallback: "Rückfall",
+  budget: "Ausweichmodell, ab 80 % des Monatsbudgets",
 };
 
 export default async function AdminTechnikPage({
@@ -393,10 +414,18 @@ export default async function AdminTechnikPage({
     alleVars?: string;
     grenzeFehler?: string;
     grenzeGespeichert?: string;
+    messwerte?: string;
+    // Die zwei Seiten des Vergleichs (lib/messgroessenBetriebLaden.ts vergleichAus).
+    avon?: string;
+    abis?: string;
+    awer?: string;
+    bvon?: string;
+    bbis?: string;
+    bwer?: string;
   }>;
 }) {
   await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert, messwerte, avon, abis, awer, bvon, bbis, bwer } = await searchParams;
   // Die Gesamtgrenze der Modellkosten: Verbrauch, Grenze und woher sie kommt.
   const gesamtlageVersprochen = gesamtlage().catch(() => null);
   // Der einzige Stripe-Aufruf der Seite: frueh gestartet, damit er neben den
@@ -464,6 +493,25 @@ export default async function AdminTechnikPage({
     console.error("Kraft je Woche:", err);
     return null;
   });
+  // Woher die Schritte auf der Uhr kommen (R-135): aus dem Code oder noch vom Modell.
+  const uhrSchritte = await ladeSchritteKpi(shiftIsoDate(todayIsoZurich(), -30)).catch((err) => {
+    console.error("Uhr-Schritte:", err);
+    return null;
+  });
+  const messStand =
+    messwerte === "1"
+      ? await ladeMessgroessen().catch((err) => {
+          console.error("Messgroessen:", err);
+          return null;
+        })
+      : null;
+  const betrieb =
+    messwerte === "betrieb" || avon || abis || awer || bvon || bbis || bwer
+      ? await ladeBetrieb(vergleichAus({ avon, abis, awer, bvon, bbis, bwer }, todayIsoZurich())).catch((err) => {
+          console.error("Betriebswerte:", err);
+          return null;
+        })
+      : null;
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat). Die Summe der
   // Installation und die Liste je Konto stehen auf dem Dashboard (/admin).
   const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
@@ -539,7 +587,8 @@ export default async function AdminTechnikPage({
   // Morgennachricht kam — und sie rechnete anders als lib/proactive.ts. Sie
   // konnte also "Darf jetzt senden? ja" anzeigen, waehrend der Sender
   // blockierte, und schickte die Fehlersuche in die falsche Richtung.
-  const heutigerTag = state.healthDays.find((h) => h.date === state.today);
+  // Aus derselben Quelle wie der Sender: im Zustand fehlen die Werte einer unfertigen Nacht (R-143).
+  const heutigerTag = await getHealthMetricForDate(gewaehlt.userId, todayIsoIn(state.profile.timezone));
   const wunsch = state.profile.morningBriefingTime?.trim()
     ? {
         stunde: Number(state.profile.morningBriefingTime.split(":")[0]),
@@ -556,10 +605,18 @@ export default async function AdminTechnikPage({
   // letzten SCHLAF_TRACKING_TAGE zaehlt. Mit allen 60 Tagen zeigte die Seite
   // "wartet auf die Nacht", waehrend zur festen Uhrzeit gesendet wurde.
   const schlafSignal = state.healthDays.some((h) => h.sleepHours != null && h.date >= shiftIsoDate(heuteLokal, -SCHLAF_TRACKING_TAGE));
+  const spaetestensZeit = /^(\d{1,2}):(\d{2})$/.exec(state.profile.morningBriefingLatest ?? "");
+  const spaetestensMin = spaetestensZeit ? Number(spaetestensZeit[1]) * 60 + Number(spaetestensZeit[2]) : null;
   const wake = pruefeAufwachen({
     sleepHours: heutigerTag?.sleepHours ?? null,
     sleepStatus: heutigerTag?.sleepStatus ?? null,
     sleepEndAt: heutigerTag?.sleepEndAt ?? null,
+    schlafVonHand: heutigerTag?.quellen.sleepHours === MANUAL_SOURCE,
+    nachtAmStueck: heutigerTag?.quellen.sleepHours === APPLE_HEALTH_QUELLE,
+    schlafNormStunden: schlafNorm(state.healthDays.filter((h) => h.date !== heuteLokal).map((h) => h.sleepHours)),
+    spaetestensMin,
+    aktivitaetHeute: aktivitaetAmMorgen(state.activities, heuteLokal, cfg.wakeNachtSchutzStunde),
+    ohneUhr: heutigerTag?.nachtMeldung?.art === "ohne_uhr",
     vorher: state.profile.wakeState,
     todayIso: heuteLokal,
     aktuelleStunde: jetztLokal.hour,
@@ -589,16 +646,14 @@ export default async function AdminTechnikPage({
       schlafSignalMoeglich: schlafSignal,
       zeitzone: athletenZone,
       todayIso: heuteLokal,
+      spaetestensMin,
     },
     cfg,
   );
 
-  const memory = selectRelevantMemory(state.memory, frage ?? "", {
-    basisAnzahl: cfg.memoryBasisAnzahl,
-    trefferAnzahl: cfg.memoryTrefferAnzahl,
-    maxZeichen: cfg.memoryMaxZeichen,
-    budgetZeichen: cfg.memoryBudgetZeichen,
-  });
+  // Dieselben zwei Teile wie im Chat: was immer dabei ist, und was zur Frage dazukommt.
+  const memory = gespraechsGedaechtnis(state.memory);
+  const memoryZurFrage = passendesGedaechtnis(state.memory, frage ?? "");
 
   // Was würde die letzte Einheit auslösen? Zeigt die Regel in Aktion.
   const letzte = state.activities[0];
@@ -975,6 +1030,77 @@ export default async function AdminTechnikPage({
         ) : null}
       </Karte>
 
+      <Karte
+        titel="Uhr-Schritte — alle Athleten"
+        unter="Woher die Schritte auf der Uhr kommen, letzte 30 Tage und was schon geplant ist. Aus dem Code heisst: gelesen aus dem Text der Einheit, ohne KI. Nur was er nicht vollständig versteht, baut noch das Modell."
+      >
+        {uhrSchritte ? (
+          <>
+            <Zeile k="Aus dem Code" v={`${uhrSchritte.code}`} />
+            <Zeile k="Vom Modell" v={`${uhrSchritte.modell}`} />
+            <Zeile k="Vom Modell, vereinfacht als ein Block" v={`${uhrSchritte.vereinfacht}`} />
+            <Zeile k="Ohne Angabe (vor der Umstellung gebaut)" v={`${uhrSchritte.ohneAngabe}`} />
+            {uhrSchritte.vomModell.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-[12.5px] text-muted">
+                {uhrSchritte.vomModell.map((z, i) => (
+                  <li key={i}>
+                    {z.date.slice(8, 10)}.{z.date.slice(5, 7)}. {z.title}: {z.grund}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        )}
+      </Karte>
+
+      <Karte
+        id="messgroessen"
+        offen={messwerte === "1"}
+        titel="Messgrössen — Gespräch und Glaubwürdigkeit"
+        unter="Je Kalenderwoche Montag bis Sonntag, alle Athleten zusammen. Gezählt wird, was hinausging, mit denselben Regeln, mit denen der Coach vor dem Senden prüft: was sie nicht erkennen, fehlt auch hier."
+      >
+        {messStand ? (
+          <Messgroessen stand={messStand} namen={new Map(athleten.map((a) => [a.userId, a.name]))} />
+        ) : messwerte === "1" ? (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        ) : (
+          <p className="text-[13px]">
+            <Link
+              href={{ pathname: "/admin/technik", query: { ...(u ? { u } : {}), messwerte: "1" }, hash: "messgroessen" }}
+              className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
+            >
+              Jetzt rechnen
+            </Link>
+            <span className="text-muted"> — liest acht Wochen Nachrichten, das dauert ein paar Sekunden.</span>
+          </p>
+        )}
+      </Karte>
+
+      <Karte
+        id="betriebswerte"
+        offen={Boolean(messwerte === "betrieb" || avon || abis || awer || bvon || bbis || bwer)}
+        titel="Messgrössen — Plan, Kosten, Betrieb"
+        unter="Je Kalenderwoche Montag bis Sonntag, alle Konten zusammen, ohne Namen. Dazu der Vergleich zweier Zeiträume oder Gruppen und die Modellkosten je Konto und Aufruf-Art. Ein Strich heisst: für diese Woche nicht gemessen."
+      >
+        {betrieb ? (
+          <Betriebswerte stand={betrieb} u={u} />
+        ) : messwerte === "betrieb" ? (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        ) : (
+          <p className="text-[13px]">
+            <Link
+              href={{ pathname: "/admin/technik", query: { ...(u ? { u } : {}), messwerte: "betrieb" }, hash: "betriebswerte" }}
+              className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
+            >
+              Jetzt rechnen
+            </Link>
+            <span className="text-muted"> — liest acht Wochen, das dauert ein paar Sekunden.</span>
+          </p>
+        )}
+      </Karte>
+
       <Karte titel="Data Engine" unter="Der Tresor-Zustand, aus dem alle Entscheidungen entstehen. Reine Datenbank und Rechnung, 0 Tokens.">
         <Zeile k="Aktivitäten (zusammengeführt)" v={`${state.activities.length}`} />
         <Zeile k="davon mit Puls / mit Pace" v={`${state.activities.filter((a) => a.avgHr != null).length} / ${state.activities.filter((a) => a.avgPaceMinPerKm != null).length}`} />
@@ -982,7 +1108,7 @@ export default async function AdminTechnikPage({
         <Zeile k="Fitness / Ermüdung / Form" v={state.load ? `${state.load.ctl} / ${state.load.atl} / ${state.load.tsb}` : "—"} />
         <Zeile k="Load Ratio (ACWR)" v={state.acwr != null ? String(state.acwr) : "—"} />
         <Zeile
-          k="Readiness"
+          k="Erholung (eigener Wert)"
           v={
             state.readiness.hasData
               ? `${state.readiness.score}/100 (${state.readiness.label}) aus ${state.readiness.signale} von 4 Signalen`
@@ -1079,13 +1205,15 @@ export default async function AdminTechnikPage({
         <Zeile k="Darf jetzt senden?" v={wake.bereit ? "ja" : "nein"} ton={wake.bereit ? "gut" : "warn"} />
         <Zeile k="Begründung" v={wake.grund} />
         <Zeile k="Wunschzeit" v={state.profile.morningBriefingTime || "keine"} />
+        <Zeile k="Spätestens" v={state.profile.morningBriefingLatest ?? `Vorgabe (${STARTWERTE.morgenbericht.spaetestens})`} />
+        <Zeile k="Stand der Nacht" v={NACHT_TEXT[wake.nacht]} />
         <Zeile k="Beobachteter Schlafwert" v={state.profile.wakeState ? `${state.profile.wakeState.sleepHours ?? "—"} h (${state.profile.wakeState.date})` : "noch keiner"} />
         {/* Welches Gerät den Schlaf von heute geliefert hat: bei mehreren
             verbundenen Quellen kann das ein anderes sein als das führende,
             und genau daran hängt, ob der Athlet als "wach" gilt. */}
         <Zeile
           k="Schlaf von heute aus"
-          v={state.healthDays.find((h) => h.date === state.today)?.herkunft?.sleepHours?.quelle ?? "keine Zeile"}
+          v={heutigerTag?.quellen.sleepHours ?? "keine Zeile"}
         />
       </Karte>
 
@@ -1108,7 +1236,7 @@ export default async function AdminTechnikPage({
         </p>
       </Karte>
 
-      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen." offen={!!frage}>
+      <Karte titel="Gedächtnis im Gespräch" unter="Was bei jeder Nachricht dabei ist, und was zu einer Frage dazukommt. Ziel: zusammen unter 5'000 Zeichen, ohne ein frisch hochgeladenes Dokument." offen={!!frage}>
         <form method="get" className="mb-3 flex gap-2">
           <input type="hidden" name="u" value={gewaehlt.userId} />
           <input
@@ -1121,17 +1249,16 @@ export default async function AdminTechnikPage({
             Auswahl prüfen
           </button>
         </form>
-        <Zeile k="Ausgewählt" v={`${memory.ausgewaehlt} von ${memory.gesamt}`} />
+        <Zeile k="Immer dabei" v={`${memory.ausgewaehlt} von ${memory.gesamt}, ${memory.text.length} Zeichen`} />
+        <Zeile k="Zur Testfrage dazu" v={frage ? `${memoryZurFrage.length} Zeichen` : "keine Frage"} />
+        <Zeile k="Gilt nicht mehr (zu Ende, zu alt)" v={`${memory.abgelaufen}`} />
         <Zeile k="Als Wiederholung weggelassen" v={`${memory.entdoppelt}`} />
-        <Zeile k="Grösse" v={`${memory.text.length} Zeichen (~${Math.round(memory.text.length / 3.6)} Tokens)`} />
-        <Zeile
-          k="Ohne Auswahl wären es"
-          v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen (~${Math.round(state.memory.reduce((s, m) => s + m.content.length, 0) / 3.6)} Tokens)`}
-        />
+        <Zeile k="Alles zusammen wären" v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen`} />
         <details className="mt-2">
           <summary className="cursor-pointer text-[12.5px] text-brand">Ausgewählte Einträge ansehen</summary>
           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[10px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
             {memory.text}
+            {memoryZurFrage ? `\n\nZur Frage dazu:\n${memoryZurFrage}` : ""}
           </pre>
         </details>
       </Karte>
@@ -1546,7 +1673,11 @@ export default async function AdminTechnikPage({
       {nutzung && (
         <Karte
           titel="Kosten und Modellverteilung"
-          unter={`Laufender Monat. Notbremse je Athlet bei ${formatUsd(NOTBREMSE_USD)} (${NOTBREMSE_FAKTOR}-faches von ${formatUsd(BUDGET_USD)}), fuer ALLE Konten; keine Drosselstufen (lib/budget.ts).`}
+          unter={`Laufender Monat. Notbremse je Athlet bei ${formatUsd(NOTBREMSE_USD)} (${NOTBREMSE_FAKTOR}-faches von ${formatUsd(BUDGET_USD)}), fuer ALLE Konten. ${
+            STARTWERTE.kosten.ausweichAn
+              ? `Ab ${Math.round(STARTWERTE.kosten.ausweichAb * 100)} % des Budgets laeuft der Chat auf ${modellLabel(CHAT_AUSWEICH)}, sonst aendert sich nichts (R-137).`
+              : `Das Modell wechselt bei keinem Budgetstand: Der Wechsel im Chat ab ${Math.round(STARTWERTE.kosten.ausweichAb * 100)} % (R-137) ist ausgeschaltet, bis du ihn freigibst.`
+          }`}
         >
           {(() => {
             const lage = bewerte({ monatUsd: nutzung.monatUsd, tagUsd: nutzung.tagUsd, chatHeute: 0 });
@@ -1571,8 +1702,10 @@ export default async function AdminTechnikPage({
                     {lage.erschoepft
                       ? `Notbremse greift (ueber ${formatUsd(NOTBREMSE_USD)}): nur noch eine Antwort pro Tag, keine ungefragten Nachrichten.`
                       : lage.anteil >= NOTBREMSE_FAKTOR * 0.8
-                        ? `nah an der Notbremse (${formatUsd(NOTBREMSE_USD)}) — bis dahin laeuft alles normal, keine Drosselung.`
-                        : `im normalen Bereich — Notbremse bei ${formatUsd(NOTBREMSE_USD)}, bis dahin keine Drosselung.`}
+                        ? `nah an der Notbremse (${formatUsd(NOTBREMSE_USD)}).`
+                        : STARTWERTE.kosten.ausweichAn && lage.anteil >= STARTWERTE.kosten.ausweichAb
+                          ? `der Chat laeuft auf ${modellLabel(CHAT_AUSWEICH)}; Plan, Berichte und Alarm unveraendert.`
+                          : `im normalen Bereich — Notbremse bei ${formatUsd(NOTBREMSE_USD)}.`}
                   </p>
                 </div>
 

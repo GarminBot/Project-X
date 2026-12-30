@@ -128,6 +128,14 @@ test("Datenpaket: Einheiten nur aus dem 35-Tage-Fenster, Wettkaempfe nur aus 6 W
   assert.ok(!p.includes("Zu weit weg"));
 });
 
+test("Datenpaket: ein RPE, das nicht zum Puls passt, steht als unbestaetigt da (R-130)", () => {
+  const einheit = { date: tagVor(2), type: "running", title: "Locker", durationMin: 45, distanceKm: 8, avgHr: 140, rpe: 10 };
+  const mit = (mehr) => baueDatenpaket(zustand({ profile: { performanceSettings: { lthrRun: 180 } }, activities: [{ ...einheit, ...mehr }] }));
+  assert.match(mit({}), /Puls 140, RPE 10\/10 UNBESTÄTIGT, passt nicht zum Puls/);
+  assert.match(mit({ rpeSource: "bestaetigt" }), /Puls 140, RPE 10$/m, "hat er sie bestaetigt, zaehlt sie");
+  assert.match(mit({ avgHr: 176 }), /Puls 176, RPE 10$/m);
+});
+
 test("Datenpaket: leere Lagen stuerzen nicht ab und sagen 'keine'", () => {
   const p = baueDatenpaket(zustand({ healthDays: [], activities: [], load: null, tsbSeries: [], acwr: null, rampRate: null, plan: [], races: [] }));
   assert.ok(p.includes("## Gesundheits-Rohdaten (neuester Tag zuerst, '-' = kein Wert)\nkeine"));

@@ -15,11 +15,11 @@
 //      Streckenbild oder bei null enden.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-const { verlaufAusGarmin, verlaufAusStrava, verlaufAusApple, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
+const { verlaufAusGarmin, verlaufAusApple, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
 const { bildDaten, hatBildInhalt, zeileText, nurSchrift, sportName, MAX_RUNDEN } = await import("../lib/einheitBildDaten.ts");
 const { belastungDerEinheit, activityLoad } = await import("../lib/trainingLoad.ts");
 const { baueRoute } = await import("../lib/route.ts");
@@ -165,26 +165,6 @@ test("die Geschwindigkeit wird gegen den Schnitt der Zeile geprueft", async () =
   assert.match(lies("../lib/einheitBildAblauf.ts"), /stimmeTempoAb\(await holeVerlauf\(/, "der Ablauf prueft den Verlauf nicht mehr");
 });
 
-test("Stravas Streams werden in beiden Formen gelesen", () => {
-  const zeit = Array.from({ length: 300 }, (_, i) => i * 10);
-  const objekt = {
-    time: { data: zeit },
-    heartrate: { data: zeit.map(() => 140) },
-    velocity_smooth: { data: zeit.map(() => 3) },
-    altitude: { data: zeit.map((s) => 400 + s / 100) },
-  };
-  const liste = Object.entries(objekt).map(([type, s]) => ({ type, data: s.data }));
-  for (const antwort of [objekt, liste]) {
-    const v = verlaufAusStrava(antwort);
-    assert.ok(v);
-    assert.equal(v.sek.length, 300);
-    assert.equal(v.puls[10], 140);
-    assert.equal(v.tempo[10], 3);
-    assert.equal(v.watt, null, "keine Wattreihe darf keine erfundene Kurve werden");
-  }
-  assert.equal(verlaufAusStrava({ heartrate: { data: [1, 2] } }), null, "ohne Zeit keine Zeitachse");
-});
-
 test("Apples gespeicherter Verlauf: Strecke je Scheibe wird zur Geschwindigkeit", () => {
   const v = verlaufAusApple({ schrittSek: 5, startAt: "x", reihen: { heartRate: [120, 121, null, 125], distance: [15, 15, 0, 16], power: [250, 260, 0, 255] } });
   assert.deepEqual(v.sek, [0, 5, 10, 15]);
@@ -192,6 +172,15 @@ test("Apples gespeicherter Verlauf: Strecke je Scheibe wird zur Geschwindigkeit"
   assert.equal(v.puls[2], null);
   assert.equal(v.hoehe, null);
   assert.equal(verlaufAusApple(null), null);
+  // Aus der Datei der Uhr (Garmin, COROS) kommt auch die Hoehe — und damit die Kurve im Bild.
+  const n = 600;
+  const mitHoehe = verlaufAusApple({
+    schrittSek: 1,
+    startAt: "x",
+    reihen: { heartRate: Array(n).fill(140), distance: Array(n).fill(3), altitude: Array.from({ length: n }, (_, i) => 440 + i / 10) },
+  });
+  assert.equal(mitHoehe.hoehe[599], 499.9);
+  assert.deepEqual(kurvenAusVerlauf(mitHoehe, "run").kurven.map((k) => k.art), ["pace", "puls", "hoehe"]);
   assert.equal(verlaufAusApple({ schrittSek: 0, startAt: "x", reihen: { heartRate: [1, 2] } }), null);
 });
 
@@ -242,7 +231,9 @@ test("die Belastung ist dieselbe Zahl wie in der Rueckmeldung", () => {
   assert.equal(b, Math.round(activityLoad({ ...LAUF, rpe: LAUF.rpe }, EINSTELLUNGEN)));
   assert.equal(b, 65);
   const sync = lies("../lib/sync.ts");
-  assert.match(sync, /const tss = belastungDerEinheit\(primary, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  assert.match(sync, /const tss = belastungDerEinheit\(\{ \.\.\.primary, garminDetail: detail \}, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  // Mit dem Detail auf beiden Seiten: eine stehende letzte Runde zaehlt in keiner der beiden (R-128, lib/messfehler.ts).
+  assert.match(lies("../lib/einheitBildAblauf.ts"), /belastung: belastungDerEinheit\(\{ \.\.\.e, garminDetail: detail \}, p\.einstellungen\)/);
 });
 
 test("bildDaten: Fynns Lauf vom 21.10. wie im gewaehlten Entwurf", () => {
@@ -317,6 +308,16 @@ test("Rad, Kraft und eine Einheit von Hand", async (t) => {
     assert.equal(hatBildInhalt(d), false);
     assert.equal(sportName("Fussball"), "Fussball");
   });
+});
+
+test("die Sportart steht als Wort da, nie als Kennung der Uhr", () => {
+  const namen = { running: "Lauf", trail_running: "Traillauf", virtual_ride: "Rad", road_biking: "Rad", mountain_biking: "Mountainbike", lap_swimming: "Schwimmen", strength_training: "Kraft", motocross_v2: "Motocross", indoor_rowing: "Rudern", indoor_climbing: "Klettern", stair_climbing: "Training", hiking: "Wandern", walking: "Gehen", soccer: "Fussball", mobility: "Mobility", yoga: "Yoga", backcountry_skiing: "Ski", paddelball: "Training", other: "Training", Rudern: "Rudern", Sonstiges: "Sonstiges" };
+  for (const [typ, name] of Object.entries(namen)) assert.equal(sportName(typ), name, typ);
+  // Die Einheiten-Karte und jede andere Ansicht: nie der rohe Typ als Text.
+  const dateien = ["../app", "../components"].flatMap((o) => readdirSync(new URL(o, import.meta.url), { recursive: true }).filter((d) => d.endsWith(".tsx")).map((d) => `${o}/${d.replaceAll("\\", "/")}`));
+  assert.ok(dateien.length > 100);
+  for (const d of dateien) assert.doesNotMatch(lies(d), />\s*\{(?:\w+\.)*(?:activity|einheit|aktivitaet)\.type\}/, `${d} zeigt den rohen Typ`);
+  assert.match(lies("../components/ActivitiesPanel.tsx"), /<Zeile label="Typ">\{sportName\(activity\.type\)\}<\/Zeile>/);
 });
 
 test("mehr als zehn Runden: zehn Zeilen und die Zahl der uebrigen", () => {

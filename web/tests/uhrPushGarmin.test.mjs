@@ -163,13 +163,19 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     delete globalThis.__garminSitzung;
   });
 
-  await t.test("Payload fuer eine SDK-native Sportart: Schritte, Ziele, Pace-Umkehr, Dauer-Schaetzung", async () => {
+  await t.test("Payload fuer eine SDK-native Sportart: Ablauf, Schritte, Ziele, Pace-Umkehr, Dauer-Schaetzung", async () => {
     const sdk = attrappe();
     const p = await gw.buildCreateWorkoutInput(sdk, "Intervalle 4x800", LAUF_PLAN, "11111111-1111-4111-8111-111111111111");
     const mps = (minKm) => 1000 / (minKm * 60);
     assert.deepEqual(p, {
       name: "Intervalle 4x800",
-      description: "Von deinem AI-Coach geplant. [ref:11111111-1111-4111-8111-111111111111]",
+      description: [
+        "10 Min Einlaufen · Puls 120–140",
+        "4 × 800 m · Pace 4:00–4:30 / 2 Min Erholung",
+        "30 Sek Auslaufen · Watt 200–250",
+        "",
+        "Sniixx Coach · 11111111",
+      ].join("\n"),
       sport: "running",
       steps: [
         { type: "warmup", durationSeconds: 600, target: { type: "heart_rate", min: 120, max: 140 } },
@@ -179,7 +185,7 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
           iterations: 4,
           steps: [
             // Pace: die SCHNELLERE Pace (4:00) ist die HOEHERE Geschwindigkeit.
-            { type: "interval", distanceMeters: 800, target: { type: "pace", minMetersPerSecond: mps(4.5), maxMetersPerSecond: mps(4) } },
+            { type: "interval", description: "Belastung", distanceMeters: 800, target: { type: "pace", minMetersPerSecond: mps(4.5), maxMetersPerSecond: mps(4) } },
             { type: "recovery", durationSeconds: 120, target: { type: "no_target" } },
           ],
         },
@@ -193,20 +199,35 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
 
   await t.test("Payload fuer Kraft laeuft ueber den Roh-Weg mit Garmins eigener Sportarten-ID", async () => {
     const sdk = attrappe();
-    const p = await gw.buildCreateWorkoutInput(sdk, "Core", KRAFT_PLAN);
+    const p = await gw.buildCreateWorkoutInput(sdk, "Core", KRAFT_PLAN, "11111111-1111-4111-8111-111111111111");
     assert.deepEqual(sdk.log, [["getTypes"]], "die Sportarten-Liste kommt von Garmin, nicht geraten");
     assert.deepEqual(p.sportType, { sportTypeId: 5, sportTypeKey: "strength_training" });
     assert.ok(Array.isArray(p.workoutSegments) && p.workoutSegments.length > 0);
     for (const seg of p.workoutSegments) assert.deepEqual(seg.sportType, p.sportType);
     assert.ok(JSON.stringify(p).includes('"Plank"'), "die Uebungsnamen muessen im Roh-Payload stehen");
-    assert.equal(p.description, "Von deinem AI-Coach geplant.");
+    assert.equal(p.description, "Plank 3 × 1 Min, Pause 1 Min\n\nSniixx Coach · 11111111");
+  });
+
+  await t.test("der Text aus den Feldern uebung und hinweis kommt im Abschnitt an", async () => {
+    const p = await gw.buildCreateWorkoutInput(attrappe(), "Rad", {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 10 },
+        { kind: "repeat", iterations: 2, steps: [
+          { kind: "single", stepType: "interval", durationMinutes: 5, uebung: "Kadenz-Block", hinweis: "95-105 U/min" },
+          { kind: "single", stepType: "recovery", durationMinutes: 3 },
+        ] },
+        { kind: "single", stepType: "interval", durationMinutes: 20 },
+      ],
+    }, "11111111-1111-4111-8111-111111111111");
+    assert.deepEqual([p.steps[0], ...p.steps[1].steps, p.steps[2]].map((s) => s.description), [undefined, "Kadenz-Block: 95-105 U/min", undefined, "Hauptteil"]);
   });
 
   await t.test("Marker: Rueckbezug auf die Planzeile ist lesbar", () => {
     const id = "22222222-2222-4222-8222-222222222222";
-    assert.equal(gw.markerRef(gw.workoutMarker(id)), id);
-    assert.equal(gw.markerRef("irgendein Text"), null);
-    assert.equal(gw.markerRef(null), null);
+    assert.equal(gw.gehoertZurZeile(gw.workoutMarker(id), id), true);
+    assert.equal(gw.gehoertZurZeile("irgendein Text", id), false);
+    assert.equal(gw.gehoertZurZeile(null, id), false);
   });
 
   await t.test("erster Push: create, dann schedule auf den Kalendertag; Zeile wird 'pushed'", async () => {
@@ -233,9 +254,8 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
   // uebergibt dabei eine Planzeilen-ID. Er war also gruen, waehrend der
   // einzige Produktions-Aufrufer den Parameter wegliess — er bestaetigte
   // einen Pfad, den Produktion nie nimmt. Folge: jedes real angelegte Workout
-  // trug nur den Sammel-Marker, markerRef() lieferte immer null, und
-  // `gehoertZuZeile` in lib/garminKalender.ts war per Konstruktion immer
-  // false. Der dort dokumentierte Schutz — ein gerade entstandenes Training
+  // trug nur einen Marker ohne Rueckbezug, und `gehoertZuZeile` in
+  // lib/garminKalender.ts war per Konstruktion immer false. Der dort dokumentierte Schutz — ein gerade entstandenes Training
   // darf kein Loeschkandidat sein — lief damit ins Leere.
   //
   // Dieser Test geht ueber pushWorkoutToWatch, also den echten Weg, und
@@ -247,14 +267,24 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     await gw.pushWorkoutToWatch(userId, alsPush(r));
 
     const erstellt = sdk.log.find((e) => e[0] === "create")[1];
-    assert.equal(
-      gw.markerRef(erstellt.description),
-      r.id,
+    assert.ok(
+      gw.gehoertZurZeile(erstellt.description, r.id),
       `die Beschreibung muss auf die Planzeile zeigen, war: ${JSON.stringify(erstellt.description)}`,
     );
-    // Und der Sammel-Marker bleibt drin — an ihm haengt die zweite Erkennung
-    // (vonUnsErzeugt), wenn die Zeile selbst geloescht wurde.
-    assert.ok(erstellt.description.includes(gw.WORKOUT_MARKER));
+    // Und als unseres ist es auch dann erkennbar, wenn die Zeile selbst
+    // geloescht wurde (vonUnsErzeugt).
+    assert.ok(gw.istVonUns(erstellt.description));
+  });
+
+  await t.test("beim Rahmen (Motocross) schickt der echte Push den Text der Einheit mit", async () => {
+    const sdk = attrappe();
+    globalThis.__garminSitzung = async () => ({ sdk });
+    const detail = "10 Min einfahren, dann 4×12 Min auf der Strecke. Griffe locker halten.";
+    const r = await zeile(userId, { date: heute, title: "Motocross-Training", detail, watchPlan: { sport: "other", nurRahmen: true, steps: [{ kind: "single", stepType: "interval", durationMinutes: 80, description: "Motocross-Training" }] } });
+    await gw.pushWorkoutToWatch(userId, alsPush(r));
+    const erstellt = sdk.log.find((e) => e[0] === "create")[1];
+    assert.ok(erstellt.description.startsWith(detail), JSON.stringify(erstellt.description));
+    assert.ok(gw.gehoertZurZeile(erstellt.description, r.id));
   });
 
   await t.test("zweiter Push derselben Zeile: ERST raeumen (unschedule, delete), DANN neu anlegen", async () => {

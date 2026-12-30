@@ -16,6 +16,8 @@
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep, WatchStepTarget } from "@/db/schema";
 import type { Faehigkeiten, ZielTyp } from "./faehigkeiten";
+import { gewichtAusText, repsAusText } from "./garminKraft";
+import { abschnitte, istKoppel, teilName } from "./koppel";
 import {
   hfZone,
   hfZonenBand,
@@ -56,6 +58,8 @@ export type Schwellen = {
   lthrRun?: number;
   lthrRide?: number;
   thresholdPaceMinPerKm?: number;
+  /** Der Schwellenpuls dieser Sportart ist zweifelhaft (lib/schwellenPruefung.ts): kein Ersatz aus der anderen. */
+  ohnePuls?: { rad?: true; lauf?: true };
 };
 
 const ZIEL_LABEL: Record<ZielTyp, string> = { heart_rate: "Puls", power: "Watt", pace: "Pace" };
@@ -76,6 +80,10 @@ export function paceText(minProKm: number): string {
  * den Fehlertext, damit Abbildung und Garmin-Adapter dasselbe sagen.
  */
 export function offenerSchrittText(step: WatchSingleStep, position: string): string {
+  // Mit Absicht offen (lib/renntag.ts): nicht der Plan ist falsch, das Geraet kann es nicht.
+  if (step.offen) {
+    return "Diese Verbindung kennt keine Schritte, die erst mit der Lap-Taste enden. Sag dem Coach, dass am Renntag nur das Einlaufen auf die Uhr soll.";
+  }
   const name = step.description?.trim();
   const label = name ? `"${name}" (${position})` : `${position} (${step.stepType})`;
   return `Schritt ${label} hat weder eine Dauer noch eine Distanz — die Uhr kann ihn so nicht ausführen. Lass den Coach die Einheit mit Zeit- oder Distanzangabe je Schritt neu setzen.`;
@@ -89,11 +97,16 @@ export function offenerSchrittText(step: WatchSingleStep, position: string): str
 export function schwellenFuer(sport: WatchSport, s: Schwellen | null | undefined) {
   const laufen = sport === "running" || sport === "walking" || sport === "hiking";
   const rad = sport === "cycling";
+  // Ein zweifelhafter Schwellenpuls ergibt kein Pulsband: nicht in seiner Sportart, und auch nicht
+  // als Ersatz fuer den fehlenden der anderen.
+  const pulsLauf = s?.ohnePuls?.lauf ? undefined : s?.lthrRun;
+  const pulsRad = s?.ohnePuls?.rad ? undefined : s?.lthrRide;
+  const gesperrt = (laufen && s?.ohnePuls?.lauf) || (rad && s?.ohnePuls?.rad);
   return {
     laufen,
     rad,
     watt: laufen ? s?.strydCpWatts : rad ? s?.ftpWatts : undefined,
-    lthr: laufen ? (s?.lthrRun ?? s?.lthrRide) : rad ? (s?.lthrRide ?? s?.lthrRun) : (s?.lthrRun ?? s?.lthrRide),
+    lthr: gesperrt ? undefined : rad ? (pulsRad ?? pulsLauf) : (pulsLauf ?? pulsRad),
     pace: laufen ? s?.thresholdPaceMinPerKm : undefined,
   };
 }
@@ -251,8 +264,53 @@ export function schreibeWiederholungenAus(steps: WatchStep[]): WatchSingleStep[]
   return out;
 }
 
+/**
+ * Eine gekoppelte Einheit (lib/uhr/koppel.ts) fuer ein Geraet, das nur eine
+ * Sportart je Training kennt: alles laeuft unter der Sportart der Planzeile, und
+ * jeder Schritt der anderen traegt seine Disziplin im Namen. Wiederholungen und
+ * Gewicht zaehlt dort niemand, also stehen sie ebenfalls im Namen — auch wo er
+ * kurz sein muss (`maxZeichen`): dann faellt eher der Zusatz weg als die Zahl.
+ */
+export function alsEinSport(plan: WatchPlan, maxZeichen: number | null = null): WatchPlan {
+  // Im Krafttraining steuert die Uhr weder Puls noch Watt: dort gehoert auch das Ziel in den Namen.
+  const ohneZiel = plan.sport === "strength" || plan.sport === "other";
+  const einzeln = (s: WatchSingleStep): WatchSingleStep => {
+    const { sport, reps, gewichtKg, uebung, hinweis, target, ...rest } = s;
+    if (!sport || sport === plan.sport) return s;
+    const neu: WatchSingleStep = { ...rest, ...(target && !ohneZiel ? { target } : {}) };
+    // Eine Pause ist in jeder Sportart eine Pause.
+    if (s.stepType === "rest" || s.stepType === "recovery") return neu;
+    const name = s.description?.trim() || [uebung, hinweis].map((t) => t?.trim()).filter(Boolean).join(", ");
+    const dazu = [
+      reps && !repsAusText(name) ? `${reps} Wdh.` : null,
+      gewichtKg && !gewichtAusText(name) ? `${String(gewichtKg).replace(".", ",")} kg` : null,
+      target && ohneZiel ? zielText(target) : null,
+    ];
+    const mitZahlen = (n: string) => [n, ...dazu].filter(Boolean).join(", ");
+    const voll = [teilName(sport), mitZahlen(name)].filter(Boolean).join(": ");
+    const zuLang = maxZeichen != null && voll.length > maxZeichen;
+    return { ...neu, description: zuLang && uebung?.trim() ? mitZahlen(uebung.trim()) : voll };
+  };
+  return { ...plan, steps: plan.steps.map((st) => (st.kind === "repeat" ? { ...st, steps: st.steps.map(einzeln) } : einzeln(st))) };
+}
+
+/** Was dabei verlorengeht, in einem Satz: unter welcher Sportart die Einheit steht und was darin mitlaeuft. */
+function einSportVerlust(plan: WatchPlan, ziel: Faehigkeiten): Verlust {
+  const andere = [...new Set(abschnitte(plan).map((a) => a.sport))].filter((s) => s !== plan.sport);
+  const namen = andere.map((s) => `«${teilName(s) ?? s}»`).join(" und ");
+  const haupt = teilName(plan.sport);
+  const warum =
+    ziel.kennung === "garmin"
+      ? "Mit zwei Sportarten kommt diese Einheit nicht auf deine Garmin-Uhr."
+      : `${ziel.label} kennt kein Training mit zwei Sportarten.`;
+  return {
+    art: "struktur",
+    text: `${warum} ${haupt ? `Sie steht dort als «${haupt}», die Schritte für ${namen}` : `Die Schritte für ${namen}`} sind mit Namen dabei${andere.includes("strength") ? ", ohne Wiederholungszähler" : ""}.`,
+  };
+}
+
 export function bildeAb(
-  plan: WatchPlan,
+  eingang: WatchPlan,
   ziel: Faehigkeiten,
   schwellen: Schwellen | null | undefined,
   extras: { startTime?: string | null } = {},
@@ -263,6 +321,9 @@ export function bildeAb(
   if (!ziel.struktur) {
     verluste.push({ art: "struktur", text: `${ziel.label} bekommt nur Titel und Beschreibung — Schritte und Ziele kommen dort nicht an.` });
   }
+  const falten = !ziel.mehrsport && istKoppel(eingang);
+  if (falten && ziel.struktur) verluste.push(einSportVerlust(eingang, ziel));
+  const plan = falten ? alsEinSport(eingang, ziel.schrittname?.maxZeichen) : eingang;
 
   const einzeln = (step: WatchSingleStep, position: string): WatchSingleStep => {
     const hatMass = (step.durationMinutes != null && step.durationMinutes > 0) || (step.distanceMeters != null && step.distanceMeters > 0);
@@ -270,11 +331,20 @@ export function bildeAb(
       unmoeglich ??= offenerSchrittText(step, position);
     }
     const neu: WatchSingleStep = { ...step };
+    if (step.offen && ziel.offeneSchritte) {
+      // Das Mass daneben ist nur der Ersatz fuer Geraete, die das nicht koennen.
+      delete neu.durationMinutes;
+      delete neu.distanceMeters;
+    } else if (step.offen && hatMass) {
+      delete neu.offen;
+      const nach = step.durationMinutes ? `${step.durationMinutes} Min` : `${String((step.distanceMeters ?? 0) / 1000).replace(".", ",")} km`;
+      verluste.push({ art: "offener-schritt", text: `${position}: «${step.description ?? step.stepType}» endet nach ${nach} statt erst auf Tastendruck. Anders geht es über diese Verbindung nicht.` });
+    }
     const name = kuerzeName(step.description, ziel.schrittname?.maxZeichen ?? null, position, verluste);
     if (name) neu.description = name;
     else delete neu.description;
     if (step.target && !ziel.ziele.has(step.target.type)) {
-      const { target, verlust } = ersetzeZiel(step.target, ziel, plan.sport, schwellen, position);
+      const { target, verlust } = ersetzeZiel(step.target, ziel, step.sport ?? plan.sport, schwellen, position);
       verluste.push(verlust);
       if (target) neu.target = target;
       else delete neu.target;
@@ -321,7 +391,10 @@ export function bildeAb(
     verluste.push({ art: "termin", text: `${ziel.label} kennt keinen Kalendertag — du legst die Einheit selbst auf den Tag.` });
   }
 
-  return { plan: { sport: plan.sport, steps }, verluste, unmoeglich };
+  // Der Rahmen bleibt einer: an ihm haengt, dass der Text der Einheit mit auf die Uhr geht (trainingsBeschreibung).
+  // Am Renntag kommen der Satz dazu und der Name fuer die Uhr mit (lib/renntag.ts).
+  const renntag = plan.renntag ? { renntag: plan.renntag, titel: plan.titel, kurz: plan.kurz } : {};
+  return { plan: { sport: plan.sport, steps, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), ...renntag }, verluste, unmoeglich };
 }
 
 /**
@@ -329,13 +402,17 @@ export function bildeAb(
  * kennen. Fuer /plan, wo die Schrittfolge meist noch gar nicht existiert (sie
  * entsteht erst beim Push): der Athlet soll vorher wissen, was die Datei oder
  * die Uhr nicht traegt, nicht erst hinterher.
+ *
+ * `gekoppelt`: die Einheit hat zwei Sportarten (lib/uhr/koppel.ts). Bei Garmin
+ * haengt es an der Uhr, ob beide ankommen; das sagt erst das Ergebnis.
  */
-export function zielHinweise(ziel: Faehigkeiten, startTime: string | null | undefined): string[] {
+export function zielHinweise(ziel: Faehigkeiten, startTime: string | null | undefined, gekoppelt = false): string[] {
   const hinweise: string[] = [];
   if (!ziel.struktur) {
     hinweise.push(`${ziel.label}: nur Titel und Beschreibung — Schritte und Ziele kommen dort nicht an.`);
   } else {
     const teile: string[] = [];
+    if (gekoppelt && !ziel.mehrsport && ziel.kennung !== "garmin") teile.push("alles läuft unter einer Sportart");
     if (!ziel.wiederholungen) teile.push("Wiederholungen werden ausgeschrieben");
     if (!ziel.blockname) teile.push("Blocknamen entfallen");
     if (!ziel.terminieren) teile.push("den Tag legst du selbst fest");

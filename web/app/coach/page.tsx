@@ -5,13 +5,14 @@ import { requireExistingUser } from "@/lib/auth";
 import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { hatAdminZugang } from "@/lib/rollen";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
+import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand, hasActivitiesFromSource } from "@/lib/repo";
+import { GARMIN, mitGarminDaten, OHNE_MODELL } from "@/lib/garminNennung";
 import { leseMarker } from "@/lib/chatMarker";
 import { morgenKarteOffen } from "@/lib/morgenCheck";
 import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
 import { baldFuerKarte, verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
-import { nameFuerStil } from "@/lib/coachStil";
+import { nameFuerStil, stilFuer } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
 import { briefingLage } from "@/lib/briefingLage";
 import CoachEinstellungen, { type MessengerZeile } from "@/components/coach/CoachEinstellungen";
@@ -39,12 +40,13 @@ export default async function CoachPage({
   // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
   // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
   dispatchProactiveCheck(user.sub);
-  const [profile, history, status, connections, { prefill, linked, code, error, connected, verbunden: verbundenParam }] =
+  const [profile, history, status, connections, garminEinheiten, { prefill, linked, code, error, connected, verbunden: verbundenParam }] =
     await Promise.all([
       getAthleteProfile(user.sub),
       getCoachMessages(user.sub),
       verbindungsStatusFuer(user.sub),
       getConnections(user.sub),
+      hasActivitiesFromSource(user.sub, GARMIN),
       searchParams,
     ]);
 
@@ -85,7 +87,7 @@ export default async function CoachPage({
   const rpeIds = [
     ...new Set(filteredHistory.flatMap((m) => (m.role === "assistant" ? [leseMarker(m.content).rpe].filter((x): x is string => Boolean(x)) : []))),
   ];
-  const rpeStand = await getRpeStand(user.sub, rpeIds);
+  const rpeStand = await getRpeStand(user.sub, rpeIds, profile.performanceSettings);
 
   // Zeit und Tag je Nachricht in der Zeitzone des Athleten — der Client zieht
   // daraus die Tages-Trenner ("Heute", "Gestern", "Mi 03.09.") und die Uhrzeit
@@ -147,11 +149,13 @@ export default async function CoachPage({
       botUsername={process.env.TELEGRAM_BOT_USERNAME}
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachStyle={profile.coachStyle}
-      replyLength={profile.replyLength}
+      replyLength={stilFuer(profile).length}
       essenHinweise={profile.essenHinweise}
+      textVorlieben={profile.textVorlieben}
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}
+      morgenSpaetestens={profile.morningBriefingLatest ?? ""}
       morgenLage={morgenLage}
       anweisungBeispiel={beispiele.anweisung}
     />
@@ -187,6 +191,7 @@ export default async function CoachPage({
       coachName={nameFuerStil(profile.coachStyle)}
       rpeStand={rpeStand}
       morgenKarten={morgenKarten}
+      quelle={garminEinheiten || connections.some((c) => c.provider === "garmin") ? mitGarminDaten(OHNE_MODELL) : null}
     />
     </>
   );

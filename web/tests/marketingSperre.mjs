@@ -1,11 +1,9 @@
 // Helfer — KEIN Test (kein .test.mjs).
 //
-// Der Test-Runner startet die Dateien parallel. Drei Dateien stellen aber
-// dieselben GLOBALEN Zeilen um: die Marketing-Einstellungen, den Schluessel
-// der Claude-Code-Routinen und das Takt-Ergebnis (engine_settings). Lief
-// eine, waehrend die andere einen neuen Schluessel erzeugte oder den Motor
-// einer Rolle umstellte, scheiterte sie mit 401 oder 409 — allein liefen
-// beide gruen (10.10.2026). Diese Sperre laesst sie nacheinander laufen.
+// Der Test-Runner startet die Dateien parallel. Mehrere Dateien stellen aber
+// dieselben GLOBALEN Zeilen um: die Marketing-Einstellungen (Kurse, Konten)
+// und den Stand des Marketing-Bots (engine_settings). Diese Sperre laesst sie
+// nacheinander laufen.
 //
 // Ein Advisory Lock auf einer EIGENEN Verbindung: er gilt, solange die
 // Verbindung lebt, und faellt mit ihr — auch wenn ein Test abstuerzt.

@@ -1,9 +1,10 @@
 // Unoffizielle Garmin-Connect-Anbindung über Benutzername/Passwort (reverse
-// engineered, kein offizielles Developer-Program-Login) — ersetzt in der
-// Praxis das in lib/garmin.ts vorbereitete offizielle OAuth2/PKCE-Verfahren,
-// dessen Freigabe durch Garmin seit Monaten aussteht. lib/garmin.ts bleibt
-// unverändert liegen (falls die Bewerbung doch noch durchkommt), wird aber
-// nirgends mehr aufgerufen.
+// engineered, kein offizielles Developer-Program-Login).
+//
+// SEIT DEM 22.12.2026 DER ALTE WEG. Die offizielle Anbindung steht in
+// lib/garmin.ts, lib/garminOffiziell.ts, lib/garminPush.ts und
+// lib/garminTraining.ts; welchen Weg ein Konto benutzt, sagt lib/garminWeg.ts.
+// Diese Datei gilt nur noch für Konten, die mit Passwort verbunden sind.
 //
 // Nutzt das npm-Paket garmin-connect-sdk, das genau für diesen Zweck eine
 // austauschbare TokenStorage vorsieht (siehe DbTokenStorage unten) — es wird
@@ -41,12 +42,15 @@ const REFRESH_POLL_MS = 250;
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { bodyBatteryBerichtTage, bodyBatteryTageswerte } from "./garminBodyBattery";
 import { syncGarminSnapshot } from "./garminMetrics";
+import { garminOffiziellBereit } from "./garmin";
+import { istOffiziell } from "./garminWeg";
 import { parseSchlafDetail } from "./garminSleep";
 import { RHR_DEVICE, RHR_ESTIMATED } from "./restingHrMethod";
 import { decrypt, encrypt } from "./vault";
 import {
   beanspruecheTokenRefresh,
   getConnection,
+  getConnectionOhneToken,
   gibTokenRefreshFrei,
   upsertConnection,
   upsertActivities,
@@ -85,9 +89,14 @@ export class DbTokenStorage implements TokenStorage {
     private email?: string,
   ) {}
 
+  // OFFIZIELLE VERBINDUNGEN SIND HIER TABU (lib/garminWeg.ts). Beide Wege
+  // teilen sich die Zeile. Laeuft eine alte Sitzung noch, waehrend der Athlet
+  // offiziell verbindet, duerfte sie das neue Token weder lesen noch
+  // ueberschreiben noch loeschen — das SDK ruft clear() schon dann, wenn es
+  // ein Token nicht versteht.
   async load(): Promise<GarminTokens | null> {
     const conn = await getConnection(this.userId, "garmin");
-    if (!conn?.accessTokenEnc) return null;
+    if (!conn?.accessTokenEnc || istOffiziell(conn)) return null;
     try {
       return JSON.parse(decrypt(conn.accessTokenEnc)) as GarminTokens;
     } catch {
@@ -96,6 +105,7 @@ export class DbTokenStorage implements TokenStorage {
   }
 
   async save(tokens: GarminTokens): Promise<void> {
+    if (istOffiziell(await getConnectionOhneToken(this.userId, "garmin"))) return;
     await upsertConnection(this.userId, "garmin", {
       accessTokenEnc: encrypt(JSON.stringify(tokens)),
       expiresAt: tokens.accessTokenExpiresAt ? new Date(tokens.accessTokenExpiresAt) : null,
@@ -104,6 +114,7 @@ export class DbTokenStorage implements TokenStorage {
   }
 
   async clear(): Promise<void> {
+    if (istOffiziell(await getConnectionOhneToken(this.userId, "garmin"))) return;
     await upsertConnection(this.userId, "garmin", { accessTokenEnc: null, expiresAt: null });
   }
 
@@ -178,7 +189,15 @@ function mapGarminLoginError(err: unknown, context: "login" | "mfa"): string {
   return err instanceof Error ? err.message : "Login fehlgeschlagen.";
 }
 
+/** Neu verbunden wird offiziell, sobald es den Zugang gibt: ein Passwortfeld hat /verbindungen dann nicht mehr. */
+const neuVerbinden = () => (garminOffiziellBereit() ? "neu mit Garmin verbinden" : "neu mit Benutzername/Passwort verbinden");
+
+/** Der alte Login auf einem Konto, das schon offiziell verbunden ist. */
+const SCHON_OFFIZIELL =
+  "Garmin ist bereits offiziell verbunden — ein Passwort braucht es dafür nicht. Willst du ein anderes Garmin-Konto, trenne zuerst die bestehende Verbindung.";
+
 export async function connectGarminForUser(userId: string, email: string, password: string): Promise<GarminLoginResult> {
+  if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return { ok: false, error: SCHON_OFFIZIELL };
   try {
     const result = await startGarminLogin(email, password);
     if (result.status === "mfa_required") {
@@ -200,6 +219,7 @@ export async function confirmGarminMfaForUser(
   pending: GarminMfaPending,
   code: string,
 ): Promise<GarminMfaConfirmResult> {
+  if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return { ok: false, error: SCHON_OFFIZIELL };
   try {
     const tokens = await completeGarminMfa(pending, code);
     await new DbTokenStorage(userId, email).save(tokens);
@@ -210,9 +230,8 @@ export async function confirmGarminMfaForUser(
 }
 
 const GARMIN_MFA_COOKIE = "garmin_mfa_pending";
-// 10 Minuten, wie die bestehenden garmin_oauth_state/garmin_pkce_verifier-
-// Cookies der (aktuell ungenutzten) offiziellen OAuth-Variante — genug Zeit,
-// um den Code von einem zweiten Gerät/einer E-Mail abzulesen.
+// 10 Minuten: genug Zeit, um den Code von einem zweiten Gerät/einer E-Mail
+// abzulesen.
 const GARMIN_MFA_COOKIE_MAX_AGE_SECONDS = 600;
 
 type StoredGarminMfaPending = GarminMfaPending & { userId: string; email: string };
@@ -369,6 +388,10 @@ async function garminTokenFetch(url: Parameters<typeof fetch>[0], init?: Request
   }
 }
 
+/** Was Garmin ueber die offizielle Anbindung nicht zum Abruf anbietet. */
+export const NUR_ALTER_WEG =
+  "Garmin ist offiziell verbunden: neue Daten schickt Garmin von selbst, ein Live-Abruf ist über diesen Weg nicht möglich.";
+
 /** Wie lange pausieren — Garmins eigene Angabe, sonst die Vorgabe. */
 function pauseAus(res: Response): number | undefined {
   const roh = res.headers.get("retry-after");
@@ -398,6 +421,11 @@ function pauseAus(res: Response): number | undefined {
  * Aufrufer bereits behandelt und anzeigt.
  */
 export async function restoreGarminSession(userId: string): Promise<{ sdk: GarminConnectSDK } | { error: string }> {
+  // Die offizielle Verbindung kennt keine solche Sitzung. Wer hier landet, hat
+  // die Weiche verpasst — die Meldung darf den Athleten dann nicht zu einem
+  // Login mit Passwort schicken, den er gar nicht braucht.
+  if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return { error: NUR_ALTER_WEG };
+
   const gesperrtBis = await leseAnbieterSperre(userId, "garmin");
   if (gesperrtBis) {
     const uhrzeit = gesperrtBis.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
@@ -448,11 +476,11 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
     const grund = err instanceof Error ? err.message.slice(0, 120) : String(err);
     console.warn(`restoreGarminSession(${userId}): ${grund}`);
     return {
-      error: `Garmin-Sitzung liess sich nicht wiederherstellen (${grund}) — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.`,
+      error: `Garmin-Sitzung liess sich nicht wiederherstellen (${grund}) — bitte auf /verbindungen ${neuVerbinden()}.`,
     };
   }
   if (!restored) {
-    return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };
+    return { error: `Garmin-Sitzung abgelaufen — bitte auf /verbindungen ${neuVerbinden()}.` };
   }
   return { sdk };
 }

@@ -113,7 +113,7 @@ test("R-66: mit Krafteinheit kein Befund; ohne Sportart im Kontext laeuft der Ch
   assert.equal(kraftBefunde(woche(KRAFT), { sport: "laufsport", kraftphase: "erhalt" }).length, 0);
   // Ohne ctx.sport: Regression fuer alle bestehenden Aufrufer, die ihn nicht setzen.
   assert.equal(kraftBefunde(woche(RUHE), { kraftphase: "erhalt" }).length, 0);
-  // Fitness hat weder 8.2-Slot noch Sprint/Pivot-Rolle: nichts erwartet.
+  // Ohne Wochenvertrag im Kontext zaehlt niemand Einheiten je Woche, auch bei Fitness nicht.
   assert.equal(kraftBefunde(woche(RUHE), { sport: "fitness", kraftphase: "erhalt" }).length, 0);
 });
 

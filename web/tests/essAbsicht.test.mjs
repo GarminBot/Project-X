@@ -198,11 +198,11 @@ test("beide Chat-Pfade fassen beim Essen nach", () => {
     // (tests/skelettBehauptung.test.mjs), seit dem 31.10. mit dem Speicher als
     // viertem (tests/speicherBehauptung.test.mjs). Weitere Anlaesse duerfen
     // dazukommen, das Essen muss drin bleiben.
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett(?:, \w+)* \}\)/, `${datei}: haengt den Nachsatz nicht an`);
+    assert.match(quelle, /nachfassNotiz\(\{[^}]*\bessGrund\b[^}]*\}\)/, `${datei}: haengt den Nachsatz nicht an`);
     // Das Ergebnis muss die Nachfass-Bedingung auch WIRKLICH oeffnen — nicht
     // nur berechnet und dann weggeworfen werden.
     assert.match(quelle, /const essOffen = essGrund !== null/, `${datei}: essOffen kommt nicht aus der Entscheidung`);
-    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett(?: \|\| \w+)*\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
+    assert.match(quelle, /if \(!nachgefasst && \([^)]*\bessOffen\b[^)]*\)\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
     // Und was danach hinausgeht, entscheidet dieselbe Funktion in beiden Pfaden —
     // mit dem Wissen, ob seit dem Hinweis ein Werkzeug lief.
     assert.match(
@@ -322,9 +322,9 @@ test("die Athleten-Nachricht erreicht das Mahlzeiten-Werkzeug", () => {
   // Seit dem 28.09.2026 rufen beide Chat-Schleifen ueber dispatchMitBeilagen
   // (Dateien an die Antwort, lib/chatMarker.ts) — die Nachricht muss auch
   // durch diese Stufe hindurch.
-  assert.match(dispatch, /trenneBeilagen\(await dispatchCoachTool\(userId, toolUse, athletenText\)\)/, "dispatchMitBeilagen reicht die Nachricht weiter");
+  assert.match(dispatch, /trenneBeilagen\(await dispatchCoachTool\(userId, toolUse, athletenText(?:, anhang)?\)\)/, "dispatchMitBeilagen reicht die Nachricht weiter");
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.match(quelle, /dispatchMitBeilagen\([^,)]+,\s*toolUse,\s*[^,)]+(?:\?\?\s*"")?,\s*beilagen\)/, `${datei}: reicht die Nachricht nicht durch`);
+    assert.match(quelle, /dispatchMitBeilagen\([^,)]+,\s*toolUse,\s*[^,)]+(?:\?\?\s*"")?,\s*beilagen(?:, [\w.]+ > 0)?\)/, `${datei}: reicht die Nachricht nicht durch`);
   }
 });

@@ -40,7 +40,10 @@ import {
 import { requireExistingUser } from "@/lib/auth";
 import { istBetreiber } from "@/lib/rollen";
 import { todayIsoZurich } from "@/lib/time";
+import { garminOffiziellBereit } from "@/lib/garmin";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
+import { fehlendeRechte, rechteText } from "@/lib/garminOffiziell";
+import { garminRechte, istOffiziell } from "@/lib/garminWeg";
 import {
   getActivities,
   getActivitySources,
@@ -65,10 +68,10 @@ import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahm
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
-import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
+import { aufzaehlung, kalenderAufgeklappt, lieferweg, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
-import { istErlaubterRueckweg } from "@/lib/oauthReturn";
+import { anmeldeWeg, istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { STRAVA_GRAFIK, STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
 import { baueBlock, hatSchreibrecht } from "@/lib/stravaBeschreibung";
 import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
@@ -160,10 +163,18 @@ const KI_HINWEIS =
  * Ist Strava voll, gibt es keinen Aufklapper, sondern STRAVA_VOLL_TEXT.
  */
 const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
-  strava: `Sniixx liest über Strava deine Aktivitäten, auch private, mit Puls, Leistung, Strecke und Segmenten, dazu Profil, Ausrüstung und Zonen, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Neue Aktivitäten meldet Strava von selbst. Andere Athleten sehen sie nie. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder bei Strava unter Einstellungen › Meine Apps. Dann werden diese Daten gelöscht, und Sniixx bestätigt es dir. Was du bei Strava löschst, verschwindet auch hier.`,
+  strava: "Sniixx holt über Strava deine Aktivitäten, auch private, und braucht sie für genau zwei Dinge: Du siehst deine Einheiten der letzten sieben Tage in der Analyse, und nach dem Training steht eine Zeile in der Beschreibung deiner Aktivität, jederzeit abschaltbar. Sonst sieht sie niemand. Auch der Coach und seine KI bekommen sie nie, ebenso wenig KI-Apps oder andere Dienste. Damit er deine Trainings kennt, verbinde deine Uhr. Neue Aktivitäten meldet Strava von selbst, nach sieben Tagen löscht Sniixx sie wieder. Widerrufen kannst du hier mit «Trennen» oder bei Strava unter Einstellungen › Meine Apps. Dann werden alle Strava-Daten gelöscht, und Sniixx bestätigt es dir. Was du bei Strava löschst, verschwindet auch hier.",
   google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
   google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
 };
+
+/**
+ * Garmin, offizieller Weg (lib/garminOffiziell.ts). Eigener Text statt eines
+ * Eintrags oben: er gilt nur, solange der Betreiber Garmins Schlüssel gesetzt
+ * hat — ohne sie steht hier das Formular des alten Wegs mit seiner Warnung.
+ */
+const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, Blutdruck, VO2max, Gewicht, Schritte und was du in Garmin Connect isst und trinkst, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Zyklusdaten nur, wenn du sie in deinem Profil erlaubst. Geplante Trainings gehen auf deine Uhr, eine Strecke, wenn du sie schickst. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
+const GARMIN_ANMELDEN = "/api/connections/garmin/authorize";
 
 type Provider = {
   id: ConnectionProvider;
@@ -191,11 +202,11 @@ const PROVIDERS: Provider[] = [
   {
     id: "strava",
     name: "Strava",
-    description: "Alle Trainings, automatisch",
+    description: "Deine Strava-Einheiten in der Analyse",
     // Die Beschreibung nach dem Training steht schon VOR dem Verbinden im «i»:
     // Strava fragt beim Verbinden nach dem Schreibrecht, und der Athlet soll
     // wissen, wofuer (lib/stravaBeschreibung.ts).
-    info: "Neue Aktivitäten kommen von selbst, samt Segmenten. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung, abschaltbar — dafür fragt Strava beim Verbinden nach dem Recht, Aktivitäten zu bearbeiten.",
+    info: "Deine Einheiten der letzten sieben Tage stehen in der Analyse, neue kommen von selbst. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung, abschaltbar — dafür fragt Strava beim Verbinden nach dem Recht, Aktivitäten zu bearbeiten.",
     kind: "oauth",
     envReady: Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET),
     authorizeHref: "/api/connections/strava/authorize",
@@ -205,7 +216,11 @@ const PROVIDERS: Provider[] = [
     id: "garmin",
     name: "Garmin Connect",
     description: "Trainings, Schlaf, HRV, Body Battery",
-    info: "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
+    // Zwei Wege, zwei Listen: Trainingsstatus und Bestleistungen gibt Garmin
+    // offiziell nicht weiter (nichtOffiziell, lib/garminLesen.ts).
+    info: garminOffiziellBereit()
+      ? "Dazu Runden und Zonen, Stress, VO2max, Blutdruck und was du in Garmin Connect isst und trinkst. Und zurück: geplante Einheiten und Strecken auf deine Uhr."
+      : "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
     kind: "garmin-credentials",
     envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
@@ -313,7 +328,7 @@ const PROVIDERS: Provider[] = [
     kind: "indoor-credentials",
     envReady: true, // kein API-Schluessel noetig — Login ueber E-Mail/Passwort
     setupNote:
-      "Login mit deinen normalen Zwift-Zugangsdaten. Zwift lädt jede Fahrt ohnehin zu Strava und Garmin Connect hoch — diese Verbindung lohnt vor allem, wenn du keines von beiden nutzt.",
+      "Login mit deinen normalen Zwift-Zugangsdaten. Zwift lädt jede Fahrt auch zu Garmin Connect hoch — diese Verbindung lohnt vor allem, wenn du Garmin nicht verbunden hast.",
   },
   {
     id: "mywhoosh",
@@ -492,6 +507,9 @@ function Chevron({ mitte = false }: { mitte?: boolean }) {
   );
 }
 
+/** Hat Garmin den offiziellen Zugang beendet (lib/garminPush.ts)? */
+const garminBeendet = (meta: Record<string, unknown> | null) => Boolean(meta?.garminBeendetAm);
+
 export default async function VerbindungenPage({
   searchParams,
 }: {
@@ -502,6 +520,8 @@ export default async function VerbindungenPage({
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
+  // Auch wer sich beim Anbieter anmeldet, landet danach wieder dort, wo er herkam.
+  const anmelden = (pfad: string | undefined) => pfad && anmeldeWeg(pfad, rueckweg);
   // Der Kalender-Abschnitt ist zugeklappt, ausser der Athlet kommt genau
   // dorthin (lib/verbindungenKlartext.ts) — dann steht er offen, und die
   // Seite springt hin.
@@ -519,6 +539,7 @@ export default async function VerbindungenPage({
     stravaPlaetzeFrei().catch(() => null),
   ]);
   const stravaVoll = stravaFrei === 0;
+  const garminOffiziell = garminOffiziellBereit();
   const stravaBeschreibungAn = stravaLage?.an ?? true;
   // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
   // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
@@ -626,6 +647,7 @@ export default async function VerbindungenPage({
   const vermerk = markenVermerk([...verbundene, ...offene, ...bald].map((p) => p.id).filter((id) => logoFuer(id) != null));
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
+  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" && istOffiziell(byProvider.get(id)) });
   const kopf = verbindungenSchlagzeile(
     geraete.map((p) => {
       const meta = (byProvider.get(p.id)?.meta as Record<string, unknown> | null) ?? null;
@@ -633,6 +655,7 @@ export default async function VerbindungenPage({
       const roh = leseLieferung(meta);
       return {
         name: p.name,
+        ...quellenArt(p.id),
         pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
         abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
@@ -722,7 +745,7 @@ export default async function VerbindungenPage({
     } else if (spur) {
       stand = { ton: "warn", text: "noch nie Daten geliefert" };
     } else {
-      stand = { ton: undefined, text: "die ersten Daten kommen mit dem nächsten Abruf" };
+      stand = { ton: undefined, text: quellenArt(p.id).schicktSelbst ? "die ersten Daten kommen, sobald deine Uhr synchronisiert" : "die ersten Daten kommen mit dem nächsten Abruf" };
     }
 
     return (
@@ -779,6 +802,17 @@ export default async function VerbindungenPage({
                 >
                   {VIEW_ON_STRAVA}
                 </a>
+              </p>
+            )}
+            {p.id === "strava" && (
+              // Was Strava hier ist und was nicht (lib/stravaGrenze.ts): wer nur
+              // Strava verbunden hat, wartet sonst vergeblich auf den Coach.
+              <p className="max-w-[80ch] text-[13px] leading-snug text-muted">
+                Deine Einheiten der letzten sieben Tage siehst nur du,{" "}
+                <a href="/analytics#strava-titel" className="font-medium text-ink underline underline-offset-2">
+                  in der Analyse
+                </a>
+                . Deinen Coach versorgt deine Uhr: Verbinde sie direkt, dann kennt er deine Trainings.
               </p>
             )}
 
@@ -846,6 +880,44 @@ export default async function VerbindungenPage({
               </form>
             </div>
 
+            {/* Garmin: was der Athlet selbst tun muss. Eine ausgeschaltete
+                Freigabe und ein beendeter Zugang lassen sich nur bei Garmin
+                beheben; der alte Weg bekommt den Umstieg angeboten. */}
+            {p.id === "garmin" && istOffiziell(connection) && (garminBeendet(meta) || fehlendeRechte(connection).length > 0) && (
+              <p className={`max-w-[80ch] text-[12.5px] leading-snug ${tonKlasse("warn")}`}>
+                {garminBeendet(meta) ? (
+                  <>
+                    Garmin hat die Verbindung beendet.{" "}
+                    <a href={anmelden(GARMIN_ANMELDEN)} className="font-medium underline underline-offset-2">
+                      Neu mit Garmin verbinden
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    Bei Garmin ausgeschaltet: {rechteText(fehlendeRechte(connection))}. Schalte es in Garmin Connect bei den
+                    verbundenen Apps unter Sniixx Coach ein.
+                  </>
+                )}
+              </p>
+            )}
+            {p.id === "garmin" && garminOffiziell && !istOffiziell(connection) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
+                <p className="max-w-[60ch] text-[13px] leading-snug text-muted">
+                  Garmin verbindet Sniixx jetzt offiziell: Anmeldung direkt bei Garmin, und neue Trainings kommen von selbst.
+                  Deine bisherigen Daten bleiben.
+                </p>
+                <a href={anmelden(GARMIN_ANMELDEN)} className={knopfLeise}>
+                  Offiziell verbinden
+                  <span aria-hidden="true" className="ml-2 text-[11px]">
+                    ↗
+                  </span>
+                </a>
+                {/* Offiziell kommt mehr an als ueber das Passwort: wer umsteigt,
+                    liest dasselbe wie jemand, der neu verbindet. */}
+                <p className="max-w-[80ch] text-[12px] leading-snug text-faint">{GARMIN_OFFENLEGUNG} Bei Garmin alle Freigaben eingeschaltet lassen.</p>
+              </div>
+            )}
+
             {p.id === "garmin" && (
               <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
                 <label className="flex items-center gap-2 text-[13px] text-ink">
@@ -880,13 +952,13 @@ export default async function VerbindungenPage({
                   <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock(beispiele.einheit)}</p>
                   <p>
                     Nur der Name der Einheit, nie Puls oder andere Messwerte. Was du selbst dazuschreibst, bleibt stehen;
-                    ändern oder entfernen kannst du es in der Karte einer Einheit unter «Heute» oder im Chat.
+                    ändern oder entfernen kannst du es bei der Einheit in der Analyse.
                   </p>
                 </div>
                 {!hatSchreibrecht(meta) && (
                   <p className={`max-w-[80ch] text-[12px] leading-snug ${tonKlasse("warn")}`}>
                     Dafür braucht Sniixx bei Strava das Recht, deine Aktivitäten zu bearbeiten — das fehlt noch.{" "}
-                    <a href={p.authorizeHref} className="font-medium underline underline-offset-2">
+                    <a href={anmelden(p.authorizeHref)} className="font-medium underline underline-offset-2">
                       Strava neu verbinden
                     </a>{" "}
                     und dabei alle Haken setzen. Nicht vorher trennen: Trennen löscht deine Strava-Trainings bei Sniixx.
@@ -984,7 +1056,7 @@ export default async function VerbindungenPage({
         // In der Liste steht bei jedem Anbieter ein Knopf. Als Umriss, nicht
         // als Signalrot-Flaeche: fuenf rote Flaechen untereinander waren eine
         // Wand, und Rot bleibt der EINEN Hauptaktion (im Formular darunter).
-        <a href={p.authorizeHref} className={knopfLeise}>
+        <a href={anmelden(p.authorizeHref)} className={knopfLeise}>
           Anmelden
           <span aria-hidden="true" className="ml-2 text-[11px]">
             ↗
@@ -1004,7 +1076,7 @@ export default async function VerbindungenPage({
                     Chevron dreht sich beim Aufklappen. Bei Google
                     "Anmelden": es oeffnet sich die Offenlegung, darunter der
                     Weg zu Google. */}
-                {offenlegung ? "Anmelden" : "Einrichten"}
+                {offenlegung || (p.id === "garmin" && garminOffiziell) ? "Anmelden" : "Einrichten"}
                 <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
                   ›
                 </span>
@@ -1028,7 +1100,7 @@ export default async function VerbindungenPage({
                     // Route zu Stravas oauth/authorize. Bis zum 24.09.2026 stand
                     // hier ein Nachbau aus Text in Stravas altem Orange, bis zum
                     // 10.12.2026 direkt in der Zeile, ohne Offenlegung davor.
-                    <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                    <a href={anmelden(p.authorizeHref)} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                       {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
                       <img
                         src={STRAVA_GRAFIK.verbinden.src}
@@ -1039,7 +1111,7 @@ export default async function VerbindungenPage({
                       />
                     </a>
                   ) : (
-                    <a href={p.authorizeHref} className={knopfPrimaer}>
+                    <a href={anmelden(p.authorizeHref)} className={knopfPrimaer}>
                       Weiter zu Google
                       <span aria-hidden="true" className="ml-2 text-[11px]">
                         ↗
@@ -1087,6 +1159,20 @@ export default async function VerbindungenPage({
                     Geräte bekommen von Intervals immer nur die nächsten sieben Tage — der Rest rutscht automatisch nach.
                   </p>
                 </>
+              ) : p.id === "garmin" && garminOffiziell ? (
+                // Garmin nur noch offiziell: wer neu verbindet, bekommt kein
+                // Passwortfeld mehr. Bestehende Verbindungen mit Passwort laufen
+                // weiter, bis der alte Weg ganz wegfaellt (Knopf «Offiziell verbinden» oben).
+                <>
+                  <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{GARMIN_OFFENLEGUNG}</p>
+                  <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>
+                  <a href={anmelden(GARMIN_ANMELDEN)} className={knopfPrimaer}>
+                    Weiter zu Garmin
+                    <span aria-hidden="true" className="ml-2 text-[11px]">
+                      ↗
+                    </span>
+                  </a>
+                </>
               ) : (
                 <>
               {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
@@ -1096,8 +1182,8 @@ export default async function VerbindungenPage({
                 {p.kind === "indoor-credentials" ? (
                   <>
                     Dein Passwort wird nicht gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür
-                    keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Meist unnötig: {p.name} lädt jede Fahrt
-                    ohnehin zu Strava hoch.
+                    keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Kommen deine Fahrten schon über
+                    Garmin, brauchst du sie nicht.
                   </>
                 ) : (
                   <>
@@ -1252,7 +1338,19 @@ export default async function VerbindungenPage({
           {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
               Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
               den Athleten die leere Anzeige fuer einen Defekt halten. */}
-          <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
+          {istOffiziell(byProvider.get("garmin")) ? (
+            // Den Verlauf nur versprechen, wenn Garmin ihn herausgibt (darfVerlauf).
+            garminRechte(byProvider.get("garmin"))?.includes("HISTORICAL_DATA_EXPORT") ? (
+              <Hinweis>Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein.</Hinweis>
+            ) : (
+              <Hinweis>
+                Garmin verbunden. Neue Trainings und Werte kommen von selbst, sobald deine Uhr synchronisiert. Was davor war, schickt
+                Garmin nicht nach.
+              </Hinweis>
+            )
+          ) : (
+            <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
+          )}
         </div>
       )}
 
@@ -1264,7 +1362,7 @@ export default async function VerbindungenPage({
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
-          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · Abruf alle paar Minuten` : undefined}
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · ${lieferweg(verbundene.map((p) => quellenArt(p.id)))}` : undefined}
           satz={mitPfeilen ? "Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste." : undefined}
         >
           {verbundene.length === 0 && <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />}

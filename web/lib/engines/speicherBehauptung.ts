@@ -37,6 +37,7 @@
 import type { Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich, zonenTeile } from "@/lib/time";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "@/lib/wiederholung";
+import { geraetNachfassHinweis, type GeraetLuecke } from "./geraetFehlt";
 
 function normalisiere(s: string): string {
   return s
@@ -602,6 +603,8 @@ export function abgelehnteWerkzeuge(ergebnisse: readonly WerkzeugErgebnis[]): { 
 const ERLEDIGT = [
   /^(?:erledigt|umgesetzt|gespeichert|eingetragen|hinterlegt|aktualisiert|angepasst|korrigiert|gesetzt|fixiert|steht|ist drin|drin)\b/,
   /\b(?:ist|sind|habe ich|hab ich|ich habe|ich hab)\b[^.!?]{0,60}\b(?:gespeichert|eingetragen|hinterlegt|aktualisiert|angepasst|korrigiert|geaendert|gesetzt|umgestellt|fixiert|erfasst|uebernommen|angelegt|eingeplant)\b/,
+  // manage_races strecke_auf_uhr: "Die Strecke liegt jetzt auf deiner Uhr", "Ich habe dir die Strecke geschickt"
+  /\bstrecke\b(?:(?!\bnicht\b)[^.!?]){0,60}\b(?:(?:ist|liegt)\b(?:(?!\bnicht\b)[^.!?]){0,30}\b(?:auf (?:der|deiner) uhr|in garmin connect)|geschickt|gesendet)\b/,
 ];
 /** Die Antwort sagt selbst, dass etwas nicht ging — dann stimmt sie. */
 const SAGT_FEHLSCHLAG =
@@ -629,12 +632,12 @@ export function behauptetErledigt(antwort: string): string | null {
 const THEMA: Record<string, RegExp> = {
   edit_planned_workouts: /\b(?:plan|trainingsplan|einheit|training|lauf|longrun|intervall|schwelle|kraft|ruhetag|verschoben|gestrichen|tausch|session|ausfahrt|uhr)/,
   update_training_plan: /\b(?:plan|trainingsplan|neuplanung|neu geplant|woche)/,
-  manage_races: /\b(?:wettkampf|rennen|race|zeitbudget|zielzeit|taktik|resultat|marathon|turnier|match|spiel)/,
+  manage_races: /\b(?:wettkampf|rennen|renntag|race|strecke|zeitbudget|zielzeit|zielpace|startzeit|einlaufen|taktik|resultat|marathon|turnier|match|spiel)/,
   update_athlete_settings: /\b(?:einstellung|level|saisonziel|ziel|sportart|antwortlaenge|auftreten|morgengruss|skelett|zeitzone|geburt|koerpergroesse|trainingsansatz|wohnort|vorliebe|rahmen)/,
   update_performance_settings: /\b(?:ftp|schwelle|lthr|zone|watt|pace|leistung|cp\b|stryd)/,
   log_training: /\b(?:einheit|training|rpe|lauf|empfinden|dauer|minuten|fussball|kraft|match|spiel)/,
   log_meal: /\b(?:kcal|mahlzeit|essen|fruehstueck|mittag|abendessen|znacht|snack|protein|kohlenhydrat)/,
-  log_health_metric: /\b(?:ruhepuls|hrv|schlaf|gewicht|stress|zyklus|muedigkeit|muskelkater|motivation)/,
+  log_health_metric: /\b(?:ruhepuls|hrv|schlaf|gewicht|stress|zyklus|muedigkeit|muskelkater|motivation|koerper(?:analyse|fett|zusammensetzung|werte)|(?:mager|muskel|fett)masse|messwert|messreihe|(?:bauch|taillen|hueft|brust|arm|oberschenkel|waden|koerper)umfang|laktat)/,
   manage_injury: /\b(?:beschwerde|schmerz|verletzung|pausiert|gesperrt|sperre)/,
   manage_memory: /\b(?:gedaechtnis|gemerkt|merk|notiert)/,
   schedule_message: /\b(?:erinnerung|nachricht|melde|rueckfrage|nachfrage|frage dich)/,
@@ -776,6 +779,8 @@ export type SpeicherWiderspruch = {
   abgelehnt?: { werkzeug: string; grund: string }[];
   festgehalten?: { satz: string };
   wochenzahl?: { satz: string };
+  /** Er sagt, ihm fehle ein Geraet oder er sei unterwegs, und der Plan verlangt es weiter (lib/engines/geraetFehlt.ts). */
+  geraet?: GeraetLuecke;
 };
 
 function tagWort(iso: string, heute: string): string {
@@ -849,7 +854,8 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
     teile.push(
       `[System] Deine Antwort sagt, du habest etwas festgehalten («${w.festgehalten.satz}») — in diesem Zug hat aber kein Werkzeug etwas gespeichert. ` +
         "Festgehalten ist nur, was ein Werkzeug schreibt: ins Gedaechtnis manage_memory, Empfinden und Einheiten log_training, " +
-        "Messwerte log_health_metric, Mahlzeiten log_meal, der Plan edit_planned_workouts. Soll es gelten, rufe das passende jetzt auf. " +
+        "Messwerte log_health_metric, Mahlzeiten log_meal, der Plan edit_planned_workouts, " +
+        "was nie im Plan stehen soll, wonach er steuert und abgemachte Wochen (Stunden, Fahrtage) update_athlete_settings (festeRegeln, makroplan). Soll es gelten, rufe das passende jetzt auf. " +
         "Meinte die Antwort etwas, das schon frueher gespeichert war, stimmt sie so.",
     );
   }
@@ -860,6 +866,7 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
         "Steht sie schon unter «Wochenzahlen» im Wochenskelett oder war es keine Abmachung mit ihm, stimmt die Antwort so.",
     );
   }
+  if (w.geraet) teile.push(geraetNachfassHinweis(w.geraet));
   return teile.join("\n");
 }
 
@@ -872,6 +879,7 @@ export function speicherGrund(w: SpeicherWiderspruch): string {
     w.abgelehnt?.length ? "abgelehnt" : "",
     w.festgehalten ? "festgehalten" : "",
     w.wochenzahl ? "wochenzahl" : "",
+    w.geraet ? "geraet" : "",
   ]
     .filter(Boolean)
     .join("+");

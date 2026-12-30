@@ -23,6 +23,8 @@ import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKe
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 import { wochenMontag } from "../time";
+import { pisteDazu, zaehltZumUmfang } from "../pistentag";
+import { disziplinNamen, disziplinReihenfolge, umfangJeSportart } from "../sportreihe";
 
 export type DecisionKind =
   | "gesundheits-alarm"
@@ -80,8 +82,10 @@ export function entscheideNachTraining(
     langeEinheitMin?: number;
     /** Gerechnete Ausfuehrungsqualitaet (5.7) — Ausloeser nach 5.12. */
     execution?: ExecutionKennzahlen | null;
-    /** Session-Typ aus dem Plan; ersatzweise wird er aus dem Titel gelesen. */
+    /** Session-Typ der Planeinheit, die zu DIESER Aufzeichnung gehoert (lib/doppeltagZuordnung.ts); ersatzweise aus dem Titel. */
     sessionTyp?: SessionTyp | null;
+    /** Am Tag mit mehreren Einheiten: welche davon das war (zuordnungsFakt). */
+    zuordnung?: string | null;
     /** Hoehenmeter der Einheit — entscheidet ueber die 5.7.1-Ausnahme. */
     hoehenmeter?: number | null;
   } = {},
@@ -115,18 +119,22 @@ export function entscheideNachTraining(
 
   // 8.4: alle Einheiten des Tages, nicht nur die erste.
   const geplantText = einheitenText(state.plan, activity.date);
-  fakten.push(geplantText ? `Laut Plan war heute: ${geplantText}` : "Für heute stand nichts im Plan.");
+  const tag = activity.date === state.today ? "heute" : `am ${activity.date}`;
+  fakten.push(geplantText ? `Laut Plan war ${tag}: ${geplantText}` : `Für ${tag === "heute" ? "heute" : "diesen Tag"} stand nichts im Plan.`);
+  if (opts.zuordnung) fakten.push(opts.zuordnung);
 
   // "Diese Woche" heisst Montag bis heute (Entscheid vom 07.11.2026, siehe
   // wochenMontag in lib/time.ts). Bis dahin standen hier die letzten sieben
   // Tage — nach Erichs Long Run am Samstag mit dem Long Run vom Sonntag davor.
   const wochenStart = wochenMontag(activity.date);
-  const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
-  if (woche.length > 0) {
-    const km = woche.reduce((sum, a) => sum + a.distanceKm, 0);
+  const alle = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
+  if (alle.length > 0) {
+    const woche = alle.filter(zaehltZumUmfang);
     const min = woche.reduce((sum, a) => sum + a.durationMin, 0);
+    const profil = state.profile;
+    const jeSportart = umfangJeSportart(woche, disziplinReihenfolge(profil?.sport, { zweitsportarten: profil?.secondarySports }), disziplinNamen(profil?.sport, profil?.secondarySports));
     fakten.push(
-      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${km.toFixed(1)} km, ${Math.round(min / 6) / 10} Std`,
+      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std${jeSportart ? ` (${jeSportart})` : ""}${pisteDazu(alle)}`,
     );
   }
 
@@ -147,15 +155,10 @@ export function entscheideNachTraining(
     fakten.push(`Überlastungs-Prüfung: ${state.overload.level.toUpperCase()}${state.overload.action ? ` — ${state.overload.action}` : ""}`);
   }
 
-  // 1. Überlastung schlägt alles — hier MUSS jemand eingreifen.
+  // 1. Überlastung schlägt alles andere, worüber er sonst schriebe. Den Plan ändert deswegen
+  // die Lastprüfung (lib/lastpruefungAblauf.ts), nicht diese Nachricht.
   if (state.overload.level === "reduzieren") {
-    return {
-      kind: "ueberlastung",
-      gewicht: 90,
-      needsLlm: true,
-      message: "",
-      fakten: [...fakten, `Überlastungs-Prüfung: REDUZIEREN — ${state.overload.action ?? ""}`],
-    };
+    return { kind: "ueberlastung", gewicht: 90, needsLlm: true, message: "", fakten };
   }
 
   // 2. Stark ermüdet nach einer weiteren Einheit — das gehört angesprochen.
@@ -246,7 +249,7 @@ export function entscheideNachTraining(
     const grund: string[] = [];
     if (langUngewoehnlich) grund.push(`deutlich länger als sein Schnitt (${Math.round(schnittDauer!)} Min)`);
     if (weitUngewoehnlich) grund.push(`deutlich weiter als sein Schnitt (${schnittDistanz!.toFixed(1)} km)`);
-    if (wichAbVomPlan) grund.push("obwohl heute Ruhetag geplant war");
+    if (wichAbVomPlan) grund.push(`obwohl ${activity.date === state.today ? "heute" : "an dem Tag"} Ruhetag geplant war`);
     if (langePause) grund.push(`erste Einheit nach ${tagePause} Tagen Pause`);
     return {
       kind: "training-bemerkenswert",

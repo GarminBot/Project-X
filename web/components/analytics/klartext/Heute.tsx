@@ -67,9 +67,11 @@ export default function Heute({
   acwrTragfaehig = true,
   injuryRisk,
   rampRate,
+  rampTraegt = true,
   monotony,
   strain,
   sportSplit,
+  mitPiste = false,
   schwellen,
   radZuerst = false,
 }: {
@@ -81,10 +83,14 @@ export default function Heute({
   acwrTragfaehig?: boolean;
   injuryRisk: InjuryRisk;
   rampRate: number;
+  /** Traegt die Rampe (lib/injuryKriterien.ts)? In den ersten sechs Wochen Daten steigt sie immer steil. */
+  rampTraegt?: boolean;
   monotony: number | null;
   strain: number | null;
   /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
   sportSplit: { name: string; pct: number; rang: number }[] | null;
+  /** Ein Tag auf der Piste liegt in diesen 7 Tagen: er fehlt im Anteil (lib/pistentag.ts), und das «i» sagt es. */
+  mitPiste?: boolean;
   /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
   schwellen?: PerformanceSettings | null;
   /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
@@ -152,7 +158,7 @@ export default function Heute({
             <p className="mt-1 text-[12.5px] text-muted">
               {/* Warum getrennt (andere Skala, last-getrieben), steht seit dem
                   06.11.2026 im "i" des Abschnitts (ERKLAERUNG.analyseHeute). */}
-              <span className="text-ink">Deine Uhr: {garminReadiness.score} von 100</span>
+              <span className="text-ink">Garmin: {garminReadiness.score} von 100</span>
               {garminReadiness.level ? ` (${garminReadiness.level})` : ""}
               {garminReadiness.recoveryTimeHours != null ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen` : ""}
             </p>
@@ -215,7 +221,7 @@ export default function Heute({
           <Kennzahlen
             klein
             zellen={[
-              { label: "Rampe", info: ERKLAERUNG.rampe(), wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
+              { label: "Rampe", info: ERKLAERUNG.rampe(), wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampTraegt && rampRate > 6 ? "warn" : null, notiz: !rampTraegt ? "noch nicht aussagekräftig" : rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
               {
                 label: "Monotonie",
                 info: ERKLAERUNG.monotonie(),
@@ -235,7 +241,7 @@ export default function Heute({
             <div>
               <p className="mb-1 text-[12px] text-muted">
                 Sport-Anteil, letzte 7 Tage
-                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil()} />
+                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil({ mitPiste })} />
               </p>
               {/* Die eigene Sportart voll, jede weitere heller — vorher fest
                   Rad voll und Laufen blass, auch fuer Laeufer. */}

@@ -169,6 +169,7 @@ test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander
   const { ohneJs } = await import("../scripts/ohne-js.mjs");
   const seite = path.join(OUT, "preise.html");
   const vorher = readFileSync(seite, "utf8");
+  const geschrieben = statSync(seite).mtimeMs;
 
   // Der Lauf arbeitet auf dem ECHTEN Export — anders ist Idempotenz nicht zu
   // messen. Deshalb wird der Zustand danach in jedem Fall zurueckgeschrieben:
@@ -178,6 +179,8 @@ test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander
   try {
     ohneJs();
     nachher = readFileSync(seite, "utf8");
+    // Eine Datei ohne Aenderung wird nicht neu geschrieben: andere Tests lesen sie gleichzeitig.
+    assert.equal(statSync(seite).mtimeMs, geschrieben, "der zweite Lauf hat die Seite neu geschrieben");
   } finally {
     if (readFileSync(seite, "utf8") !== vorher) writeFileSync(seite, vorher);
   }

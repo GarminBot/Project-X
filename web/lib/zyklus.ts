@@ -20,6 +20,7 @@
 import type { Level, Sport } from "./framework";
 import { blockmodellAm, grundmodell, type BlockOption } from "./grundmodell";
 import { shiftIsoDate, wochenMontag } from "./time";
+import { testAuftrag } from "./sportProfil";
 
 // ── DER ZYKLUS ZAEHLT IN KALENDERWOCHEN (12.11.2026, Entscheid Fynn: "c") ─────
 //
@@ -190,41 +191,15 @@ export function testLage(level: Level, memberSince: Date, heute: string, opts: {
  * 3.2: der sportartspezifische Test, der in der Testwoche PFLICHT ist —
  * "keine optionale Empfehlung".
  *
- * Die Zuordnung stammt Zeile fuer Zeile aus der Tabelle in 3.2. Wo das
+ * Der Text steht im Sportprofil (lib/sportProfil.ts, Feld «tests») und stammt Zeile
+ * fuer Zeile aus der Tabelle in 3.2. Wo das
  * Dokument zwei Varianten nennt (mit und ohne Laktatmessgeraet), steht die
  * zugaengliche zuerst und die praezisere als Zusatz: die App weiss nicht, ob
  * der Athlet ein Messgeraet hat, und ein Testbefehl, den er nicht ausfuehren
  * kann, waere schlechter als gar keiner.
  */
 export function testBefehl(sport: Sport, level: Level): string {
-  const laktatZusatz =
-    level === "elite" || level === "amateur"
-      ? " Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
-      : "";
-
-  switch (sport) {
-    case "laufsport":
-      return `20-30-Minuten-Zeitfahren als Feldtest (Daniels/VDOT-kompatibel).${laktatZusatz}`;
-    case "radsport":
-      return `Rampentest (stufenweise Steigerung bis Abbruch) statt des klassischen 20-Minuten-FTP-Tests — zeiteffizienter und leichter durchzuhalten.${laktatZusatz}`;
-    case "mtb":
-      return `Rampentest wie im Strassenradsport, ZUSAETZLICH der Segment-Trend auf einer bekannten Strecke — ein reiner Rampentest bildet Renn-Gelaende nicht ab.${laktatZusatz}`;
-    case "triathlon":
-      return `Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren.${laktatZusatz}`;
-    case "hyrox":
-      // 16.5.4 (R-63): die Testbatterie gehoert in die Deload-Woche, unter
-      // identischen Bedingungen — sonst sind die Zahlen nicht vergleichbar.
-      return "Testbatterie: 5RM-Grunduebungen plus Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit) unter IDENTISCHEN Bedingungen wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwaermroutine), dazu eine 1-km-Laufreferenz.";
-    case "fitness":
-      return "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz.";
-    case "fussball":
-      return "Yo-Yo Intermittent Recovery Test oder ein 20-30-Minuten-Zeitfahren als aerobe Referenz, plus Sprint- und Beweglichkeitscheck.";
-    case "mx":
-    case "ski":
-      return "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.";
-    default:
-      return "20-30-Minuten-Zeitfahren als aerobe Referenz auf einer festen Strecke.";
-  }
+  return testAuftrag(sport, level);
 }
 
 export type LagerLage =

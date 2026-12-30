@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import PasswortFeld from "@/components/PasswortFeld";
 import HerkunftFelder from "@/components/HerkunftFelder";
+import { istGarminRueckkehr, zielStattStartseite } from "@/lib/anmeldeZiel";
 import { loginFehlerText } from "@/lib/loginFehler";
 
 // Die Registrierung hat ZWEI Schritte:
@@ -58,6 +59,7 @@ export function LoginFormular({
   startInRegistrierung = false,
   startImCode = false,
   werbePlattform = null,
+  ziel = null,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
@@ -97,6 +99,11 @@ export function LoginFormular({
    * Plattform fuer die Einwilligungsfrage — sonst null, und die Frage entfaellt.
    */
   werbePlattform?: string | null;
+  /**
+   * Die Seite, die ohne Sitzung aufgerufen wurde (/login?weiter=…) — vom Server
+   * geprueft (erlaubtesZiel, lib/anmeldeZiel.ts), hier nur noch benutzt.
+   */
+  ziel?: string | null;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
@@ -125,6 +132,17 @@ export function LoginFormular({
   const [resetGesendet, setResetGesendet] = useState<string | null>(null);
   /** Nur wahr, wenn der Server `email_not_confirmed` gemeldet hat. */
   const [unbestaetigt, setUnbestaetigt] = useState(false);
+
+  /** Auf die Seite, die ohne Sitzung aufgerufen wurde. false: es gibt keine, oder der Server will woandershin. */
+  function gingAnsZiel(vomServer: unknown): boolean {
+    const adresse = zielStattStartseite(vomServer, ziel);
+    if (!adresse) return false;
+    // Ganz neu laden statt router.push: wessen Sitzung mitten in der App
+    // ablief, dessen Router hat diese Seite zuletzt als Umleitung hierher
+    // gesehen. Ein voller Aufruf fragt sicher den Server, mit der Sitzung.
+    window.location.assign(adresse);
+    return true;
+  }
 
   async function zugangAbsenden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -165,6 +183,7 @@ export function LoginFormular({
         setBusy(false);
         return;
       }
+      if (gingAnsZiel(data.redirect)) return;
       router.push(data.redirect ?? "/");
       router.refresh();
     } catch (err) {
@@ -195,6 +214,7 @@ export function LoginFormular({
         }
         throw new Error(data.error ?? "Der Code stimmt nicht.");
       }
+      if (gingAnsZiel(data.redirect)) return;
       router.push(data.redirect ?? "/");
       router.refresh();
     } catch (err) {
@@ -223,6 +243,9 @@ export function LoginFormular({
     setBusy(false);
   }
 
+  // Garmin kam in einem Browser zurueck, in dem niemand angemeldet ist. Ohne ein
+  // Wort dazu sieht das aus, als haette das Verbinden nicht geklappt.
+  const vonGarmin = istGarminRueckkehr(ziel);
   const titel =
     schritt === "code"
       ? "Code aus deiner App"
@@ -231,7 +254,9 @@ export function LoginFormular({
         : schritt === "vergessen"
           ? "Passwort zurücksetzen"
           : mode === "login"
-            ? "Willkommen zurück"
+            ? vonGarmin
+              ? "Fast verbunden"
+              : "Willkommen zurück"
             : "Konto erstellen";
   const satz =
     schritt === "code"
@@ -241,7 +266,9 @@ export function LoginFormular({
         : schritt === "vergessen"
           ? "Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort setzt."
           : mode === "login"
-            ? "Melde dich bei deinem Coach an."
+            ? vonGarmin
+              ? "Garmin öffnet Sniixx manchmal in einem anderen Browser. Melde dich hier einmal mit E-Mail und Passwort an, dann ist Garmin verbunden."
+              : "Melde dich bei deinem Coach an."
             : "Ein Konto, ein Coach — die Einrichtung dauert ein paar Minuten.";
 
   return (

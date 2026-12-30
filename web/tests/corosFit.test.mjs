@@ -87,6 +87,20 @@ test("Rad: die Kadenz bleibt, wie sie ist", async () => {
   assert.equal(d.cadence, 90);
 });
 
+test("wer steht, hat kein Tempo: die Runde bleibt, ohne min/km", () => {
+  const lap = (totalTimerTime, totalDistance) => ({ totalTimerTime, totalDistance, avgHeartRate: 160 });
+  const { runden } = detailAusFitNachrichten({ lapMesgs: [lap(30, 136), lap(15, 5), lap(120, 72)] }, { type: "Lauf", settings: null }).detail;
+  assert.deepEqual(runden[1], { sekunden: 15, distanzM: 5, puls: 160 });
+  assert.equal(runden[0].paceMinProKm, 3.68);
+  assert.equal(runden[2].paceMinProKm, 27.78, "sehr langsam ist noch Bewegung");
+});
+
+test("die Leistung jeder Runde kommt mit, ein Messfehler nicht", () => {
+  const lap = (avgPower) => ({ totalTimerTime: 40, avgHeartRate: 160, avgPower });
+  const { runden } = detailAusFitNachrichten({ lapMesgs: [lap(310), lap(0), lap(9000)] }, { type: "Rad", settings: null }).detail;
+  assert.deepEqual(runden.map((r) => r.watt), [310, undefined, undefined]);
+});
+
 test("eine einzelne Lap ist keine Runde — dann rechnet der Verlauf die Runden", async () => {
   const d = await detailAusFit(baueLauf({ laps: 1 }), { type: "Lauf", settings: null });
   // 1800 m in 10 Minuten: der Verlauf ergibt km-Runden (1 volle, 1 Rest) oder keine — nie die eine Lap.
@@ -108,6 +122,74 @@ test("Verlauf ohne Session: Werte kommen aus der Aufzeichnung, unplausible Sessi
   assert.equal(d.avgHr, null, "5 bpm ist kein Puls");
   assert.equal(d.watt.avg, null, "9999 W ist keine Leistung");
   assert.equal(d.detail.maxHr, 150, "Session-Maximum 999 verworfen, Verlauf-Maximum genommen");
+});
+
+// Viele Uhren schreiben nur, wenn sich etwas aendert: alle paar Sekunden einen Punkt.
+const sparsam = (von, bis, alle, mehr = {}) => {
+  const punkte = [];
+  for (let i = von; i <= bis; i += alle) punkte.push({ timestamp: s(i), heartRate: 135, ...mehr });
+  return punkte;
+};
+const zonenSumme = (d) => (d.detail.zonenMinuten ?? []).reduce((a, z) => a + z.minuten, 0);
+const lauf = { type: "Lauf", settings: { lthrRun: 170 } };
+
+test("ein Punkt alle vier Sekunden ist trotzdem eine ganze Stunde", () => {
+  const records = sparsam(0, 3600, 4, { cadence: 85 }).map((r, k) => ({ ...r, distance: k * 12 }));
+  const d = detailAusFitNachrichten({ recordMesgs: records }, lauf);
+  assert.equal(zonenSumme(d), 60, "gezaehlt wird die Zeit, nicht die Messpunkte");
+  assert.equal(d.verlauf.reihen.heartRate.filter((x) => x == null).length, 0);
+  // Der Weg verteilt sich: 3 m je Sekunde statt 12 m auf einmal.
+  assert.deepEqual(d.verlauf.reihen.distance.slice(1, 6), [3, 3, 3, 3, 3]);
+  assert.equal(Math.round(d.verlauf.reihen.distance.reduce((a, b) => a + b, 0)), 900 * 12);
+  assert.equal(d.cadence, 170);
+});
+
+test("die Hoehe steht im Verlauf: die genaue vor der groben, Unsinn faellt weg", () => {
+  const records = sparsam(0, 600, 4).map((r, k) => ({ ...r, altitude: 100, enhancedAltitude: 440 + k * 0.26 }));
+  const d = detailAusFitNachrichten({ recordMesgs: records }, lauf);
+  assert.equal(d.verlauf.reihen.altitude.length, 601);
+  assert.equal(d.verlauf.reihen.altitude[0], 440);
+  assert.equal(d.verlauf.reihen.altitude[7], 440.3, "zwischen zwei Punkten gilt der letzte, auf 10 cm");
+  assert.equal(d.verlauf.reihen.altitude[600], 479);
+  // Aeltere Uhren schreiben nur das grobe Feld.
+  const grob = detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4, { altitude: 512 }) }, lauf);
+  assert.equal(grob.verlauf.reihen.altitude[30], 512);
+  // Ein ungueltiger Wert ist keine Hoehe, und ohne Hoehenmesser gibt es die Reihe nicht.
+  assert.equal("altitude" in detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4, { altitude: 12606.8 }) }, lauf).verlauf.reihen, false);
+  assert.equal("altitude" in detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4) }, lauf).verlauf.reihen, false);
+});
+
+test("was nicht gemessen wurde, wird nicht erfunden", () => {
+  // Der Gurt setzt aus: die Punkte gehen weiter, der Puls fehlt.
+  const ohnePuls = sparsam(604, 1200, 4).map(({ timestamp }) => ({ timestamp }));
+  const d = detailAusFitNachrichten({ recordMesgs: [...sparsam(0, 600, 4), ...ohnePuls] }, lauf);
+  assert.equal(zonenSumme(d), 10);
+  // Und ueber eine lange Luecke ohne jeden Punkt gilt der letzte Wert auch nicht.
+  const luecke = detailAusFitNachrichten({ recordMesgs: [...sparsam(0, 600, 4), ...sparsam(1500, 2100, 4)] }, lauf);
+  assert.equal(zonenSumme(luecke), 20);
+  // Nennt die Datei weder Start noch Stopp, ist eine Minute ohne Punkt in einer dichten Aufzeichnung eine Pause.
+  const dicht = [];
+  for (let k = 0; k < 10; k++) dicht.push(...sparsam(k * 120, k * 120 + 60, 1));
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: dicht }, lauf)), 10);
+  const mitStart = [{ timestamp: s(0), event: "timer", eventType: "start" }];
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: dicht, eventMesgs: mitStart }, lauf)), 19, "mit Start und ohne Stopp lief die Uhr durch");
+});
+
+test("steht die Uhr, zaehlt die Zeit nicht: auch eine kurze Pause", () => {
+  // Zehnmal eine Minute laufen, eine Minute stehen.
+  const records = [];
+  const events = [{ timestamp: s(0), event: "timer", eventType: "start" }];
+  for (let k = 0; k < 10; k++) {
+    records.push(...sparsam(k * 120, k * 120 + 60, 4));
+    events.push({ timestamp: s(k * 120 + 60), event: "timer", eventType: "stopAll" }, { timestamp: s(k * 120 + 120), event: "timer", eventType: "start" });
+  }
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: records, eventMesgs: events }, lauf)), 10);
+  // Manche Uhr schreibt nach dem Stopp noch einen Punkt: dann verraet der Start die Pause.
+  const nachher = events.map((e) => (e.eventType === "stopAll" ? { ...e, timestamp: new Date(e.timestamp.getTime() - 3000) } : e));
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: records, eventMesgs: nachher }, lauf)), 10);
+  // Ein anderes Ereignis haelt die Uhr nicht an.
+  const anderes = [{ timestamp: s(30), event: "lap", eventType: "stop" }];
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: sparsam(0, 600, 20), eventMesgs: anderes }, lauf)), 10);
 });
 
 test("nur COROS' eigene Ablage wird geladen", () => {

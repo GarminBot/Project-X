@@ -1,7 +1,8 @@
 // Die letzte Sicherung der Abstandsregel (lib/wochenvertragNetz.ts): liegt in einem
-// GESPEICHERTEN Plan eine harte Einheit zu dicht an einem harten Tag, wird sie eine
-// lockere — ohne Modell, im Planlauf, vor dem Kraft-Netz. Und der Neuaufbau erzwingt
-// dasselbe vor dem Schreiben.
+// GESPEICHERTEN Plan eine harte Einheit zu dicht an einem harten Tag und passt sie an keinen
+// anderen Tag der Woche, wird sie eine lockere — ohne Modell, im Planlauf, vor dem Kraft-Netz.
+// Und der Neuaufbau erzwingt dasselbe vor dem Schreiben. Das Verschieben davor prueft
+// tests/reizNetz.test.mjs.
 //
 // Gegen die lokale Datenbank: gelesen werden Profil, Wettkaempfe, Aktivitaeten und
 // Gesundheitsdaten, geschrieben Planzeilen.
@@ -73,9 +74,10 @@ async function zeile(id, datum, typ, titel, o = {}) {
 }
 const typen = async (id, daten) => Object.fromEntries(await Promise.all(daten.map(async (d) => [d, (await getPlannedWorkoutsByDate(id, d)).map((w) => `${w.slot}:${w.sessionTyp}`).join("+")])));
 
-test("Gespeicherter Plan: die harte Einheit am Vortag eines festen harten Termins und die nach einem vereinbarten Reiz werden locker", { skip: !LOKAL }, async () => {
+test("Gespeicherter Plan: ohne freien Tag werden die harte Einheit am Vortag eines festen harten Termins und die nach einem vereinbarten Reiz locker", { skip: !LOKAL }, async () => {
   const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }] } });
-  await zeile(id, MO, "z1z2", "Lockerer Dauerlauf");
+  // Nur der Montag hielte den Abstand, und der ist abgemacht.
+  await zeile(id, MO, "z1z2", "Lockerer Dauerlauf", { vereinbart: true });
   await zeile(id, DI, "hit", "VO2max-Intervalle", { uhr: true, start: "18:00", min: 62 });
   await zeile(id, MI, "fix", "Matchli (freiwillig)", { min: 90 });
   await zeile(id, DO, "ruhe", "Ruhetag");
@@ -199,8 +201,15 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
     tag(SA, "schwelle", "Schwellenlauf", { id: "vereinbart-1" }),
     tag(SO, "hit", "Bossi-Variation"),
   ];
-  const r = await netzFuerNeuaufbau(id, normalisiert, HEUTE, []);
-  assert.deepEqual(r.abstand, ['2026-11-15 ("Bossi-Variation")']);
+  // Mittwoch ist frei und haelt den Abstand: dorthin kommt sie, und nichts faellt weg.
+  const frei = await netzFuerNeuaufbau(id, normalisiert, HEUTE, []);
+  assert.deepEqual([frei.abstand, frei.verlegt], [[], ['2026-11-15 → 2026-11-11 ("Bossi-Variation")']]);
+  assert.equal(frei.zeilen.find((w) => w.date === MI).title, "Bossi-Variation");
+  // Ist der Rest der Woche abgemacht, wird sie locker. Mit Kraft am Montag und Mittwoch: sonst
+  // braeuchte das Kraft-Netz den Sonntag, den einzigen freien Tag, fuer die fehlende Kraft.
+  const abgemacht = normalisiert.map((w) => (w.date < SA ? { ...w, ...([MO, MI].includes(w.date) ? { sessionTyp: "kraft", title: "Kraft Basis" } : {}), id: `vereinbart-${w.date}` } : w));
+  const r = await netzFuerNeuaufbau(id, abgemacht, HEUTE, []);
+  assert.deepEqual([r.abstand, r.verlegt], [['2026-11-15 ("Bossi-Variation")'], []]);
   const so = r.zeilen.find((w) => w.date === SO);
   assert.equal(so.sessionTyp, "z1z2");
   assert.equal(so.title, "Lockerer Dauerlauf");
@@ -222,7 +231,7 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
   const nachDemTraining = await netzFuerNeuaufbau(gelaufen, [tag(HEUTE, "hit", "VO2max-Intervalle"), tag(MO, "schwelle", "Schwellenlauf"), tag(DI, "z1z2", "Lockerer Dauerlauf")], HEUTE, [
     { date: SA0, title: "Schwellenlauf", detail: "", sessionTyp: "schwelle", arbeitMin: 24, durationMin: 60 },
   ]);
-  assert.deepEqual(nachDemTraining.abstand, ['2026-11-09 ("Schwellenlauf")'], "heute bleibt, morgen weicht");
+  assert.deepEqual([nachDemTraining.abstand, nachDemTraining.verlegt], [[], ['2026-11-09 → 2026-11-10 ("Schwellenlauf")']], "heute bleibt, morgen weicht auf den naechsten Tag aus");
   assert.equal(nachDemTraining.zeilen.find((w) => w.date === HEUTE).sessionTyp, "hit");
   // Ohne Verstoss bleibt alles, wie es ist.
   const sauber = await netzFuerNeuaufbau(id, [tag(DI, "hit", "VO2max-Intervalle"), tag(DO, "schwelle", "Schwellenlauf")], HEUTE, []);
@@ -332,7 +341,9 @@ test("Kontext: in der Blockwoche und im Trainingslager stehen harte Tage absicht
   assert.match(imLager[0], /2026-11-18/, "im Lager bleibt das Paar, in der Woche danach gilt der Abstand");
 });
 
-test("Edit-Werkzeug: legt der Coach eine harte Einheit neben einen harten Tag, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts) wird eine solche Aenderung nicht mehr gespeichert und danach
+// gemeldet: zuerst die Rueckfrage mit den Werten, gespeichert erst auf seinen belegten Wunsch.
+test("Edit-Werkzeug: eine harte Einheit neben einem harten Tag wird erst auf seinen Wunsch gespeichert", { skip: !LOKAL }, async () => {
   // Das Werkzeug rechnet mit der echten Uhr — deshalb Tage ab heute, und ein Einsteiger
   // (nie eine Blockwoche): so haengt der Test an keinem Wochentag und keiner Zykluswoche.
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
@@ -340,17 +351,23 @@ test("Edit-Werkzeug: legt der Coach eine harte Einheit neben einen harten Tag, e
   const heute = todayIsoZurich();
   const id = await konto();
   await zeile(id, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 3), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
-  });
+  const op = { action: "set", date: shiftIsoDate(heute, 3), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /mindestens 48 h/);
+  assert.equal((await getPlannedWorkoutsByDate(id, op.date)).length, 0, "nichts gespeichert");
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "mach es trotzdem am gleichen Tag" }] }, "Ja, mach es trotzdem am gleichen Tag!");
   assert.match(antwort, /ACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander/);
   assert.match(antwort, /mindestens 48 h/);
-  // Mit einem Tag dazwischen sagt das Werkzeug nichts.
+  assert.equal((await getPlannedWorkoutsByDate(id, op.date)).length, 1);
+  // Mit Abstand sagt das Werkzeug nichts. Eine Woche spaeter: in derselben Woche waere es fuer den
+  // Einsteiger die zweite harte Einheit, und auch das fragt zuerst.
   const ok = await konto();
   await zeile(ok, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
   const ruhig = await executePlanEditTool(ok, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 4), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
+    operations: [{ action: "set", date: shiftIsoDate(heute, 9), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
   });
+  assert.match(ruhig, /^Direkt im Trainingsplan geändert/);
   assert.doesNotMatch(ruhig, /zu dicht beieinander/);
 });
 

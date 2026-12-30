@@ -29,9 +29,8 @@ const M = await import("../lib/marketing/plattformen/meta.ts");
 const GH = await import("../lib/marketing/plattformen/github.ts");
 const { rueckmeldungenSenden } = await import("../lib/marketing/datenAbgleich.ts");
 const { VORGABEN } = await import("../lib/marketing/einstellungen.ts");
-const { standardAusfuehrer } = await import("../lib/marketing/ausfuehrung.ts");
 
-const E = { ...VORGABEN, konten: { googleAdsKunde: "123-456-7890", googleAdsManager: "111-222-3333", googleAdsConversionAbo: "555", googleAdsConversionEinrichtung: "556", metaWerbekonto: "act_42", metaPixel: "777", metaSeite: "888", instagramKonto: "999", githubRepo: "fynn/sniixx", githubZweig: "main" } };
+const E = { ...VORGABEN, konten: { googleAdsKunde: "123-456-7890", googleAdsManager: "111-222-3333", googleAdsConversionAbo: "555", googleAdsConversionEinrichtung: "556", metaWerbekonto: "act_42", metaPixel: "777", instagramKonto: "999", githubRepo: "fynn/sniixx", githubZweig: "main" } };
 const GOOGLE_REFRESH = "1//refresh-geheim-xyz";
 const META_TOKEN = "EAAB" + "x".repeat(40);
 const GITHUB_TOKEN = "github_pat_" + "y".repeat(40);
@@ -89,18 +88,6 @@ test("Google: Datum in einer GAQL-Abfrage nur im Format JJJJ-MM-TT (keine Abfrag
   await assert.rejects(() => G.googleKostenTage(E, "2026-10-06' OR 1=1 --", "2026-10-08"), /Format/);
 });
 
-test("Google: Budget aendern = Budget der Kampagne lesen, dann EIN Update mit Feldmaske — und das Rueckgaengig kennt den alten Wert", async () => {
-  netzMit([
-    json({ results: [{ campaignBudget: { resourceName: "customers/1234567890/campaignBudgets/88", amountMicros: "5000000" } }] }),
-    json({ results: [{ resourceName: "customers/1234567890/campaignBudgets/88" }] }),
-  ]);
-  const r = await G.googleBudgetSetzen(E, "11", 600);
-  const update = JSON.parse(aufrufe[1].init.body).operations[0];
-  assert.deepEqual(update, { update: { resourceName: "customers/1234567890/campaignBudgets/88", amountMicros: "6000000" }, updateMask: "amountMicros" });
-  assert.deepEqual(r.rueckgaengig, { typ: "google.budget", kampagneId: "11", rappen: 500 });
-  await assert.rejects(() => G.googleBudgetSetzen(E, "11 OR 1=1", 600), /Ungueltige/);
-});
-
 test("Google: Conversion-Upload mit Einwilligung GRANTED, ohne IP, Zeit mit Zuercher Versatz — Teilfehler je Schluessel", async () => {
   netzMit([
     json({
@@ -128,40 +115,6 @@ test("Google: Conversion-Upload mit Einwilligung GRANTED, ohne IP, Zeit mit Zuer
   assert.deepEqual([...r.entries()], [["google:abo:u1", null], ["google:abo:u2", "GCLID zu alt"]]);
 });
 
-test("Google: eine neue Kampagne wird pausiert angelegt und erst am Schluss eingeschaltet — Schweiz, Deutsch, nur Suche", async () => {
-  const ok = (r) => json({ results: [{ resourceName: r }] });
-  netzMit([
-    ok("customers/1234567890/campaignBudgets/1"),
-    ok("customers/1234567890/campaigns/2"),
-    json({ results: [{}, {}] }),
-    ok("customers/1234567890/adGroups/3"),
-    json({ results: [{}] }),
-    json({ results: [{}] }),
-    ok("customers/1234567890/campaigns/2"),
-  ]);
-  const r = await G.googleKampagneAnlegen(E, {
-    name: "Hyrox Zürich",
-    tagesbudgetChf: 3,
-    maxCpcChf: 0.9,
-    suchbegriffe: [{ text: "hyrox trainingsplan", art: "wortgruppe" }],
-    ausschluesse: ["job"],
-    titel: ["A", "B", "C"],
-    beschreibungen: ["Eins eins eins", "Zwei zwei zwei"],
-    url: "https://sniixx.com/",
-  });
-  const kampagne = JSON.parse(aufrufe[1].init.body).operations[0].create;
-  assert.equal(kampagne.status, "PAUSED");
-  assert.deepEqual(kampagne.networkSettings, { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false });
-  assert.equal(kampagne.containsEuPoliticalAdvertising, "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING");
-  const kriterien = JSON.parse(aufrufe[2].init.body).operations.map((o) => o.create);
-  assert.equal(kriterien[0].location.geoTargetConstant, "geoTargetConstants/2756");
-  assert.equal(kriterien[1].language.languageConstant, "languageConstants/1001");
-  assert.equal(kriterien[2].negative, true);
-  assert.equal(JSON.parse(aufrufe[3].init.body).operations[0].create.cpcBidMicros, "900000");
-  assert.deepEqual(JSON.parse(aufrufe[6].init.body).operations[0], { update: { resourceName: "customers/1234567890/campaigns/2", status: "ENABLED" }, updateMask: "status" });
-  assert.deepEqual(r.ergebnis, { kampagneId: "2", anzeigengruppeId: "3", budget: "1" });
-});
-
 test("Meta: Kosten in Rappen, Einrichtungen aus den Aktionen", async () => {
   netzMit([json({ data: [{ date_start: "2026-10-08", campaign_id: "5", campaign_name: "M", spend: "12.34", clicks: "7", impressions: "800", actions: [{ action_type: "offsite_conversion.fb_pixel_complete_registration", value: "2" }] }] })]);
   const z = await M.metaKostenTage(E, "2026-10-06", "2026-10-08");
@@ -185,59 +138,6 @@ test("Meta Conversions API: nur Klick-Kennung und User-Agent — keine E-Mail, k
   assert.match(aufrufe[0].url, /\/777\/events$/);
 });
 
-test("Instagram: Karussell = Kinder-Container, dann Karussell-Container, dann Veroeffentlichen", async () => {
-  netzMit([
-    json({ id: "k1" }),
-    json({ id: "k2" }),
-    json({ status_code: "FINISHED" }),
-    json({ status_code: "FINISHED" }),
-    json({ id: "karussell" }),
-    json({ status_code: "FINISHED" }),
-    json({ id: "media-1" }),
-    json({ permalink: "https://www.instagram.com/p/abc/" }),
-  ]);
-  const r = await M.instagramVeroeffentlichen(E, ["https://app.sniixx.com/api/marketing/bild?a", "https://app.sniixx.com/api/marketing/bild?b"], "Text");
-  assert.deepEqual(r, { mediaId: "media-1", permalink: "https://www.instagram.com/p/abc/" });
-  const kind = new URLSearchParams(aufrufe[0].init.body);
-  assert.equal(kind.get("is_carousel_item"), "true");
-  const karussell = new URLSearchParams(aufrufe[4].init.body);
-  assert.deepEqual([karussell.get("media_type"), karussell.get("children"), karussell.get("caption")], ["CAROUSEL", "k1,k2", "Text"]);
-  assert.equal(new URLSearchParams(aufrufe[6].init.body).get("creation_id"), "karussell");
-});
-
-test("Instagram ueber die Ausfuehrung: jede Folie als JPEG-Adresse — Instagram nimmt nur JPEG", async () => {
-  // Bis zum 10.10.2026 gingen hier PNG-Adressen hinaus (next/og), und der erste
-  // echte Beitrag waere an Instagram gescheitert („JPEG is the only image
-  // format supported“). Geprueft dort, wo die Adressen entstehen.
-  netzMit([
-    json({ id: "k1" }),
-    json({ id: "k2" }),
-    json({ status_code: "FINISHED" }),
-    json({ status_code: "FINISHED" }),
-    json({ id: "karussell" }),
-    json({ status_code: "FINISHED" }),
-    json({ id: "media-2" }),
-    json({ permalink: "https://www.instagram.com/p/def/" }),
-  ]);
-  const aktionId = randomUUID();
-  try {
-    await standardAusfuehrer(E)({
-      id: aktionId,
-      typ: "instagram.beitrag",
-      rolle: "social",
-      nutzlast: { folien: [{ vorlage: "titel", titel: "Eins", text: "" }, { vorlage: "liste", titel: "Zwei", text: "a; b" }], beschriftung: "Text", geplantFuer: new Date().toISOString() },
-    });
-    const adressen = aufrufe.slice(0, 2).map((a) => new URLSearchParams(a.init.body).get("image_url"));
-    assert.equal(adressen.length, 2);
-    for (const u of adressen) {
-      assert.ok(new URL(u).pathname === "/api/marketing/bild", u);
-      assert.equal(new URL(u).searchParams.get("a"), "jpg", u);
-    }
-  } finally {
-    await db.delete(S.marketingInhalte).where(eq(S.marketingInhalte.externeId, "media-2"));
-  }
-});
-
 test("Fehler der Plattform: kein Token im Fehlertext", async () => {
   netzMit([json({ error: { message: `Invalid OAuth access token ${META_TOKEN} access_token=${META_TOKEN}` } }, 400)]);
   await assert.rejects(
@@ -245,22 +145,6 @@ test("Fehler der Plattform: kein Token im Fehlertext", async () => {
     (err) => err instanceof PlattformFehler && err.status === 400 && !err.message.includes(META_TOKEN),
   );
   assert.ok(!ohneGeheimnisse(`Bearer ya29.abc.def token=${GITHUB_TOKEN}`).includes(GITHUB_TOKEN));
-});
-
-test("GitHub: Artikel nur unter site/content/wissen, bestehender mit sha ersetzt, Inhalt als Base64", async () => {
-  netzMit([json({ sha: "alt123" }), json({ commit: { sha: "neu456" } })]);
-  const inhalt = GH.artikelDatei({ titel: 'Tapering "richtig"', beschreibung: "B", suchbegriff: "tapering marathon", markdown: "# Text", datum: "2026-10-09" });
-  const r = await GH.artikelSchreiben(E, "tapering-marathon", inhalt, "Wissen: Tapering");
-  assert.deepEqual(r, { commit: "neu456", pfad: "site/content/wissen/tapering-marathon.md", vorher: "alt123" });
-  assert.equal(aufrufe[1].url, "https://api.github.com/repos/fynn/sniixx/contents/site/content/wissen/tapering-marathon.md");
-  const body = JSON.parse(aufrufe[1].init.body);
-  assert.equal(body.sha, "alt123");
-  assert.equal(body.branch, "main");
-  assert.equal(Buffer.from(body.content, "base64").toString("utf8"), inhalt);
-  assert.match(inhalt, /titel: "Tapering 'richtig'"/, "Anfuehrungszeichen brechen den Kopf nicht");
-  // Seit dem 13.10.2026 traegt kein Artikel mehr Regelnummern im Kopf (lib/internesWissen.ts).
-  assert.doesNotMatch(inhalt, /^regeln:/m);
-  await assert.rejects(() => GH.artikelSchreiben(E, "../../web/proxy", "x", "y"), /Slug/);
 });
 
 // ── Instagram-Markierungen (lib/instagramFreigabe.ts, seit dem 20.10.2026) ────

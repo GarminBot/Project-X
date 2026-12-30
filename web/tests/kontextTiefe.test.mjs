@@ -1,17 +1,11 @@
-// Vier Regler auf /admin wirkten in fuenf von sieben Kontext-Pfaden nicht.
+// Jeder Kontext-Pfad gibt die Tiefe an, und sie haengt am Modell.
 //
-// Es gab DREI konkurrierende Saetze von Gedaechtnis-Zahlen:
-//   (a) STANDARD_ENGINE_SETTINGS — das, was auf /admin steht.
-//   (b) Die Funktionsvorgaben in lib/engines/memory.ts — sie greifen bei
-//       JEDEM Aufrufer, der engineSettings nicht durchreicht.
-//   (c) MEMORY_VOLL_* in lib/coach.ts — sie gewinnen bei tiefe === "voll".
+// Bis Dezember 2026 prueften die Tests hier auch vier Regler auf /admin (wie viele Erinnerungen,
+// wie lang): sie wirkten zuerst nur in zwei von sieben Pfaden, spaeter in keinem mehr, denn bei
+// voller Tiefe galten eigene Zahlen. Mit R-131 sind sie weg. Was vom Gedaechtnis mitgeht,
+// entscheidet lib/engines/gedaechtnisGespraech.ts fuer jeden Pfad gleich (STARTWERTE.gedaechtnis).
 //
-// Von sieben buildAthleteContext-Aufrufern reichten nur zwei die Einstellung
-// durch. Am schiefsten bei der Essensfoto-Analyse: sie laeuft auf Sonnet, also
-// NICHT im vollen Kontext, ist damit genau der Pfad, fuer den die Regler
-// gedacht sind — und las sie als einziger gar nicht.
-//
-// Dazu (#53): lib/nutritionStore.ts war der einzige von neun compact-Aufrufern
+// (#53): lib/nutritionStore.ts war der einzige von neun compact-Aufrufern
 // ohne `tiefe`. Ohne sie greift die Vorgabe "knapp", und die Naehrwertziele
 // entstuenden aus 3 Aktivitaeten und 3 Gesundheitstagen — auch dann, wenn ein
 // guenstiges Modell den vollen Kontext ohnehin bezahlt bekaeme.
@@ -33,7 +27,7 @@ const PFADE = [
   "../app/api/coach/route.ts",
 ];
 
-test("jeder kompakte Aufrufer reicht Tiefe UND Einstellungen durch", async (t) => {
+test("jeder kompakte Aufrufer reicht die Tiefe durch", async (t) => {
   for (const p of PFADE) {
     const s = lies(p);
     if (!/compact: true/.test(s)) continue;
@@ -41,15 +35,13 @@ test("jeder kompakte Aufrufer reicht Tiefe UND Einstellungen durch", async (t) =
     await t.test(`${p.replace("../", "")} setzt tiefe`, () => {
       assert.match(s, /tiefe[,:]/, "tiefe wird nicht uebergeben — es greift die Vorgabe 'knapp'");
     });
-
-    await t.test(`${p.replace("../", "")} reicht engineSettings durch`, () => {
-      assert.match(
-        s,
-        /engineSettings[,:]/,
-        "die Regler von /admin wirken hier nicht — es greifen die Vorgaben aus lib/engines/memory.ts",
-      );
-    });
   }
+});
+
+test("ein Regler, der auf nichts wirkt, steht nicht auf /admin: die vier fuers Gedaechtnis sind ganz weg", async () => {
+  const { STANDARD_ENGINE_SETTINGS } = await import("../lib/engines/settings.ts");
+  assert.deepEqual(Object.keys(STANDARD_ENGINE_SETTINGS).filter((k) => /memory/i.test(k)), []);
+  for (const p of [...PFADE, "../lib/coach.ts", "../app/admin/technik/page.tsx", "../db/schema.ts"]) assert.doesNotMatch(lies(p), /memory(?:Basis|Treffer)Anzahl|memory(?:Max|Budget)Zeichen/, p);
 });
 
 test("die Tiefe haengt am Modell, nicht am Pfad", async (t) => {

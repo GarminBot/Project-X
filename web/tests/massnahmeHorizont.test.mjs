@@ -1,6 +1,9 @@
 // Reichweite der Ueberlastungs-MASSNAHME (lib/massnahmeHorizont.ts) — im
 // Kontext und hart in der proaktiven Werkzeug-Runde.
 //
+// Seit dem 25.12.2026 fuehrt der Code sie aus, einmal fuer sieben Tage (R-128,
+// lib/lastpruefungAblauf.ts); der Kontext sagt nur noch, was gilt.
+//
 // Der Anlass, 30.10.2026: REDUZIEREN mit "die naechste harte Einheit eine
 // Stufe herunterstufen". Die naechste harte Einheit in Fynns Plan war der
 // Schwellenlauf am Sa 14.11. — 15 Tage weg, hinter einer ganzen geplanten
@@ -23,13 +26,14 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const H = await import("../lib/massnahmeHorizont.ts");
+const K = await import("../lib/lastKuerzung.ts");
 const { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } = await import("../lib/proaktivRunde.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { inArray } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
-const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoZurich, wochenMontag } = await import("../lib/time.ts");
 
 // Fynns Plan, wie er am 30.10. in der Produktion stand (Titel und Typ).
 const FYNN_PLAN = [
@@ -52,20 +56,44 @@ const FYNN_PLAN = [
   ["2026-11-15", "Longrun locker", "z1z2"],
 ].map(([date, title, sessionTyp]) => ({ date, title, sessionTyp, detail: "" }));
 
+/** Was die Lastpruefung von `heute` aus an harten Einheiten bewegen darf (Dichte, dann Intensitaet). */
+const anHarten = (heute, plan = FYNN_PLAN) => {
+  const k = { von: shiftIsoDate(heute, 1), bis: H.letzterMassnahmeTag(heute), gemachtProTag: new Map(), istFest: () => false };
+  const mitText = plan.map((z) => (z.sessionTyp === "schwelle" ? { ...z, detail: "3×10 Min an der Schwelle, 3 Min Trabpause.", durationMin: 60 } : z));
+  return [...K.spaeterVersuche(mitText, k).map((v) => v.zeile.date), ...[K.eineWenigerIn(mitText, k)].flatMap((v) => (v ? [v.zeile.date] : []))];
+};
+
 test("30.10.: in Fynns Reichweite steht keine harte Einheit — der Schwellenlauf am 14.11. gehoert nicht dazu", () => {
   assert.equal(H.letzterMassnahmeTag("2026-10-30"), "2026-11-05");
-  assert.deepEqual(H.harteEinheitenImHorizont(FYNN_PLAN, "2026-10-30"), []);
-  const zeile = H.massnahmeReichweite(FYNN_PLAN, "2026-10-30");
-  assert.match(zeile, /heute bis 2026-11-05/);
-  assert.match(zeile, /keine harte Einheit/);
-  assert.doesNotMatch(zeile, /2026-11-14/);
+  assert.deepEqual(anHarten("2026-10-30"), []);
   // Eine Woche spaeter faellt er hinein.
-  assert.deepEqual(H.harteEinheitenImHorizont(FYNN_PLAN, "2026-11-08").map((d) => d.date), ["2026-11-14"]);
+  assert.ok(anHarten("2026-11-08").length > 0 && anHarten("2026-11-08").every((d) => d === "2026-11-14"));
 });
 
-test("ohne gesetzten Typ zaehlt der Titel (Intervalle = hart, Rueckfall wie im Gate)", () => {
-  const plan = [{ date: "2026-11-02", title: "6×800 m Intervalle", detail: "" }, { date: "2026-11-03", title: "Lockerer Lauf", detail: "" }];
-  assert.deepEqual(H.harteEinheitenImHorizont(plan, "2026-11-01").map((d) => d.date), ["2026-11-02"]);
+test("ohne gesetzten Typ ruehrt die Lastpruefung nichts an: weder als harte noch als lockere Einheit", () => {
+  const plan = [{ date: "2026-11-02", title: "3×10 Min Intervalle", detail: "3×10 Min zügig.", durationMin: 60 }, { date: "2026-11-03", title: "Lockerer Lauf", detail: "60 Min locker.", durationMin: 60 }];
+  assert.deepEqual(anHarten("2026-11-01", plan), []);
+  const k = { von: "2026-11-02", bis: "2026-11-07", gemachtProTag: new Map(), istFest: () => false };
+  assert.deepEqual(K.kuerzeUmfang(plan, k).zeilen, plan);
+});
+
+test("eine Massnahme gilt sieben Tage und einmal: der Coach liest, was gemacht wurde und bis wann", () => {
+  const m = { am: "2026-10-30", bis: H.letzterMassnahmeTag("2026-10-30"), grund: "Deine Form fällt seit über 7 Tagen (heute -31).", was: 'kuerzer ist So 01.11. "Lockeres Ausspulen" (45 Min)', geaendert: true };
+  assert.equal(H.laufendeMassnahme(m, "2026-10-29"), null);
+  assert.equal(H.laufendeMassnahme(m, "2026-10-30"), m);
+  assert.equal(H.laufendeMassnahme(m, "2026-11-05"), m);
+  assert.equal(H.laufendeMassnahme(m, "2026-11-06"), null, "danach entscheiden neue Werte");
+  // Auch wenn die Werte wieder gut sind: die kuerzeren Einheiten stehen noch im Plan, und er fragt danach.
+  for (const faellig of [true, false]) {
+    const stand = H.massnahmeStand(m, "2026-11-03", faellig);
+    assert.match(stand, /am 2026-10-30 einmal ausgefuehrt, gilt bis 2026-11-05/);
+    assert.match(stand, /heute -31/);
+    assert.match(stand, /Lockeres Ausspulen/);
+    assert.match(stand, /kommt nichts dazu/);
+  }
+  assert.match(H.massnahmeStand(m, "2026-11-06", true), /noch nicht ausgefuehrt/);
+  assert.match(H.massnahmeStand(null, "2026-11-06", true), /Sag bis dahin nicht, es sei schon etwas geaendert/);
+  assert.equal(H.massnahmeStand(m, "2026-11-06", false), "");
 });
 
 test("begrenzeProaktivePlanAenderung: zu weit weg, unpin, vereinbart, jedeWoche und fixFaelltAus", () => {
@@ -76,16 +104,18 @@ test("begrenzeProaktivePlanAenderung: zu weit weg, unpin, vereinbart, jedeWoche 
         { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min", vereinbart: true, jedeWoche: true, fixFaelltAus: true },
         { action: "move", date: "2026-11-03", toDate: "2026-11-10" },
         { action: "unpin", date: "2026-11-02" },
+        { action: "pin", date: "2026-11-02" },
       ],
     },
     "2026-10-30",
   );
   assert.equal(input.operations.length, 1);
   assert.deepEqual(input.operations[0], { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min", vereinbart: false }, "ungefragt heisst ausdruecklich vereinbart=false: move und clear pinnen sonst");
-  assert.equal(abgelehnt.length, 3);
+  assert.equal(abgelehnt.length, 4);
   assert.match(abgelehnt[0], /2026-11-14: NICHT geaendert/);
   assert.match(abgelehnt[1], /2026-11-10: NICHT geaendert/, "auch das Zieldatum eines move zaehlt");
   assert.match(abgelehnt[2], /Abmachung/);
+  assert.match(abgelehnt[3], /nur, wenn er das im Gespraech so will/, "festgehalten wird, was ER so lassen will");
   assert.equal(H.begrenzeProaktivePlanAenderung(null, "2026-10-30").input.operations.length, 0);
 });
 
@@ -132,7 +162,7 @@ after(async () => {
   if (konten.length > 0) await db.delete(users).where(inArray(users.id, konten));
 });
 
-async function kontext(plan, roughPlan) {
+async function kontext(plan, roughPlan, dazu = {}, bestaetigteWochen = []) {
   const [u] = await db.insert(users).values({ email: `reichweite-${randomUUID()}@example.invalid`, name: "Fynn" }).returning({ id: users.id });
   konten.push(u.id);
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
@@ -148,7 +178,7 @@ async function kontext(plan, roughPlan) {
     sleepHours: 8,
   }));
   return buildAthleteContext({
-    profile, memory: [], activities: [], healthDays, zyklusTage: [], races: [], plan, roughPlan, compact: true, mahlzeitenFenster: [],
+    profile: { ...profile, planPhaseLabel: "Grundlage", ...dazu }, memory: [], activities: [], healthDays, zyklusTage: [], races: [], bestaetigteWochen, plan, roughPlan, compact: true, mahlzeitenFenster: [],
   });
 }
 
@@ -157,19 +187,42 @@ const einheit = (tage, title, sessionTyp) => {
   return { date, day: "Mo", title, detail: "", sessionTyp, herkunft: "coach" };
 };
 
-test("Kontext: bei REDUZIEREN steht die Reichweite unter der MASSNAHME, mit der nahen harten Einheit und ohne die ferne", async () => {
-  const text = await kontext([einheit(0, "Lockerer Lauf", "z1z2"), einheit(3, "Intervalle 5×3 Min", "hit")], [einheit(14, "Schwellenlauf 3×10 Min", "schwelle")]);
-  const block = text.split("## Ueberlastung (gerechnet)")[1]?.split("\n## ")[0] ?? "";
+const PLAN_NAH_UND_FERN = [[einheit(0, "Lockerer Lauf", "z1z2"), einheit(3, "Intervalle 5×3 Min", "hit")], [einheit(14, "Schwellenlauf 3×10 Min", "schwelle")]];
+const blockAus = (text) => text.split("## Ueberlastung (gerechnet)")[1]?.split("\n## ")[0] ?? "";
+
+test("Kontext: bei REDUZIEREN kuerzt die Lastpruefung, der Coach stuft keine Einheit herunter, auch keine ferne", async () => {
+  const block = blockAus(await kontext(...PLAN_NAH_UND_FERN));
   assert.match(block, /REDUZIEREN/, block);
-  assert.match(block, /REICHWEITE DER MASSNAHME/);
-  assert.match(block, /Intervalle 5×3 Min/);
-  assert.doesNotMatch(block, /Schwellenlauf 3×10 Min/);
+  assert.match(block, /Die Lastpruefung nimmt dafuer selbst Last aus dem Plan, EINMAL fuer sieben Tage/);
+  assert.match(block, /Du aenderst deswegen am Plan NICHTS/);
+  assert.match(block, /STAND DER MASSNAHME: noch nicht ausgefuehrt/);
+  assert.doesNotMatch(block, /Intervalle 5×3 Min|Schwellenlauf 3×10 Min/, "keine Einheit steht als Kandidat da");
 });
 
-test("Kontext: steht in der Reichweite keine harte Einheit, sagt der Block, dass nichts herunterzustufen ist", async () => {
-  const text = await kontext([einheit(0, "Lockerer Lauf", "z1z2"), einheit(2, "Ruhetag", "ruhe")], [einheit(15, "Schwellenlauf", "schwelle")]);
-  const block = text.split("## Ueberlastung (gerechnet)")[1]?.split("\n## ")[0] ?? "";
-  assert.match(block, /REDUZIEREN/, block);
-  assert.match(block, /keine harte Einheit, es gibt also nichts herunterzustufen/);
-  assert.doesNotMatch(block, /Schwellenlauf/);
+test("Kontext: ist die Massnahme ausgefuehrt, steht da, was geaendert ist und bis wann", async () => {
+  const heute = todayIsoZurich();
+  const lastMassnahme = { am: heute, bis: H.letzterMassnahmeTag(heute), grund: "Deine HRV liegt tief.", was: 'kuerzer ist "Lockerer Lauf" (45 Min)', geaendert: true };
+  const block = blockAus(await kontext(...PLAN_NAH_UND_FERN, { lastMassnahme }));
+  assert.match(block, /einmal ausgefuehrt, gilt bis/, block);
+  assert.match(block, /kuerzer ist "Lockerer Lauf" \(45 Min\)/);
+  assert.doesNotMatch(block, /noch nicht ausgefuehrt/);
+});
+
+test("Kontext: nimmt die Lastpruefung in dieser Woche nichts von sich aus, sagt der Coach das auch so", async () => {
+  // Er fragt, ob sein Ja zur vollen Woche haelt. «Das laeuft automatisch» waere falsch.
+  const montag = wochenMontag(todayIsoZurich());
+  const naechster = shiftIsoDate(montag, 7);
+  const woche = (m) => [{ montag: m, minuten: 260, jeSportart: {}, zeilen: [] }];
+  const skelett = (x) => ({ trainingSkeleton: { eintraege: [], gesetztAm: montag, quelle: "chat", ...x } });
+  const stand = async (dazu, bestaetigteWochen = []) => blockAus(await kontext(...PLAN_NAH_UND_FERN, dazu, bestaetigteWochen)).split("\n").find((z) => z.includes("STAND DER MASSNAHME")) ?? "";
+  assert.match(await stand({}), /Der Code macht es bei der naechsten Lastpruefung/);
+  assert.match(await stand({}, woche(montag)), /nimmt die Lastpruefung auch nichts von sich aus heraus, denn er hat ihren Umfang nach deiner Rueckfrage so bestaetigt\. .*Sag nicht, es laufe automatisch/);
+  assert.match(await stand({}, woche(naechster)), /Der Code macht es/, "die Woche danach ist nicht diese");
+  assert.match(await stand(skelett({ festeRegeln: [{ id: "frag", art: "rueckfrage" }] })), /denn er will gefragt werden, bevor etwas gekuerzt wird/);
+  assert.match(await stand(skelett({ makroplan: { am: montag, wochen: [{ montag, stunden: 5, von: "athlet" }] } })), /denn ihr Umfang ist so vorgegeben/);
+});
+
+test("Kontext: ohne einen Plan des Coachs verspricht der Block keine Kuerzung", async () => {
+  // Die Lastpruefung laeuft nur an einem Plan, den der Coach gebaut hat (laufLastpruefung).
+  assert.doesNotMatch(blockAus(await kontext(...PLAN_NAH_UND_FERN, { planPhaseLabel: null })), /STAND DER MASSNAHME/);
 });

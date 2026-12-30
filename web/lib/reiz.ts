@@ -45,7 +45,8 @@
 
 import type { GarminRunde, GarminZonenMinuten, PerformanceSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities, ordneEinheit } from "./analyticsShaping";
-import { istMxEinheit } from "./mx";
+import { istMxAufzeichnung, istMxEinheit } from "./mx";
+import { istLeistungstest } from "./testOhneZiel";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { RUNDEN_MINDESTDECKUNG } from "./paceZonen";
 import { classifySport } from "./trainingLoad";
@@ -100,6 +101,8 @@ export type PlanDosis = {
    *             ein zweiter Versuch, ohneArbeitszeit), die Zeilen ohne sie
    *             laufen mit dem Planfenster aus. Sie als "darunter" zu zaehlen, haette am
    *             ersten Tag jede vereinbarte Wochenzahl als verfehlt gemeldet.
+   *             Ebenso ein Leistungstest mit weniger Minuten: er ersetzt die harte Einheit
+   *             des Tages (R-39), und seine Dauer gibt das Protokoll vor.
    */
   dosis: "erreicht" | "darunter" | "unbekannt";
 };
@@ -110,7 +113,8 @@ export function planDosis(z: { sessionTyp?: string | null; arbeitMin?: number | 
   if (!art) return null;
   const mindestMin = MINDESTDOSIS_MIN[art];
   const arbeitMin = typeof z.arbeitMin === "number" && Number.isFinite(z.arbeitMin) && z.arbeitMin >= 0 ? z.arbeitMin : null;
-  return { art, mindestMin, arbeitMin, dosis: arbeitMin == null ? "unbekannt" : arbeitMin >= mindestMin ? "erreicht" : "darunter" };
+  const zuWenig = () => (istLeistungstest({ title: z.title ?? "", sessionTyp: z.sessionTyp ?? null }) ? "unbekannt" : "darunter");
+  return { art, mindestMin, arbeitMin, dosis: arbeitMin == null ? "unbekannt" : arbeitMin >= mindestMin ? "erreicht" : zuWenig() };
 }
 
 /**
@@ -190,6 +194,9 @@ export type ReizDatenZeile = {
   pulsZonen: GarminZonenMinuten[] | null;
   /** Die Runden selbst — nur fuer lange Einheiten (Entkopplung, lib/fundament.ts). */
   runden: GarminRunde[] | null;
+  /** Wie der Puls dieser Runden gemessen ist (lib/pulsPruefung.ts). */
+  sensoren?: string[] | null;
+  trittfrequenz?: number | null;
   /** Quelle und Start der Zeile — nur fuer die Entdopplung (entdoppleReizZeilen). */
   source?: string;
   startedAt?: string | null;
@@ -266,7 +273,11 @@ function fuehreReizZeilenZusammen(g: readonly ReizDatenZeile[]): ReizDatenZeile 
   base.pulsRunden = beste(g.map((z) => z.pulsRunden), (p) => p.gedecktSek);
   base.leistungsZonen = beste(g.map((z) => (z.leistungsZonen?.length ? z.leistungsZonen : null)), zonenMinuten);
   base.pulsZonen = beste(g.map((z) => (z.pulsZonen?.length ? z.pulsZonen : null)), zonenMinuten);
-  base.runden = beste(g.map((z) => (z.runden?.length ? z.runden : null)), (r) => r.length);
+  const mitRunden = beste(g.map((z) => (z.runden?.length ? z : null)), (z) => z.runden!.length);
+  base.runden = mitRunden?.runden ?? null;
+  // Der Sensor gehoert zu der Aufzeichnung, von der die Runden kommen.
+  base.sensoren = mitRunden?.sensoren ?? null;
+  base.trittfrequenz = mitRunden?.trittfrequenz ?? null;
   return base;
 }
 
@@ -359,7 +370,7 @@ export function messeEinheit(e: ReizDatenZeile, s: ReizSchwellen, hauptSport?: s
   const dauer = Math.max(0, e.durationMin);
   if (dauer <= 0) return NICHT_MESSBAR;
 
-  if (hauptSport === "mx" && bucket === "other" && istMxEinheit(e.type, e.title)) {
+  if (hauptSport === "mx" && bucket === "other" && istMxAufzeichnung(e.type, e.title)) {
     return { quelle: "sportart", genau: true, anMin: 0, ueberMin: 0 };
   }
   if (hauptSport === "fussball" && /fu(ss|ß)ball|soccer|football/i.test(`${e.type} ${e.title}`)) {
@@ -425,8 +436,13 @@ export type ReizVerlauf = {
   /** Einheiten im Fenster: messbar (Steuergroesse vorhanden) und gesamt. */
   messbar: number;
   einheiten: number;
-  /** Reicht die Aufzeichnung ueber das ganze Fenster zurueck? */
+  /** Ab hier traegt die Aufzeichnung: die erste Einheit, oder nach einer Luecke das Ende der Luecke. */
   datenSeit: string | null;
+  /**
+   * Bis zu diesem Tag im Fenster hat er trainiert, ohne alles aufzuzeichnen (`ohnePauseBis`). Was davor
+   * fehlt, ist eine Luecke in den Daten und nie "kein Reiz"; gezaehlt wird erst ab dem Tag danach.
+   */
+  lueckeBis: string | null;
   /** Einheiten mit harter Zeit unter der Dosis im Fenster. */
   darunter: number;
   /**
@@ -454,6 +470,13 @@ export function reizVerlauf(a: {
   hauptSport?: string | null;
   /** Erste aufgezeichnete Einheit ueberhaupt (auch vor dem Fenster). */
   ersteEinheit?: string | null;
+  /**
+   * profile.fundament.ohnePauseBis: bis dahin hat er nach eigenen Worten trainiert, nur nicht alles
+   * aufgezeichnet. Pflicht, damit kein Aufrufer es vergisst: am 28.12.2026 schickten beide Waechter
+   * jemandem «seit zwoelf Wochen keine Einheit an der Schwelle», der das am Vortag klargestellt hatte.
+   * Eine einzelne Fahrt aus dem Fruehling liess die Aufzeichnung lueckenlos aussehen.
+   */
+  ohnePauseBis: string | null;
 }): ReizVerlauf {
   const ab = shiftIsoDate(a.heute, -(a.fensterTage - 1));
   const drin = a.daten.filter((e) => e.date >= ab && e.date <= a.heute && e.durationMin > 0);
@@ -491,7 +514,9 @@ export function reizVerlauf(a: {
     }
   }
   const tage = (von: string) => Math.round((Date.parse(`${a.heute}T00:00:00Z`) - Date.parse(`${von}T00:00:00Z`)) / 86_400_000);
-  const datenSeit = a.ersteEinheit ?? (drin.length ? [...drin].map((e) => e.date).sort()[0] : null);
+  const erste = a.ersteEinheit ?? (drin.length ? [...drin].map((e) => e.date).sort()[0] : null);
+  const lueckeBis = a.ohnePauseBis && a.ohnePauseBis >= ab && a.ohnePauseBis <= a.heute ? a.ohnePauseBis : null;
+  const datenSeit = erste && lueckeBis && lueckeBis > erste ? lueckeBis : erste;
   const deckt = datenSeit != null && datenSeit <= ab;
   return {
     letzterReiz: letzter,
@@ -500,6 +525,7 @@ export function reizVerlauf(a: {
     messbar,
     einheiten: drin.length,
     datenSeit,
+    lueckeBis,
     darunter,
     aussagekraeftig: deckt && drin.length > 0 && messbar >= drin.length * MESSBAR_MIN_ANTEIL,
   };

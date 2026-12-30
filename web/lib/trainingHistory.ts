@@ -178,8 +178,11 @@ export const PDF_SCHEMA = {
 function lesbarerFehler(err: unknown): string {
   const roh = err instanceof Error ? err.message : String(err);
   console.error("PDF-Auswertung fehlgeschlagen:", roh.slice(0, 400));
+  if (err instanceof Error && err.name === "EingabeZuGross") {
+    return "Das Dokument ist zu lang, um es in einem Stück zu lesen. Schick mir nur die relevanten Seiten.";
+  }
   if (/401|authentication_error|invalid x-api-key|api key/i.test(roh)) {
-    return "Bei mir klemmt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei. Schick sie gleich nochmal.";
+    return "Bei mir klemmt gerade etwas — das liegt an mir, nicht an deiner Datei. Schick sie gleich nochmal.";
   }
   if (/(429|529)|overloaded|rate.?limit/i.test(roh)) {
     return "Gerade ist zu viel los. Schick die Datei in ein paar Minuten nochmal.";
@@ -203,7 +206,7 @@ function lesbarerFehler(err: unknown): string {
  * dieselbe Funktion.
  */
 export type DokumentTeil =
-  | { art: "dokument"; mediaType: "application/pdf"; base64: string }
+  | { art: "dokument"; mediaType: "application/pdf"; base64: string; seiten?: number }
   | { art: "bild"; mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string };
 
 const AUFTRAG_FOTO =
@@ -227,7 +230,7 @@ export async function lesestoffFuer(teil: DokumentTeil, model: string): Promise<
   const bilder = await pdfAlsSeitenbilder(teil.base64);
   if (!bilder.ok) {
     console.warn(`PDF-Auswertung: Seitenbilder nicht moeglich (${bilder.grund}) — lese ueber die Texterkennung.`);
-    return { teile: [teil], auftrag: AUFTRAG_PDF, seitenbilder: 0 };
+    return { teile: [bilder.seitenzahl ? { ...teil, seiten: bilder.seitenzahl } : teil], auftrag: AUFTRAG_PDF, seitenbilder: 0 };
   }
   return {
     teile: bilder.seiten.map((b) => ({ art: "bild" as const, mediaType: b.mediaType, base64: b.base64 })),
@@ -270,7 +273,7 @@ export async function extractTrainingHistoryFromDokument(
     : route("dokument", undefined, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) {
     console.error(`PDF-Auswertung: Schluessel fuer ${routing.model} fehlt.`);
-    return { ok: false, error: "Bei mir fehlt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei." };
+    return { ok: false, error: "Ich kann gerade keine Dateien lesen — das liegt an mir, nicht an deiner Datei. Versuch es später nochmal." };
   }
 
   const lesestoff = await lesestoffFuer(teil, routing.model);

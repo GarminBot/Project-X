@@ -54,9 +54,12 @@ test("die Struktur-Treue haengt in der Bewertung jedes Entwurfs", () => {
   );
   // Und die Bewertung ist wirklich der Haken der Erzeugung, nicht nur eine
   // Funktion daneben.
-  const gen = watchStepGen.slice(watchStepGen.indexOf("export async function generateWatchSteps"));
-  assert.match(gen.slice(0, 6000), /return mitNachbesserung\(/, "die Erzeugung muss ueber mitNachbesserung laufen");
-  assert.match(gen.slice(0, 6000), /\(steps\) => bewerteEntwurf\(params, steps\)/, "mitNachbesserung muss bewerteEntwurf bekommen");
+  const ab = watchStepGen.indexOf("export async function generateWatchSteps");
+  const gen = watchStepGen.slice(ab, watchStepGen.indexOf("\n}\n", ab));
+  assert.match(gen, /const vomModell = await mitNachbesserung\(/, "die Erzeugung muss ueber mitNachbesserung laufen");
+  assert.match(gen, /const bewerte = \(steps: WatchStep\[\]\): EntwurfBewertung =>[\s\S]{0,300}: bewerteEntwurf\(params, steps\);/, "mitNachbesserung muss bewerteEntwurf bekommen");
+  // Seit dem 29.12.2026 (R-135): widersprechen sich Text und geplante Dauer, liest das Modell als Zweites.
+  assert.match(gen, /return entscheide\(textTreu, vomModell, \(steps\) => bewerteEntwurf\(params, steps\)\);\s*$/, "was gilt, entscheidet dieselbe Bewertung");
 });
 
 test("ensureWatchPlan prueft auch eine bereits GESPEICHERTE Struktur", () => {
@@ -188,7 +191,10 @@ test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen in DERSELBEN Bewertung 
 });
 
 test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert wie erzeugt", () => {
-  const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
+  // Seit dem 29.12.2026 steht die Bereinigung in wieAufDerUhr: der Vergleich mit dem Text (neuerAblauf) braucht sie auch.
+  const ab = watchStepGen.indexOf("export function wieAufDerUhr");
+  const fn = watchStepGen.slice(ab, watchStepGen.indexOf("\n}\n", ab));
+  const ensure = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   // Seit R-79 (24.09.2026) geht der Plan zuerst durch ohnePaceBergauf, die
   // Bereinigung bekommt dessen Ergebnis — auf demselben einen Weg. Seit dem
   // 07.11.2026 vorher durch die Normalisierung, und die Bereinigung kennt
@@ -196,19 +202,27 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
   assert.match(fn, /const norm = normalisiereSchritte\(plan\);/, "die Normalisierung muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /const berg = ohnePaceBergauf\(norm, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
   // Seit dem 16.11.2026 dazwischen: ein Leistungstest ohne Zielwert (lib/uhr/testZiel.ts).
-  assert.match(fn, /const test = uhrTestOhneZiel\(berg\.plan, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
-  assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Seit dem 24.12.2026 (R-149) dazwischen: hat er EINE Groesse festgelegt, fallen die anderen Ziele weg.
+  // Hat er nichts festgelegt, gilt die Kennzeichnung im Text («zur Kontrolle»), im Hauptteil.
+  assert.match(fn, /const nurEine =\s*\(opts\?\.fuehrt\s*\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(opts\.fuehrt\)\)/, "die eine festgelegte Groesse muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(lautText\), true\)\s*: null\) \?\? berg\.plan;/, "die Kennzeichnung im Text muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /const test = uhrTestOhneZiel\(nurEine, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss auf dem einen Weg liegen");
+  // Seit R-150 zuletzt: keine Kadenz in den Schritten, die der Text nicht nennt.
+  assert.match(fn, /return \{ plan: nenntKadenz\(row\.detail\) \? b\.plan : schritteOhneKadenz\(b\.plan\),/, "die Kadenz-Bereinigung muss auf jedem Rueckgabeweg greifen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
-  const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];
+  assert.match(ensure, /const fertig = [\s\S]{0,200}const \{ plan: bereinigt, verluste \} = wieAufDerUhr\(plan, row, opts\);/, "die Hilfsfunktion muss bereinigen");
+  const rohe = ensure.match(/return \{\s*ok: true(?: as const)?,\s*watchPlan: (?!bereinigt\b)/g) ?? [];
+  assert.equal((ensure.match(/watchPlan: bereinigt\b/g) ?? []).length, 1, "genau ein Rueckgabeweg traegt den bereinigten Plan");
   assert.equal(rohe.length, 0, `ein Rueckgabeweg umgeht die Bereinigung: ${rohe.join(" | ")}`);
 });
 
 test("beide Aufrufer geben ensureWatchPlan die Schwellen als Zahlen mit", () => {
   // Ohne sie gelten nur die absoluten Grenzen — und "Puls 80-90" (46-51 % LTHR)
   // waere als Laufziel durchgegangen.
-  assert.match(struktur, /ensureWatchPlan\(row, lage\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/uhr/struktur.ts (Einzel-Push, .fit, Fern-Ziele)");
-  assert.match(garminWorkouts, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/garminWorkouts.ts (Bulk-Push)");
+  assert.match(struktur, /ensureWatchPlan\(row, vorgabe\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/uhr/struktur.ts (Einzel-Push, .fit, Fern-Ziele)");
+  assert.match(garminWorkouts, /ensureWatchPlan\(w, vorgabe\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/garminWorkouts.ts (Bulk-Push)");
 });
 
 test("das Push-Werkzeug bietet dem Modell den slot an — sonst ist die zweite Einheit eines Doppeltags unerreichbar", () => {
@@ -229,7 +243,7 @@ test("der Kraft-Katalog haengt im Push: Anreicherung im Payload-Bau, Rueckfall o
 
 test("der Bulk-Push baut eine Struktur mit Befund EINMAL neu, ensureWatchPlan merkt sich den Versuch", () => {
   const bulk = garminWorkouts.slice(garminWorkouts.indexOf("export async function pushEligibleWorkoutsToWatch"));
-  assert.match(bulk, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*neuBeiUnvollstaendig: "einmal"/, "ohne 'einmal' pusht der Bulk die zehnmal-Interval-Struktur unveraendert");
+  assert.match(bulk, /ensureWatchPlan\(w, vorgabe\.text, userId, \{[^}]*neuBeiUnvollstaendig: "einmal"/, "ohne 'einmal' pusht der Bulk die zehnmal-Interval-Struktur unveraendert");
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   assert.match(fn, /neuBeiUnvollstaendig === "einmal" && !gespeichert\.nachgebaut/, "der eine Versuch haengt am Feld nachgebaut");
   assert.match(fn, /const nachgebaut = gespeichert \? new Date\(\)/, "nach dem Neubau muss das Feld gesetzt werden, sonst baut jeder Lauf erneut");

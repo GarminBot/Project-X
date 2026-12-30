@@ -152,8 +152,8 @@ Der Code führt auf
 (`kanalAusKontakt` in `web/lib/marketing/herkunft.ts` — `render.mjs` rechnet
 das mit der echten Funktion nach und bricht ab, wenn sich die Regel ändert).
 Mit „flyer“ als Quelle stünde sie unter „Verweis“. Mit `--ort` heisst die
-Kampagne `flyer-<ort>`; sie steht in `marketing_herkunft.kampagne`, auf
-/admin/marketing erscheint nur der Kanal. Gezählt wird nur, wer auf der Website
+Kampagne `flyer-<ort>`; sie steht in `marketing_herkunft.kampagne`, eine
+Seite dafür gibt es in der App seit dem 28.12.2026 nicht mehr. Gezählt wird nur, wer auf der Website
 nicht „Nicht merken“ wählt.
 
 Die Adresse baut `qrZiel.mjs` — dieselbe Datei liest der Wächter in

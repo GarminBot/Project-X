@@ -194,10 +194,12 @@ export const STIL_TEXTE: Record<CoachStyle, string> = {
  * dass WEDER Text NOCH eine Aenderung ankam.
  */
 export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
-  // Seit dem 30.10. mit "hoechstens" und ohne Zusatzthemen: gemessen seit dem
-  // Modellwechsel am 25.10. bekamen Konten auf "kurz" im Chat im Median 500 bis
-  // 700 Zeichen — sechs bis acht Saetze, ein Viertel weniger als "mittel".
-  kurz: `Fass dich knapp: hoechstens vier Saetze, ohne Vorrede, keine Aufzaehlungen. Nur was er gefragt hat — kein Beiwerk und keine Zusatzthemen.`,
+  // EINE MITTEILUNG, KEINE GRENZE (Fynn, 22.12.2026: "auch wenn jemand gesagt hat, fass dich
+  // kürzer, soll kein token limit herschen, sondern einfach eine mitteilung an den bot"). Vom
+  // 30.10. bis dahin stand hier "hoechstens vier Saetze ... Nur was er gefragt hat": wer zwei
+  // Tage umgeplant und eine Abmachung gespeichert hat, bringt das darin nicht unter, und das
+  // Weggelassene merkt niemand. Kuerzer heisst weniger Worte, nicht weniger Inhalt.
+  kurz: `Er will kuerzere Antworten: das Wesentliche, ohne Vorrede, ohne Aufzaehlungen, kein Beiwerk, keine Zusatzthemen. Eine feste Zahl an Saetzen gibt es nicht — Geaendertes, Gespeichertes, Abmachungen, Warnungen und noetige Rueckfragen laesst du nie weg.`,
   mittel: `Laenge nach Frage, kein Limit und kein Aufblasen.`,
   lang: `Nimm dir Raum. Erklaer das Warum hinter deiner Empfehlung, ordne ein, und geh auf das ein, was er zwischen den Zeilen fragt — aber kein Fuellmaterial: jeder Satz muss etwas sagen.`,
 };
@@ -208,19 +210,27 @@ export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
  * ER IST NICHT KOSMETIK. Die adversarische Pruefung vom 31.08.2026 hat genau
  * hier zwei Bruchstellen gefunden, beide belegt:
  *
- *  1. Der Basisblock verlangt bei einem Ueberlastungsurteil REDUZIEREN, die
- *     Massnahme mit edit_planned_workouts WIRKLICH auszufuehren. Ein
- *     Charakter, der stattdessen "die Wahl lassen" sagt, veraendert damit die
- *     Zeile in planned_workouts — die Trainingsentscheidung haenge dann am
- *     Tonfall, und zwar bei einem Sicherheitsbefund.
+ *  1. Der Basisblock verlangte bei einem Ueberlastungsurteil REDUZIEREN, die
+ *     Massnahme mit edit_planned_workouts WIRKLICH auszufuehren (seit dem
+ *     25.12.2026 macht es der Code). Ein Charakter, der stattdessen "die Wahl
+ *     lassen" sagt, veraenderte damit die Zeile in planned_workouts — die
+ *     Trainingsentscheidung haenge dann am Tonfall, bei einem Sicherheitsbefund.
  *  2. "kurz" sagte "was er nicht gefragt hat, laesst du weg" und schuetzte
  *     ausdruecklich nur die Werkzeug-Aufrufe. Die Pflichtansagen, die der
- *     Basisblock UNAUFGEFORDERT verlangt (Trainingsstatus, Flaschenhals,
+ *     Basisblock UNAUFGEFORDERT verlangt (Ueberlastung, Flaschenhals,
  *     Schlafdefizit), fielen unter dieselbe Kuerzungsregel.
  *
  * Deshalb steht der Vorbehalt in JEDEM Suffix, nicht nur bei "kurz".
  */
 export const PFLICHT_UNBERUEHRT = `Das aendert nur das WIE. Was du entscheidest, was du per Werkzeug ausfuehrst und was du ungefragt ansprechen musst, bleibt in jedem Auftreten gleich — eine Sicherheitsansage wird nie weggelassen, weil sie nicht ins Auftreten passt oder die Antwort sonst laenger wird.`;
+
+/**
+ * Sein Name, in jedem Aufruf, dessen Text beim Athleten landet (R-154). Die Gesundheitswarnung nimmt nur
+ * diesen Satz: dort soll der Ton gerade nicht wirken (tests/coachStilKanaele.test.mjs).
+ */
+export function namensSatz(stil: CoachStil): string {
+  return `Du heisst ${nameFuerStil(stil.style)} — sag das, wenn er dich fragt oder du dich vorstellst; sonst spielt der Name keine Rolle.`;
+}
 
 /**
  * Der Suffix-Block fuer den System-Prompt.
@@ -254,7 +264,7 @@ export function stilSuffix(stil: CoachStil): string {
   return `
 
 ## Wie du auftrittst
-Du heisst ${nameFuerStil(stil.style)} — sag das, wenn er dich fragt oder du dich vorstellst; sonst spielt der Name keine Rolle.
+${namensSatz(stil)}
 ${STIL_TEXTE[stil.style]}
 ${LAENGEN_TEXTE[stil.length]}
 ${PFLICHT_UNBERUEHRT}`;
@@ -455,16 +465,16 @@ export function satzzahlFuer(
   if (art === "kurznachricht") {
     // Nach dem Training: eine Push-Nachricht, die auf den Sperrbildschirm
     // passen soll. Die Spanne ist deshalb enger als beim Morgengruss.
-    if (length === "kurz") return "zwei bis vier Saetze";
+    if (length === "kurz") return "kurz, nur das Wesentliche, in wenigen Saetzen";
     if (length === "lang") return "sechs bis neun Saetze";
     return "drei bis sechs Saetze";
   }
   if (!mitEssen) {
-    if (length === "kurz") return "Drei bis fuenf Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+    if (length === "kurz") return "Kurz und ohne Beiwerk, er will knappe Nachrichten — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
     if (length === "lang") return "Acht bis zwoelf Saetze";
     return "Vier bis acht Saetze";
   }
-  if (length === "kurz") return "Vier bis sechs Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+  if (length === "kurz") return "Kurz, er will knappe Nachrichten — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
   if (length === "lang") return "Zehn bis vierzehn Saetze";
   return "Sechs bis zehn Saetze";
 }
@@ -493,7 +503,7 @@ export function satzzahlFuer(
 export function schlussErinnerung(length: ReplyLength): string {
   const laenge =
     length === "kurz"
-      ? "Laenge: kurz — hoechstens vier Saetze, ohne Vorrede und ohne Aufzaehlung."
+      ? "Laenge: eingestellt ist kurz, weil er das frueher so wollte. Das Wesentliche, ohne Vorrede und ohne Aufzaehlung — aber was du geaendert oder gespeichert hast, eine Abmachung und eine Warnung stehen immer drin."
       : length === "lang"
         ? "Laenge: ausfuehrlich ist erlaubt, aber jeder Satz traegt etwas."
         : "Laenge: so lang, wie die Frage es verlangt — eine einfache Frage bekommt eine kurze Antwort.";
@@ -524,11 +534,13 @@ export type CoachStil = {
  * Funktion ohne Datenbank pruefbar.
  */
 export function stilFuer(
-  profil?: { coachStyle?: unknown; replyLength?: unknown; trainingApproach?: unknown } | null,
+  profil?: { coachStyle?: unknown; replyLength?: unknown; trainingApproach?: unknown; aufnahme?: { ab?: string; vorliebenAm?: string } | null } | null,
 ): CoachStil {
+  // Ein neues Konto, das die Laenge nie bestaetigt hat, bekommt kurze Texte (lib/aufnahme.ts).
+  const unbestaetigt = Boolean(profil?.aufnahme?.ab) && !profil?.aufnahme?.vorliebenAm;
   return {
     style: loeseCoachStyle(profil?.coachStyle),
-    length: loeseReplyLength(profil?.replyLength),
+    length: unbestaetigt ? "kurz" : loeseReplyLength(profil?.replyLength),
     approach: loeseTrainingApproach(profil?.trainingApproach),
   };
 }

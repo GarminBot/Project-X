@@ -44,13 +44,13 @@ import { istErsatzTitel } from "./ersatzTitel";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 
 export const TEST_TITEL =
-  /(?<![a-zäöüß])(?:(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test|zeitfahren|(?:re)?test(?:lauf|fahrt|block|tag)?)(?![a-zäöüß])/i;
+  /(?<![a-zäöüß])(?:(?:feld|leistungs|schwellen|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test|zeitfahren|(?:re)?test(?:lauf|fahrt|block|tag)?)(?![a-zäöüß])/i;
 /**
  * Ein bestimmter Test (Feldtest, Rampentest, FTP-Test …) bleibt einer, was immer der Titel sonst
  * nennt ("VDOT-Feldtest in Wettkampfschuhen", "FTP-Retest"). Die Ausschluesse darunter gelten nur
  * fuer die allgemeinen Woerter: Test, Testlauf, Testfahrt, Zeitfahren.
  */
-const BESTIMMTER_TEST = /^(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test$/i;
+const BESTIMMTER_TEST = /^(?:feld|leistungs|schwellen|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test$/i;
 const KEIN_LEISTUNGSTEST = /gel-?test|talk-?test|fahrwerk|reifen|material|kraft-?(?:re)?test|schuh|vertr(?:ä|ae)glich/i;
 /**
  * Ein allgemeines Testwort in einem Training: "Testlauf im Renntempo", "Testfahrt neues

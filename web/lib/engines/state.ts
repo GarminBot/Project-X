@@ -36,7 +36,9 @@ import {
   type AthleteProfile,
   type MemoryEntry,
 } from "../repo";
-import { todayIsoZurich, todayRangeZurich } from "../time";
+import { todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "../time";
+import { ladeKrankheitsVorgeschichte } from "../krankheitLaden";
+import { ladeBestaetigteWochen } from "../planProtokoll";
 import {
   activityLoad,
   computeAcwr,
@@ -46,19 +48,20 @@ import {
   lastZeilenWarnung,
   computeRampRate,
   type SportBucket,
-  wochenSprung,
 } from "../trainingLoad";
-import { acwrTragfaehigAus } from "../injuryKriterien";
-import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
-import { computeReadiness, type Readiness } from "../readiness";
+import { acwrTragfaehigAus, rampeTraegt } from "../injuryKriterien";
+import { urteileUeberlastung, type OverloadVerdict } from "../overload";
+import { geplanteTage } from "../grosserTag";
+import { erholungHeute, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
+import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage";
 import type { EngineSettings } from "@/db/schema";
 import type { GarminSnapshot } from "../garminMetrics";
-import { istAthletin } from "../geschlecht";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
+import { PROAKTIV_VERLAUF_LADEN } from "../proaktivVerlauf";
 import { ladeEigenePrognoseKontext } from "../eigenePrognoseLaden";
 import type { EigenePrognoseKontextDaten } from "../eigenePrognose";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
@@ -79,8 +82,8 @@ export type AthleteState = {
    *
    * Die Kontext-Bauer (Post-Workout, Morgengruss, Naehrstoff-Check) geben
    * bewusst die rohe Liste an buildAthleteContext — dort wird selbst
-   * gruppiert, und eine gemergte Zeile traegt z.B. die Strava-Segmente der
-   * Zweitquelle nicht. Wer den Zustand als einzige Ladung je Phase benutzt,
+   * gruppiert, und eine gemergte Zeile traegt nicht jedes Feld der
+   * Zweitquelle. Wer den Zustand als einzige Ladung je Phase benutzt,
    * nimmt hier exakt die Liste, die er vorher selbst geladen hat.
    */
   rawActivities: Awaited<ReturnType<typeof getActivities>>;
@@ -92,7 +95,10 @@ export type AthleteState = {
   eigenePrognose: EigenePrognoseKontextDaten | null;
   /** Das ganze Ergebnis von ladePlanSicht — die Plan-Felder unten sind daraus abgeleitet. */
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
+  /** Heute ohne Nachtwerte, solange `nacht` nicht traegt (lib/nachtLage.ts). */
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+  /** Der Stand der Nacht auf heute (R-143). */
+  nacht: NachtStand;
   /**
    * Zyklus-Eintraege ueber das LAENGERE Fenster (getZyklusTage, 150 Tage).
    *
@@ -103,11 +109,15 @@ export type AthleteState = {
    * (RF-08a) strukturell unerreichbar. Ohne Einwilligung leer.
    */
   zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
+  /** Krankheitstage vor dem Fenster von `healthDays` — eine offene Krankheit endet nicht mit dem Fenster. */
+  krankheitsVorher: Awaited<ReturnType<typeof ladeKrankheitsVorgeschichte>>;
   /** Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts), nur mit Einwilligung. */
   zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
   races: Awaited<ReturnType<typeof getRaces>>;
   /** Die Marker der MX-Rennserien (R-85) — getRaces liefert sie bewusst nicht. */
   rennserien: Awaited<ReturnType<typeof getRennserien>>;
+  /** Wochen, die er nach der Rueckfrage mit mehr Minuten wollte (lib/bestaetigteWoche.ts): dort kuerzt niemand von sich aus. */
+  bestaetigteWochen: Awaited<ReturnType<typeof ladeBestaetigteWochen>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
   /** Schon eingeplante Nachrichten — siehe geplanteNachrichtenBlock in lib/coach.ts. */
@@ -146,6 +156,8 @@ export type AthleteState = {
    */
   acwrTragfaehig: boolean;
   rampRate: number | null;
+  /** Traegt die Rampe (lib/injuryKriterien.ts rampeTraegt)? In den ersten sechs Wochen Daten nicht. */
+  rampTraegt: boolean;
   injuryRisk: ReturnType<typeof computeInjuryRisk>;
   readiness: Readiness;
   overload: OverloadVerdict;
@@ -179,7 +191,14 @@ export type AthleteState = {
  * opts.profile: ein bereits geladenes Profil weiterreichen (der proaktive
  * Lauf hat es Sekunden vorher fuer die Faelligkeitspruefung geholt).
  */
-export async function loadAthleteState(userId: string, opts: { profile?: AthleteProfile } = {}): Promise<AthleteState> {
+export async function loadAthleteState(
+  userId: string,
+  opts: {
+    profile?: AthleteProfile;
+    /** Der Stand der Nacht, wenn der Aufrufer es besser weiss als die Tageszeilen (lib/proactive.ts nach der Aufwach-Pruefung). */
+    nacht?: NachtStand;
+  } = {},
+): Promise<AthleteState> {
   const today = todayIsoZurich();
   const profile = opts.profile ?? (await getAthleteProfile(userId));
 
@@ -189,7 +208,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien] = await Promise.all([
+  const [rawActivities, gesundheitsTage, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -210,13 +229,20 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // Der juengste Gespraechsverlauf, BEIDE Rollen. Bis zum 16.09.2026 las
     // ihn nur der Morgengruss, und dort gefiltert auf die eigenen
     // Nachrichten — was der Athlet geschrieben hatte, sah keine der
-    // automatischen Nachrichten. Ein Tag reicht: lib/proaktivVerlauf.ts
-    // schneidet auf 24 h.
-    getCoachMessages(userId, 1, 40),
+    // automatischen Nachrichten. Wie viel davon mitgeht, sagt
+    // lib/proaktivVerlauf.ts (R-141: die letzten zehn Beitraege).
+    getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen),
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
+    ladeBestaetigteWochen(userId, today),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
+  // Der Tag SEINER Nacht, in seiner Zone — wie in lib/proactive.ts und lib/coach.ts.
+  const nachtTag = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  // Solange die Nacht auf heute nicht fertig ist, rechnet und schreibt niemand mit ihren Werten
+  // (R-143, lib/nachtLage.ts): Bereitschaft, Ueberlastung und Alarme haben heute dann keine.
+  const { tage: healthDays, stand: nacht } = mitFertigerNacht(gesundheitsTage, nachtTag, opts.nacht);
 
   const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities, today);
@@ -236,6 +262,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // Bei tiefer Grundlast ein Rechenartefakt (lib/injuryKriterien.ts) — wie im Kontext.
   const acwrOk = acwrTragfaehigAus(dailyLoad, latest?.ctl, today);
   const rampRate = computeRampRate(series);
+  const rampOk = rampeTraegt(dailyLoad, today, profile.fundament?.ohnePauseBis ?? null);
 
   // ── Energieverfuegbarkeit (6.1/6.2): DIESELBE Zusammenstellung wie im ──
   // Athletenkontext (lib/redsLage.ts). Der proaktive Lauf liest daraus das
@@ -255,45 +282,16 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     rennserien,
   });
 
-  const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
+  const readiness = erholungHeute({ tage: healthDays, stand: nacht }, activities, nachtTag);
 
-  const overload = detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
-    acwr,
-    acwrTragfaehig: acwrOk,
-    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
-    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
-    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
-    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
-    //
-    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
-    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
-    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
-    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
-    // zweite Bedingung dazu.
-    zweitsignalPflicht: istAthletin(profile.sex),
-    recentRpe: activities
-      .filter((a) => a.rpe != null)
-      .slice(0, 3)
-      .reverse()
-      .map((a) => a.rpe as number),
-    tsbSeries: series.map((d) => d.tsb),
-    // Montag bis heute gegen die Vorwoche (lib/trainingLoad.ts, 07.11.2026).
-    wochenSprung: wochenSprung(activities, today),
-    stressWerte: healthDays.map((h) => h.stressScore),
-    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
-    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
-    flagWochenInFolge: flagWochenRueckblick({
-      days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
-      dailyLoadByDate: dailyLoad,
-      activities,
-      today,
-      // RF-01.3 gilt auch fuer die Rueckrechnung.
-      zweitsignalPflicht: istAthletin(profile.sex),
-    }),
+  // Dasselbe Urteil wie im Kontext, auf dem Dashboard und im Planlauf (lib/overload.ts).
+  const overload = urteileUeberlastung({
+    activities,
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today,
+    sex: profile.sex,
+    geplant: geplanteTage({ heute: today, vergangen: adherence, plan: ext.plan, races }),
   });
 
   // Die auf /admin gesetzten Schwellen MÜSSEN hier durchschlagen: sonst
@@ -301,6 +299,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // nach den Code-Vorgaben, während die tatsächlich verschickte Alarm-Nachricht
   // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
   // Daten — beim Testen der Admin-Seite genau so aufgefallen.
+  const garmin = garminOhneNacht((garminRow?.payload ?? null) as GarminSnapshot | null, nachtTag, nacht);
   const alerts = detectHealthAlerts(
     healthDays.map((h) => ({
           date: h.date,
@@ -311,6 +310,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
           sleepStatus: h.sleepStatus,
           tagesDetail: h.tagesDetail ?? null,
           handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
+          hautAbweichungC: garminRow?.date === h.date ? (garmin?.tag?.hautAbweichungC ?? null) : null,
         })),
     cfg,
   );
@@ -328,14 +328,17 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     profile,
     activities,
     healthDays,
+    nacht,
+    krankheitsVorher,
     zyklusTage,
     zyklusMarker,
     races,
     rennserien,
+    bestaetigteWochen,
     memory,
     rawActivities,
     quellenReihenfolge,
-    garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+    garmin,
     eigenePrognose,
     sicht: ext,
     mealsToday: mahlzeiten.heute,
@@ -356,7 +359,8 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     acwr,
     acwrTragfaehig: acwrOk,
     rampRate,
-    injuryRisk: computeInjuryRisk(acwr, rampRate, acwrOk),
+    rampTraegt: rampOk,
+    injuryRisk: computeInjuryRisk(acwr, rampOk ? rampRate : 0, acwrOk),
     readiness,
     overload,
     reds: redsLage.reds,

@@ -18,14 +18,18 @@ import {
   disziplinReihenfolge,
   disziplinDerEinheit,
   hauptSportBucket,
+  kilometerJeSportart,
   kommtVor,
   laufRadFolge,
   ordneNachDisziplin,
+  disziplinNamen,
+  umfangJeSportart,
   DISZIPLIN_NAME,
 } from "../lib/sportreihe.ts";
 import { classifySport } from "../lib/trainingLoad.ts";
 import { SPORTS } from "../lib/framework.ts";
 
+const quelle = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const vorn = (sport, n, opts) => disziplinReihenfolge(sport, opts).slice(0, n);
 
 test("Reihenfolge je Hauptsportart — der Entscheid vom 25.10.2026", () => {
@@ -116,6 +120,22 @@ test("Langlauf ist kein Lauf — COROS liefert 'Skilanglauf'", () => {
   // Die Lauf-Woerter selbst bleiben Laeufe.
   assert.equal(classifySport("Lauf"), "run");
   assert.equal(classifySport("trail_running"), "run");
+});
+
+test("Umfang: Kilometer stehen je Sportart da, nie als Summe ueber alle", () => {
+  const e = (type, distanceKm, durationMin) => ({ type, distanceKm, durationMin });
+  const woche = [e("running", 10.4, 60), e("running", 5.1, 30), e("cycling", 61, 150), e("strength_training", 0, 45), e("Yoga", 0, 30)];
+  assert.equal(umfangJeSportart(woche), "Laufen 2× 16 km, Rad 1× 61 km, Athletik 1× 45 Min, Sonstiges 1× 30 Min");
+  assert.match(umfangJeSportart(woche, disziplinReihenfolge("radsport")), /^Rad 1× 61 km, Laufen 2× 16 km/);
+  assert.equal(umfangJeSportart([]), "");
+  // Die Kachel hat wenig Platz: die ersten zwei Sportarten mit Weg.
+  const namen = disziplinNamen("laufsport");
+  assert.equal(kilometerJeSportart(woche, disziplinReihenfolge("laufsport"), namen), "Laufen 16 km · Rad 61 km");
+  assert.equal(kilometerJeSportart([e("strength_training", 0, 45)], disziplinReihenfolge("fitness"), namen), "");
+  // Kein Leser zaehlt Kilometer ueber alle Einheiten der Woche zusammen.
+  for (const datei of ["app/page.tsx", "lib/engines/decision.ts"]) {
+    assert.doesNotMatch(quelle(datei), /reduce\(\(\w+, \w+\) => \w+ \+ \w+\.distanceKm/, datei);
+  }
 });
 
 test("Hilfen: kommtVor, laufRadFolge, ordneNachDisziplin", () => {
@@ -241,7 +261,7 @@ test("Dashboard, letzte 7 Tage: die Tempo-Kachel der eigenen Sportart, Farben na
   const l = baueWochenvergleich(akt, heute, { reihenfolge: disziplinReihenfolge("laufsport") });
   assert.equal(l.kennzahlen.find((k) => /Tempo|Geschwindigkeit/.test(k.label)).label, "Ø Tempo Laufen");
   // Ohne Fahrt im Fenster sagt die Rad-Kachel "keine Fahrt", nicht "kein Lauf".
-  assert.equal(baueWochenvergleich([], heute, { reihenfolge: disziplinReihenfolge("radsport") }).kennzahlen.find((k) => k.label.includes("Rad")).leer, "keine Fahrt");
+  assert.equal(baueWochenvergleich([], heute, { reihenfolge: disziplinReihenfolge("radsport") }).kennzahlen.find((k) => k.label === "Ø Geschwindigkeit Rad").leer, "keine Fahrt");
   // Kraft heisst Athletik, wie ueberall.
   const k = baueWochenvergleich([{ date: "2026-10-24", durationMin: 45, distanceKm: 0, type: "strength_training", title: "Kraft" }], heute);
   assert.equal(k.sportAnteile[0].label, "Athletik");
@@ -322,7 +342,6 @@ test("Beispieltexte: jede der neun Sportarten hat jedes Feld, ohne Eszett und oh
 
 // ── Verdrahtung: niemand ordnet daneben selbst ─────────────────────────────
 
-const quelle = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
 test("Seiten, Coach und Werkzeug holen die Reihenfolge aus lib/sportreihe.ts", () => {
   const analytics = quelle("app/analytics/page.tsx");
@@ -343,7 +362,7 @@ test("Seiten, Coach und Werkzeug holen die Reihenfolge aus lib/sportreihe.ts", (
   const coach = quelle("lib/coach.ts");
   // Am Zuercher Datum wie die Seiten (Pruefbefund 25.10.).
   assert.match(coach, /disziplinReihenfolge\(profile\.sport, \{ zweitsportarten: profile\.secondarySports, einheiten, heute: todayIsoZurich\(\) \}\)/);
-  assert.match(coach, /renderGarminSnapshot\(garmin, \{ ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt, reihenfolge \}\)/);
+  assert.match(coach, /renderGarminSnapshot\(garmin, \{ ohneTageszaehler: ohneJetzt, reihenfolge \}\)/);
   assert.match(coach, /sessionVariantenBlock\(\{[^}]*radZuerst \}\)/);
 
   const live = quelle("lib/liveGarminTool.ts");

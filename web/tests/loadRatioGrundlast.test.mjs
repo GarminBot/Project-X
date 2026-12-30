@@ -98,7 +98,9 @@ test("Verdrahtet: jeder Aufrufer im Betrieb gibt mit, ob die Load Ratio traegt",
       assert.match(m[1], /acwrTragfaehig/, `${p}: injuryKriterien ohne acwrTragfaehig`);
     }
   }
-  assert.ok(aufrufe >= 4, `mindestens Kontext, Hintergrundlauf, Dashboard-Urteil und Rueckrechnung (${aufrufe})`);
+  // Seit R-128 gibt es EIN Urteil: Kontext, Hintergrundlauf, Dashboard und Rueckrechnung rufen
+  // urteilAm (lib/overload.ts), niemand rechnet daneben selbst (tests/rf01Rueckblick.test.mjs).
+  assert.ok(aufrufe >= 1, `das eine Urteil (${aufrufe})`);
   // Dashboard-Kachel, Morgengruss, Rueckmeldung nach dem Training und Zweitmeinung sagen dasselbe
   // wie Chat und /analytics (Pruefer-Befund 16.11.2026).
   const lies = (rel) => readFileSync(join(W, rel), "utf8");

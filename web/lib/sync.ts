@@ -11,16 +11,19 @@
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { zustellen, zustellwege } from "./deliver";
-import { hatSpur, leereRoute, type Route } from "./route";
+import { hatSpur, type Route } from "./route";
 import { sendPhoto } from "./telegram";
 import { sendeWhatsAppBild } from "./whatsappVersand";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
-import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
-import { groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
+import type { GarminActivityDetail, healthMetrics, WorkoutVerlauf } from "@/db/schema";
+import { ergaenzeLeistung, groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
+import { reicheresDetail } from "./einheitDetail";
+import { brauchtOhneSoll, OHNE_SOLL, vergleichText, verlaufText, werteZeilen, type VergleichsEinheit, type WerteEinheit } from "./einheitWerte";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
+import { istOffiziell } from "./garminWeg";
 import { fetchOuraDailyMetrics } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -32,10 +35,6 @@ import {
   getConnection,
   getConnections,
   getMealsForDay,
-  getActivitiesOhneSegmente,
-  getActivitiesOhneRouteStrava,
-  setActivityStravaSegments,
-  setActivityRoute,
   getUncoachedRecentActivities,
   markActivityCoached,
   markConnectionSynced,
@@ -50,12 +49,13 @@ import {
   beanspruecheSync,
   gibSyncFrei,
   getConnectionOhneToken,
-  merkeStravaHoehenmeterNachtrag,
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { ortszeitAusStempel, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { zeitpunktNachEinheit, type ZeitpunktNachEinheit } from "./nachEinheitZeitpunkt";
+import { hoehenText } from "./hoehenmeter";
+import { istPistentag, pistentagFakt } from "./pistentag";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
@@ -63,36 +63,48 @@ import { gleicheStravaLoeschungenAb } from "./stravaLoeschung";
 import { syncGoogleHealthForUser } from "./googleHealth";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
-import {
-  fetchStravaDetail,
-  MAX_ROUTEN_NACHLAUF_PRO_LAUF,
-  MAX_SEGMENT_ABRUFE_PRO_LAUF,
-  renderSegmente,
-  ROUTEN_NACHLAUF_TAGE,
-  StravaSegmentError,
-} from "./stravaSegments";
+import { STRAVA_TAGE, stravaAb } from "./stravaGrenze";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
+import { massstabDerEinheit } from "./auswertung";
+import { pruefeTadel } from "./engines/tadel";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
+import { istDrinnen } from "./wetterPlausibel";
+import { istTraining } from "./auswertungReif";
+import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
+import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
+import { renntagAthlet } from "./renntag";
+import { drumherumVermerk, rennenFehlt, renntagFakten, renntagStand, schonBesprochen } from "./renntagAufzeichnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
 import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
-import { istMxEinheit } from "./mx";
-import type { MxMessung } from "@/db/schema";
+import { istMxAufzeichnung } from "./mx";
+import type { MxMessung, PerformanceSettings } from "@/db/schema";
+import { mitSkala } from "./engines/fragen";
+import { schlussFrage } from "./nachEinheitFrage";
+import { essenBesprochen, ohneSchonGenanntes, vonHeute } from "./engines/besprochen";
+import { beschwerdeGesperrt, empfindenGesperrt, genannteAnstrengung, type FrageStand } from "./engines/frageTor";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
+import { ladeFrageStand } from "./gespraechsStand";
+import { bewerteEinheit } from "./rpeAblauf";
+import { rpeOffen, rpeRueckfrage, rpeUnpassendText, vonIhmGenannt } from "./rpePruefung";
+import { antwortStehtAusMs, antwortZuerst } from "./antwortZuerst";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
 const HEALTH_SYNC_LOOKBACK_DAYS = 25;
-const STRAVA_SYNC_LOOKBACK_DAYS = 90;
+/** Wie weit der erste Abruf einer Quelle zurueckreicht (die Trainingslast rechnet ueber 42 Tage). Nicht fuer Strava, siehe syncStravaForUser. */
+const ERST_SYNC_TAGE = 90;
 // Erst nach dieser Zeit wird ERNEUT automatisch synchronisiert — sonst würde
 // jeder Seitenaufruf einen neuen API-Call an Strava/Whoop/Oura/Garmin
 // auslösen (unnötig teuer, riskiert Rate-Limits).
@@ -154,127 +166,29 @@ export function autoSyncAbstandMs(provider: ConnectionProvider): number {
 // gleichzeitige Erneuerungen. Sie war fuenfmal fast wortgleich in dieser
 // Datei, einmal je Anbieter, und ein sechstes Mal fuer die Live-Werkzeuge.
 
+/**
+ * Strava-Einheiten holen — fuer die Anzeige beim Athleten und die Zeile in der Beschreibung,
+ * sonst fuer nichts (lib/stravaGrenze.ts).
+ *
+ * GESPEICHERT werden nur die letzten sieben Tage (Policy 6.2, stravaAb), auch beim ersten Mal.
+ * ABGERUFEN werden zwei Tage mehr: der Abgleich der Loeschungen laesst am Rand des Fensters
+ * zwei Tage aus (abgleichAb), und ohne den Zuschlag pruefte er die aeltesten Einheiten nie.
+ * Segmente, Strecken und Verlaeufe holt Sniixx seit dem 23.12.2026 nicht mehr.
+ */
 export async function syncStravaForUser(userId: string): Promise<number> {
   const accessToken = await frischesToken(userId, "strava");
-
-  // ── TIEF NUR BEIM ERSTEN MAL ────────────────────────────────────────────
-  //
-  // Dasselbe Muster wie bei WHOOP und Suunto, und aus demselben Grund: die
-  // Trainingslast braucht beim Verbinden Historie (CTL rechnet ueber 42 Tage),
-  // danach reicht ein schmales Fenster — der Webhook meldet jede neue Einheit
-  // sofort, der Cron laeuft alle 10 Minuten.
-  //
-  // Strava deckelt eine Seite auf 50 Eintraege. Bei sechs Einheiten pro Woche
-  // sind 90 Tage rund 77 Aktivitaeten, also ZWEI Seitenabrufe bei jedem Tick —
-  // und das Kontingent gilt fuer die ganze Anwendung, nicht pro Athlet (siehe
-  // StravaLimitError in lib/strava.ts). 14 Tage passen in eine Seite.
-  const erstSync = !(await hasActivitiesFromSource(userId, "Strava"));
-  // ── EINMAL TIEF FUER DIE HOEHENMETER ────────────────────────────────────
-  //
-  // `total_elevation_gain` wurde bis zum 23.09.2026 verworfen. Das schmale
-  // Fenster traegt ihn nur fuer 14 Tage nach — der Wochenschnitt im Kontext
-  // rechnet aber ueber 8 Wochen und laege sechs Wochen lang zu tief. Deshalb
-  // EINMAL das volle Fenster; der Vermerk in connections.meta haelt fest,
-  // dass es geschehen ist. Ohne ihn ginge JEDER Tick tief (zwei Seiten statt
-  // einer, gegen ein Kontingent, das die ganze Anwendung teilt).
-  const meta = erstSync ? null : (await getConnectionOhneToken(userId, "strava"))?.meta;
-  const hoehenmeterNachtrag = !erstSync && !meta?.hoehenmeterNachtrag;
-  // Dasselbe fuer die Gesamtzeit (activities.gesamt_min, 17.11.2026): der Wochenumfang
-  // rechnet ueber vier Wochen, das schmale Fenster truege sie erst nach einem Monat nach.
-  const gesamtzeitNachtrag = !erstSync && !meta?.gesamtzeitNachtrag;
-  const rueckblickTage = erstSync || hoehenmeterNachtrag || gesamtzeitNachtrag ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
-  const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
-  const items = await fetchStravaActivities(accessToken, afterUnix);
+  const afterUnix = Math.floor(Date.now() / 1000) - (STRAVA_TAGE + 2) * 86_400;
+  const geholt = await fetchStravaActivities(accessToken, afterUnix);
+  const ab = stravaAb(todayIsoZurich());
+  const items = geholt.filter((i) => i.date >= ab);
   await upsertActivities(userId, items);
   // Was im Fenster bei uns steht, aber nicht mehr kam, hat der Athlet bei
   // Strava geloescht — Policy 6.3 verlangt, dass es hier innert 48 Stunden
   // verschwindet. Das Netz unter dem Loesch-Ereignis des Webhooks, ohne
   // zusaetzlichen Aufruf (lib/stravaLoeschung.ts). Wirft nie.
-  await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);
-  // Erst NACH dem gelungenen Schreiben vermerken: scheitert der Abruf, kommt
-  // der Nachtrag beim naechsten Tick wieder. Auch der Erst-Sync zaehlt — er
-  // hat die Hoehenmeter schon mitgebracht.
-  if (rueckblickTage === STRAVA_SYNC_LOOKBACK_DAYS) await merkeStravaHoehenmeterNachtrag(userId);
+  await gleicheStravaLoeschungenAb(userId, geholt.map((i) => i.externalId), afterUnix);
   await markConnectionSynced(userId, "strava");
-
-  // Segmente der neuen Einheiten nachladen — best effort. Ein Fehler hier darf
-  // den Aktivitaets-Sync NICHT mitreissen: die Einheiten sind bereits
-  // gespeichert, und ohne Segmente fehlt nur eine Zusatzinformation.
-  try {
-    await holeOffeneStravaSegmente(userId, accessToken);
-  } catch (err) {
-    console.warn(`Strava-Segmente für ${userId} nicht abrufbar:`, err);
-  }
   return items.length;
-}
-
-/**
- * Segmente fuer Einheiten nachladen, die noch keine haben.
- *
- * SEQUENZIELL und mit hartem Deckel: Stravas Leselimit ist deutlich enger als
- * das Schreiblimit, und dieser Abruf kommt zusaetzlich zum normalen Sync. Ein
- * Rate-Limit bricht sofort ab, statt das Kontingent fuer alle anderen
- * Athleten leerzuraeumen.
- */
-async function holeOffeneStravaSegmente(userId: string, accessToken: string): Promise<void> {
-  const offen = await getActivitiesOhneSegmente(userId, MAX_SEGMENT_ABRUFE_PRO_LAUF);
-  for (const a of offen) {
-    if (!a.externalId) continue;
-    try {
-      // Segmente, Kalorien UND Strecke aus derselben Antwort — die Kalorien
-      // gehen in die Spalte activities.calories, die Spur in activities.route
-      // (beide quellen-agnostisch, siehe db/schema.ts).
-      const { segmente, kalorien, route } = await fetchStravaDetail(accessToken, a.externalId);
-      await setActivityStravaSegments(a.id, segmente.length ? segmente : null, kalorien, route);
-    } catch (err) {
-      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
-        console.warn(`Strava-Segmente: Limit erreicht, Abbruch für ${userId}.`);
-        return;
-      }
-      // Einzelne Einheit abschliessen statt sie in jeden Durchlauf zu
-      // schleifen — dieselbe Regel wie beim Garmin-Detail.
-      console.warn(`Strava-Segmente für Einheit ${a.id} fehlgeschlagen:`, err);
-      await setActivityStravaSegments(a.id, null);
-    }
-  }
-
-  await holeStravaStreckenNach(userId, accessToken);
-}
-
-/**
- * Strecken fuer Einheiten nachholen, deren Detail schon abgerufen wurde.
- *
- * WARUM ES DEN BLOCK BRAUCHT: die Spur wird seit dem 17.09.2026 aus der
- * Detailantwort gelesen. Fuer den Bestand war diese Antwort laengst geholt
- * und verworfen — getActivitiesOhneSegmente sieht diese Zeilen nie wieder,
- * weil ihr stravaSegmentsAt gesetzt ist. Ohne den Nachlauf bekaeme also KEINE
- * bestehende Einheit je eine Karte, und das Feature waere fuer den gesamten
- * Bestand unsichtbar. Dieselbe Ueberlegung wie beim Garmin-Nachlauf.
- *
- * SEHR KLEIN GEDECKELT: siehe MAX_ROUTEN_NACHLAUF_PRO_LAUF — Stravas
- * Leselimit gehoert der ganzen Anwendung, nicht diesem Athleten.
- */
-async function holeStravaStreckenNach(userId: string, accessToken: string): Promise<void> {
-  const ohneRoute = await getActivitiesOhneRouteStrava(userId, MAX_ROUTEN_NACHLAUF_PRO_LAUF, ROUTEN_NACHLAUF_TAGE);
-  for (const a of ohneRoute) {
-    if (!a.externalId) continue;
-    try {
-      const { route } = await fetchStravaDetail(accessToken, a.externalId);
-      // Keine Spur (manuell eingetragen, Aufzeichnung ohne GPS): den leeren
-      // Befund vermerken, sonst steht die Zeile in JEDEM Durchlauf wieder
-      // vorne und verbraucht dauerhaft Anfragen.
-      await setActivityRoute(userId, a.externalId, route ?? leereRoute("strava"));
-    } catch (err) {
-      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
-        console.warn(`Strava-Strecken: Limit erreicht, Abbruch für ${userId}.`);
-        return;
-      }
-      // KEIN Vermerk: anders als bei den Segmenten ist hier nichts
-      // abzuschliessen — ein Netzaussetzer soll die Einheit nicht dauerhaft
-      // von der Karte ausschliessen. Sie kommt beim naechsten Lauf wieder.
-      console.warn(`Strava-Strecke für Einheit ${a.id} fehlgeschlagen:`, err);
-    }
-  }
 }
 
 export async function syncWhoopForUser(userId: string): Promise<number> {
@@ -307,7 +221,7 @@ export async function syncWhoopForUser(userId: string): Promise<number> {
   // auf 25, ein tiefes Fenster wäre also bei jedem Tick mehrere Abrufe.
   const erstSync = !(await hasActivitiesFromSource(userId, "Whoop"));
   const workoutSince = new Date();
-  workoutSince.setDate(workoutSince.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+  workoutSince.setDate(workoutSince.getDate() - (erstSync ? ERST_SYNC_TAGE : 14));
   const workouts = await fetchWhoopWorkouts(accessToken, workoutSince.toISOString().slice(0, 10));
   await upsertActivities(userId, workouts);
 
@@ -530,7 +444,7 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
   // ausdruecklich kleiner als das der Produktions-API.
   const erstSync = !(await hasActivitiesFromSource(userId, SUUNTO_SOURCE));
   const seit = new Date();
-  seit.setDate(seit.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+  seit.setDate(seit.getDate() - (erstSync ? ERST_SYNC_TAGE : 14));
 
   const fehler: string[] = [];
 
@@ -543,7 +457,7 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
       ergebnis:
         workouts.length > 0
           ? `${workouts.length} übernommen`
-          : `keine im Zeitraum (${erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14} Tage)`,
+          : `keine im Zeitraum (${erstSync ? ERST_SYNC_TAGE : 14} Tage)`,
     });
   } catch (err) {
     const text = fehlerText(err);
@@ -592,6 +506,20 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
 // Zugangs-Test (tests/syncZugang.test.mjs) einen Ort haben — wie bei Polar.
 export { syncGoogleHealthForUser };
 
+/**
+ * Garmin, ueber den Weg, auf dem das Konto verbunden ist (lib/garminWeg.ts).
+ *
+ * Offiziell heisst: es wird nichts abgerufen, Garmin schickt. Der Lauf haelt
+ * nur den Zugang am Leben und verarbeitet, was liegenblieb. Der alte Weg
+ * bleibt, wie er war.
+ */
+export async function syncGarminJeWeg(userId: string): Promise<number> {
+  if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) {
+    return (await import("./garminOffiziell")).syncGarminOffiziell(userId);
+  }
+  return syncGarminForUser(userId);
+}
+
 // Ein Syncer meldet zurueck, WIEVIEL er gespeichert hat — nicht nur, dass er
 // nicht geworfen hat. Daran haengt meta.letzteLieferung und damit die einzige
 // Anzeige, die einen stillen Ausfall von einem ruhigen Tag unterscheidet.
@@ -599,7 +527,7 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
-  garmin: syncGarminForUser,
+  garmin: syncGarminJeWeg,
   polar: syncPolarForUser,
   suunto: syncSuuntoForUser,
   // Wahoo. Dynamisch importiert wie die Indoor-Plattformen: das Modul zieht
@@ -777,7 +705,9 @@ export async function syncAllProviders(
       // Die Zahl kommt jetzt vom Syncer selbst. Sie geht zusaetzlich an
       // merkeSyncSpur, das daraus meta.letzteLieferung fortschreibt — den
       // einzigen Wert, der "seit wann kommt nichts mehr" beantworten kann.
-      if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider)) {
+      // Garmin offiziell schreibt sie auch selbst: dort wird nichts abgerufen,
+      // "keine neuen Daten" bei jedem Takt klaenge nach einem Ausfall.
+      if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider) && !(provider === "garmin" && istOffiziell(conn))) {
         await merkeSyncSpur(
           userId,
           conn.provider as ConnectionProvider,
@@ -835,17 +765,20 @@ export async function syncAllProviders(
     if (connections.some((c) => c.provider === "strava")) {
       await schreibeStravaBeschreibungen(userId);
     }
+  }
 
-    // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
-    // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
-    // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
-    // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
-    // (ein leerer Query) und schadet nicht.
-    try {
-      await sendPostWorkoutFeedback(userId);
-    } catch (err) {
-      console.error("Post-Workout-Feedback fehlgeschlagen:", err);
-    }
+  // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
+  // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
+  // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
+  // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
+  // (ein leerer Query) und schadet nicht.
+  //
+  // Auch OHNE Abruf in diesem Takt, wenn eine Einheit noch wartet (R-132): sie
+  // kam per Webhook oder Sync-App, und der naechste Abruf laege Stunden weg.
+  try {
+    if (attemptedAny || (await wartetEineEinheit(userId))) await sendPostWorkoutFeedback(userId);
+  } catch (err) {
+    console.error("Post-Workout-Feedback fehlgeschlagen:", err);
   }
 
   return { synced, errors };
@@ -889,7 +822,10 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
   // eine Anfrage an Garmins inoffizielle Schnittstelle für nichts — und die
   // fehlende lthrRide kommt ohnehin nur aus der Schätzung darunter.
   const garminKannHelfen = s?.lthrRun == null || s?.thresholdPaceMinPerKm == null || s?.ftpWatts == null;
-  const hatGarmin = garminKannHelfen && (await getConnection(userId, "garmin"))?.accessTokenEnc != null;
+  // Nur ueber den alten Weg: offiziell lassen sich die Schwellen nicht
+  // abfragen, sie kommen mit der Aufzeichnung (lib/garminPush.ts).
+  const garminConn = garminKannHelfen ? await getConnection(userId, "garmin") : null;
+  const hatGarmin = garminConn?.accessTokenEnc != null && !istOffiziell(garminConn);
 
   const schaetzung = await bestimmeSchwellen(
     activities,
@@ -930,10 +866,16 @@ type CoachableActivity = {
   calories?: number | null;
   /** Hoehenmeter (activities.elevation_gain_m) — quellen-agnostisch, wie calories. */
   elevationGainM?: number | null;
+  /** … und bergab: nach einem Tag auf der Piste zaehlt die Abfahrt (lib/pistentag.ts). */
+  elevationLossM?: number | null;
   /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
   route?: unknown;
-  /** Stravas Segment-Auswertung — dito. */
-  stravaSegments?: unknown;
+  garminDetail?: GarminActivityDetail | null;
+  workoutSeries?: WorkoutVerlauf | null;
+  avgWatts?: number | null;
+  normalizedWatts?: number | null;
+  maxWatts?: number | null;
+  deviceWatts?: boolean | null;
   source: string;
 };
 
@@ -973,17 +915,12 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Hoehenmeter ebenso: bei Garmin vorn liegen sie oft nur auf der
     // Strava-Zeile (Garmin traegt sie erst nach dem Detailabruf).
     if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
-    // DIE SEGMENTE WAREN DER GRAVIERENDSTE FALL DERSELBEN LUECKE.
-    //
-    // Sie koennen per Konstruktion nur auf der Strava-Zeile liegen — der
-    // Abruf filtert auf `source = 'Strava'` (getActivitiesOhneSegmente). Die
-    // Basis ist bei jedem Athleten mit Garmin aber die Garmin-Zeile, und
-    // describeCompletedWorkout liest `stravaSegments` von genau dieser Basis.
-    // Ergebnis bis zum 17.09.2026: die Auswertung erreichte niemanden.
-    // Gemessen in Produktion: 253 von 276 Strava-Zeilen mit Segmenten haben
-    // ein Garmin-Pendant — ein Abruf je Einheit gegen Stravas knappes
-    // Leselimit, dessen Ergebnis anschliessend verworfen wurde.
-    if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
+    // Aufzeichnung und Leistung wie in der App (mergeDuplicateActivities): fuehrt
+    // eine Zeile ohne Runden und Watt, sah der Coach die der anderen Quelle nicht.
+    const detail = reicheresDetail(base.garminDetail, other.garminDetail);
+    if (detail !== base.garminDetail) base.garminDetail = detail;
+    if (!base.workoutSeries && other.workoutSeries) base.workoutSeries = other.workoutSeries;
+    ergaenzeLeistung(base, other);
     // Die Strecke ebenso: sie liegt je Quelle getrennt vor, und das
     // Telegram-Bild unten liest sie von der Basis. Eine LEERE Route zaehlt
     // nicht als Wert — sonst verdeckt ein Indoor-Befund der einen Quelle die
@@ -1010,18 +947,23 @@ export function describeCompletedWorkout(
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
     rpe?: number | null;
+    /** Woher das RPE stammt (lib/rpePruefung.ts). */
+    rpeSource?: string | null;
     feeling?: string | null;
     calories?: number | null;
-    stravaSegments?: StravaSegmentErgebnis[] | null;
     garminDetail?: GarminActivityDetail | null;
     /** MX-Messwerte (R-55/R-56) — Griffkraft, RPE-Subscores, Baustein. */
     mxMessung?: MxMessung | null;
     /** Ortszeit in den Ziffern (activities.startedAt), textlich gelesen. */
     startedAt?: string | null;
-  },
+    workoutSeries?: WorkoutVerlauf | null;
+  } & WerteEinheit,
   sources: string[],
   healthDays: HealthMetric[],
   plan: PlanDay[],
+  settings: PerformanceSettings | null = null,
+  /** Seine bisherigen Einheiten, je Einheit EINE Zeile, die neuesten zuerst: daran misst sich die Laufdynamik. */
+  bisher: readonly VergleichsEinheit[] = [],
 ): string {
   // Ohne "gerade" seit dem 20.12.2026: die Rueckmeldung kommt auch fuer eine
   // Einheit, die Stunden spaeter ankommt. Ob sie gerade vorbei ist, sagt der
@@ -1042,8 +984,22 @@ export function describeCompletedWorkout(
   // Selbsteinschaetzung von der Uhr (seit 30.08. aus der Vollansicht gelesen):
   // steht sie hier, ist die RPE-Frage am Ende der Nachricht schon beantwortet
   // — der Prompt sagt dem Modell dann, sie aufzugreifen statt erneut zu fragen.
-  if (activity.rpe != null)
-    lines.push(`- Selbsteinschaetzung auf der Uhr: RPE ${activity.rpe}/10${activity.feeling ? `, Gefuehl "${activity.feeling}"` : ""}`);
+  if (activity.rpe != null) {
+    const wo =
+      activity.rpeSource === "app"
+        ? "Anstrengung, ueber eine KI-App eingetragen"
+        : vonIhmGenannt(activity.rpeSource) && activity.rpeSource !== "uhr"
+          ? "Selbsteinschaetzung, schon genannt"
+          : "Selbsteinschaetzung auf der Uhr";
+    // Passt die Zahl nicht zum Puls (R-130), fragt der CODE unter der Nachricht einmal nach. Sonst
+    // wird aus einem Fehlgriff auf der Uhr «hoechste Anstrengung» nach einem lockeren Lauf (F-17).
+    const offen = rpeOffen(activity, settings);
+    lines.push(
+      offen
+        ? `- ${wo}: RPE ${activity.rpe}/10, UNBESTAETIGT: sie ${rpeUnpassendText(offen)}. Nicht aufgreifen, nichts daraus ableiten und nicht selbst danach fragen: die Rueckfrage mit der Skala steht automatisch unter deiner Nachricht.`
+        : `- ${wo}: RPE ${activity.rpe}/10${activity.feeling ? `, Gefuehl "${activity.feeling}"` : ""}`,
+    );
+  }
 
   // Pace notfalls selbst ausrechnen: Garmin-Aktivitäten liefern sie beim
   // Sync bewusst nicht mit (siehe garminConnect.ts), sie ist aber genau die
@@ -1059,24 +1015,42 @@ export function describeCompletedWorkout(
   }
 
   // Garmins eigenes Urteil zur Einheit (Trainingseffekt, Max-Puls, Hoehenmeter,
-  // Hitze) und die Strava-Segmente. Beides erklaert, warum eine Einheit
-  // schneller oder langsamer war, als Distanz und Dauer vermuten lassen.
-  const urteil = renderEinheitUrteil(activity.garminDetail);
+  // Hitze): warum eine Einheit schneller oder langsamer war, als Distanz und
+  // Dauer vermuten lassen.
+  const urteil = renderEinheitUrteil(activity.garminDetail, activity);
   if (urteil) lines.push(urteil);
-  const segmente = renderSegmente(activity.stravaSegments);
-  if (segmente) lines.push(segmente);
+  // ALLE Messwerte der Aufzeichnung (lib/einheitWerte.ts): hier hat er kein
+  // Werkzeug zum Nachsehen. Bis zum 24.12.2026 fehlten Schrittfrequenz,
+  // Laufdynamik und sogar die Watt.
+  const werte = werteZeilen(activity);
+  if (werte.length > 0) {
+    const vergleich = vergleichText(activity, bisher);
+    lines.push(
+      "- Alles, was sonst noch gemessen wurde. Es erklaert die Einheit, zaehl es nicht auf:",
+      ...[...werte, vergleich, brauchtOhneSoll(activity.garminDetail) ? OHNE_SOLL : ""].filter(Boolean).map((z) => `  - ${z}`),
+    );
+  }
   // Die Runden DIESER Einheit — der Soll-Ist-Abgleich eines Intervalltrainings
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
-  const runden = renderRunden(activity.garminDetail, activity.type);
-  if (runden) lines.push(runden);
+  const runden = renderRunden(activity.garminDetail, activity.type, undefined, true);
+  // Ohne Runden zeigt nur der Verlauf, ob es hinten hinaus schwer wurde.
+  const verlauf = runden ? "" : verlaufText(activity, " | ");
+  if (verlauf) lines.push(`- ${verlauf}`);
+  if (runden) {
+    lines.push(runden);
+    // R-132 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit
+    // nichts ueber die Vorgabe — Einlaufen und Pausen stecken darin.
+    lines.push("- Soll-Ist: Vorgaben fuer Tempo, Puls oder Watt an den Runden der Belastung pruefen, nicht am Ø der ganzen Einheit.");
+  }
 
   // ── MX: Runden-Kennzahlen, Griffkraft und Muster (R-56/R-57) ─────────────
   //
-  // Nur fuer MX-Einheiten. Ein Laeufer bekommt stattdessen das Decoupling
+  // Nur fuer MX-Aufzeichnungen: die Sportart der Uhr geht vor dem Titel, sonst liest sich eine
+  // Radfahrt «Harte Intervalle – MX-Ersatz» wie Motos. Ein Laeufer bekommt stattdessen das Decoupling
   // (R-19) aus lib/execution.ts — beide messen dasselbe Prinzip, aber auf
   // verschiedenen Groessen, und beide nebeneinander waeren zwei Urteile
   // ueber dieselbe Einheit.
-  if (istMxEinheit(activity.type, activity.title)) {
+  if (istMxAufzeichnung(activity.type, activity.title)) {
     const k = rundenKennzahlen(activity.garminDetail?.runden);
     if (k) lines.push(`- Runden-Kennzahlen (16.4.8): ${k.text}`);
 
@@ -1111,7 +1085,7 @@ export function describeCompletedWorkout(
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {
     lines.push(
-      `- Tagesform (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}, Body Battery nach der Nacht ${dayHealth.bodyBattery ?? "?"}`,
+      `- Nacht davor (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}`,
     );
   }
 
@@ -1147,28 +1121,32 @@ async function postWorkoutZusatz(p: {
     avgHr: number | null;
     rpe?: number | null;
     elevationGainM?: number | null;
+    elevationLossM?: number | null;
   };
   detail: GarminActivityDetail | null;
   state: AthleteState;
   profile: AthleteState["profile"];
   /** Wie lange die Einheit her ist (lib/nachEinheitZeitpunkt.ts). */
   zeitpunkt: ZeitpunktNachEinheit;
+  /** Das heutige Rennen ist schon aufgezeichnet (R-155). */
+  rennenGelaufen: boolean;
 }): Promise<{ fakten: string[]; essen: boolean }> {
   const { primary, detail, state, profile } = p;
   const zusatz: string[] = [];
 
   // ── Kern-Trainingsdaten (5.12: "primaerer Berichtsinhalt, nicht optional")
   // Dieselbe Zahl steht im Bild danach (lib/einheitBildDaten.ts).
-  const tss = belastungDerEinheit(primary, profile.performanceSettings);
+  const tss = belastungDerEinheit({ ...primary, garminDetail: detail }, profile.performanceSettings);
   const kern: string[] = [];
   if (tss > 0) kern.push(`Belastung ${tss} TSS`);
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
   // Spalte vor Detail: bei einem reinen Strava-Konto gibt es kein Detail,
   // die Hoehenmeter stehen nur in der Spalte.
-  const hm = primary.elevationGainM ?? detail?.hoehenmeter ?? null;
-  if (hm != null && hm >= 100) kern.push(`${hm} Hm`);
+  const hoehe = hoehenText({ ...primary, garminDetail: detail }, 100);
+  if (hoehe) kern.push(hoehe);
   if (kern.length > 0) kern.push("das ist der Hauptteil deiner Nachricht");
   if (kern.length > 0) zusatz.push(`Kerndaten dieser Einheit: ${kern.join(", ")}.`);
+  if (istPistentag(primary)) zusatz.push(pistentagFakt(primary.durationMin, detail?.zonenMinuten));
 
   // ── HRV-Trend statt Rohwert (5.12) ────────────────────────────────────────
   //
@@ -1219,12 +1197,13 @@ async function postWorkoutZusatz(p: {
     dauerMin: primary.durationMin,
     heute: (state.sicht?.plan ?? []).filter((d) => d.date === primary.date),
     // Ein Spiel am Abend steht nicht als Planzeile, sondern in `races`.
-    wettkampfHeute: (state.races ?? []).some((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt),
+    wettkampfHeute: (state.races ?? []).filter((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt).length > (p.rennenGelaufen ? 1 : 0),
     // Seine Einstellung auf /coach: nur "Wenn es zaehlt" spricht hier Essen an.
     stufe: profile.essenHinweise,
     // Liegt die Einheit Stunden zurueck (seit dem 20.12.2026 ohne Nachtruhe
     // auch der Morgenlauf, der um 23:40 ankommt), ist "jetzt" vorbei.
     zeitpunkt: p.zeitpunkt,
+    besprochen: essenBesprochen(state.verlauf, new Date()),
   });
   zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
   if (!ernaehrung.ja) return { fakten: zusatz, essen: false };
@@ -1235,15 +1214,15 @@ async function postWorkoutZusatz(p: {
       detail,
       datum: primary.date,
       city: profile.city,
-      // "zwift" und "whoosh" ergaenzt: die Plattformnamen stehen im Titel
-      // ("Zwift - 34_26-4"), die bisherigen Woerter aber nicht. Eine
-      // Rollentrainer-Fahrt waere sonst als Aussenfahrt behandelt worden — und
-      // beim Fluessigkeitsbedarf ist das genau der falsche Weg herum: drinnen
-      // fehlt der Fahrtwind, der Schweissverlust ist HOEHER.
-      indoor: /indoor|rolle|laufband|treadmill|halle|virtual|zwift|whoosh/i.test(primary.type + " " + primary.title),
+      // Auch die Plattformnamen im Titel ("Zwift - 34_26-4") zaehlen: eine
+      // Rollentrainer-Fahrt als Aussenfahrt waere beim Fluessigkeitsbedarf genau
+      // der falsche Weg herum — drinnen fehlt der Fahrtwind, der Schweissverlust
+      // ist HOEHER. Seit dem 23.12.2026 EIN Muster fuer alle (lib/wetterPlausibel.ts).
+      indoor: istDrinnen(primary.type, primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
-    if (reh) zusatz.push(reh);
+    // Will er keine Trinkmengen lesen (R-136), bekommt der Schreiber auch keine.
+    if (reh && !profile.textVorlieben?.includes("trinkmengen")) zusatz.push(reh);
   } catch {
     // Ein nicht erreichbarer Wetterdienst darf die Nachricht nicht verhindern.
   }
@@ -1317,6 +1296,25 @@ export function waehleSpurFuerBild(
   return beste;
 }
 
+/** So lange darf die Aufzeichnung nach der Einheit noch kommen. */
+const AUFZEICHNUNG_GEDULD_MS = 15 * 60 * 1000;
+
+/**
+ * Offiziell mit Garmin verbunden, kommen Einheit und Aufzeichnung einzeln an —
+ * meist Sekunden auseinander. Faellt der Takt genau dazwischen, schriebe der
+ * Coach ueber ein Training ohne Runden, Zonen und Anstrengung. Dann wartet er
+ * auf den naechsten Lauf; die Aufzeichnung loest ihn selbst aus.
+ */
+export async function wartetAufAufzeichnung(
+  userId: string,
+  einheiten: { source: string; garminDetailAt: Date | null; createdAt: Date }[],
+): Promise<boolean> {
+  const jung = einheiten.some(
+    (a) => a.source === "Garmin" && a.garminDetailAt == null && Date.now() - new Date(a.createdAt).getTime() < AUFZEICHNUNG_GEDULD_MS,
+  );
+  return jung && istOffiziell(await getConnectionOhneToken(userId, "garmin"));
+}
+
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   return mitSpur({ quelle: "hintergrund", userId }, async () => {
     try {
@@ -1347,6 +1345,17 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Keine Nachtruhe: siehe "KEINE NACHTRUHE" ueber POSTWORKOUT_MAX_PRO_LAUF.
   const uncoached = await getUncoachedRecentActivities(userId, 2, { nichtVor: profilVorab.setupCompletedAt });
   if (uncoached.length === 0) return;
+  // Er hat eben geschrieben und noch keine Antwort: die Einheit bleibt offen, der naechste Takt
+  // (hoechstens zehn Minuten) wertet sie aus. Warten geht hier schlecht: die Webhooks haben 60 s,
+  // und der Modellaufruf kommt erst noch (R-140).
+  if ((await antwortStehtAusMs(userId).catch(() => 0)) > 0) return;
+  if (await wartetAufAufzeichnung(userId, uncoached)) return;
+  // Fehlt noch eine Quelle, die solche Einheiten ueblicherweise liefert, wartet
+  // die Auswertung auf den naechsten Lauf (R-132). Eine leere Aufzeichnung und
+  // eine, die nur neu hereinkam, bekommen keine (R-153). Vor allem Teuren, und je
+  // Einheit: die andere des Tages geht trotzdem durch (lib/auswertungReifAblauf.ts).
+  const zurueckgestellt = await zurueckgestellteEinheiten(userId, uncoached, 2);
+  if (uncoached.every((a) => zurueckgestellt.has(a.id))) return;
 
   // Vor dem Modellaufruf klaeren, ob die Rueckmeldung ueberhaupt jemanden
   // erreichen kann. Hier waere das besonders teuer: der Cron kommt alle 10
@@ -1401,9 +1410,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Liste kommt aus engineState.rawActivities (buildAthleteContext gruppiert
   // selbst, und das Soll-Ist wird wie bisher aus der rohen Liste gerechnet).
   const engineState = await loadAthleteState(userId);
-  const { rennserien, profile, rawActivities: activities, healthDays, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
+  const { rennserien, bestaetigteWochen, profile, rawActivities: activities, healthDays, krankheitsVorher, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
+  // Der Plan im Kontext beginnt heute. Eine Einheit von gestern braucht ihre Planzeile trotzdem: sonst
+  // hiess es «kein Eintrag im Trainingsplan», obwohl einer dastand, und gemessen wurde an nichts.
+  const planMitVortagen: PlanDay[] = [...adherence.flatMap((a) => (a.einheit ? [a.einheit] : [])), ...plan];
   const weather = weatherToText(await getWeather(profile.city));
   // Kalender wie im Morgengruss — Kontext-Paritaet der proaktiven Pfade:
   // "heute Abend passt ein lockerer Lauf" ist eine andere Aussage, wenn dort
@@ -1435,13 +1447,16 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // kommentierte Einheiten nachträglich Nachrichten auslösen.
   const recentAll = await repo.getRecentActivitiesForDedup(userId, 3);
   const triggerIds = new Set(uncoached.map((a) => a.id));
-  const groups = groupLikelyDuplicateActivities(recentAll).filter((g) => g.activities.some((a) => triggerIds.has(a.id)));
+  const alleEinheiten = groupLikelyDuplicateActivities(recentAll);
+  const groups = alleEinheiten.filter(
+    (g) => g.activities.some((a) => triggerIds.has(a.id)) && !g.activities.some((a) => zurueckgestellt.has(a.id)),
+  );
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
   // Essen und Erholung reden.
   const { mahlzeitenFenster, mealsToday } = engineState;
   const engineCfg = engineState.settings;
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
+  const contextBlock = buildAthleteContext({ rennserien, bestaetigteWochen, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
   // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
   // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft
@@ -1462,13 +1477,32 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // KEINE zweite Nachricht.
     if (alreadyCommented) {
       for (const a of pending) await markActivityCoached(a.id, alreadyCommented.coachNote!);
+      await merkeAusgewertet(userId, group.activities);
+      continue;
+    }
+
+    // ── RENNTAG: EINE NACHRICHT, UND ZWAR ZUM RENNEN (R-155) ──────────────
+    //
+    // Ein- und Auslaufen zeichnet er getrennt auf. Dazu schreibt der Coach nichts Eigenes, nur einen
+    // Vermerk; solange das Rennen fehlt, kommt das Einlaufen gar nicht erst hierher (zurueckgestellteEinheiten).
+    // Fehlt es auch Stunden spaeter, fragt er einmal, wie es lief, ausser es war schon Thema.
+    const datum = group.activities[0].date;
+    const amTag = alleEinheiten
+      .filter((g) => g.activities[0].date === datum && istTraining(g.activities))
+      .map((g) => ({ gruppe: g, einheit: mergeGroupForCoaching(g.activities, quellenReihenfolge) }));
+    const primary = amTag.find((x) => x.gruppe === group)?.einheit ?? mergeGroupForCoaching(group.activities, quellenReihenfolge);
+    const geplantAmTag = einheitenAmTag(planMitVortagen, datum);
+    const renntag = renntagStand({ datum, rennen: races, zeilen: geplantAmTag, athlet: renntagAthlet(profile), amTag: amTag.map((x) => x.einheit) });
+    if (renntag?.nebenbei.includes(primary) && (renntag.teile.length > 0 || schonBesprochen(renntag, primary, engineState.verlauf, zeitzoneOderZurich(profile.timezone)))) {
+      for (const a of pending) await markActivityCoached(a.id, drumherumVermerk(renntag));
+      await merkeAusgewertet(userId, group.activities);
       continue;
     }
 
     // ── Obergrenze pro Lauf ──────────────────────────────────────────────
     //
-    // BEWUSST HIER und nicht am Schleifenanfang: der Zweig darueber vererbt
-    // einer nachgetroepfelten Zweitquelle nur die bestehende Notiz. Das kostet
+    // BEWUSST HIER und nicht am Schleifenanfang: die Zweige darueber setzen
+    // nur eine Notiz (die der Zweitquelle, den Vermerk am Renntag). Das kostet
     // keinen Modellaufruf und darf nie an einer Kostengrenze scheitern.
     //
     // Diese Schleife arbeitete alle offenen Gruppen sequenziell ab, je Gruppe
@@ -1511,7 +1545,24 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       continue;
     }
 
-    const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
+    // ── WAS HAT ER ZU DIESER EINHEIT SCHON GESAGT? (R-141, R-151) ─────────
+    //
+    // Frisch geladen, je Einheit: zwischen zwei Nachrichten dieses Laufs kann er geschrieben haben.
+    // Nannte er die Anstrengung schon, bevor die Uhr lieferte, gehoert die Zahl jetzt an die Einheit.
+    const frageStand: FrageStand | null = await ladeFrageStand(userId).catch((err) => {
+      console.error(`Post-Workout ${primary.id}: Gespraechsstand nicht ladbar:`, err);
+      return null;
+    });
+    const genannt = frageStand && !group.activities.some((a) => a.rpe != null) ? genannteAnstrengung(primary.id, frageStand, new Date()) : null;
+    if (genannt != null && (await bewerteEinheit(userId, primary.id, genannt, "chat").catch(() => null))?.ok) {
+      for (const a of [primary, ...group.activities]) if (a.id === primary.id) Object.assign(a, { rpe: genannt, rpeSource: "chat" });
+    }
+    // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
+    // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
+    const zuordnung = ordneTagZu(
+      geplantAmTag,
+      amTag.map((x) => x.einheit).filter((e) => !renntag?.nebenbei.includes(e)),
+    );
 
     // ── DECISION ENGINE ENTSCHEIDET, OB DAS MODELL ÜBERHAUPT RANMUSS ───────
     //
@@ -1527,7 +1578,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eine deterministische Rückmeldung mit den echten Zahlen — inklusive der
     // Frage nach dem Empfinden, die ohnehin das Wichtigste an dieser
     // Nachricht ist (RPE, siehe Abschnitt 5.3).
-    const entscheidung = entscheideNachTraining(engineState, {
+    const entscheidung = entscheideNachTraining({ ...engineState, plan: planMitVortagen }, {
       title: primary.title,
       date: primary.date,
       type: primary.type,
@@ -1544,7 +1595,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // 5.7 wurde bisher gerechnet, aber nie als Ausloeser gewertet.
       execution: berechneExecution(
         {
+          date: primary.date,
           type: primary.type,
+          title: primary.title,
           durationMin: primary.durationMin,
           distanceKm: primary.distanceKm,
           avgHr: primary.avgHr,
@@ -1555,11 +1608,23 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         },
         profile.performanceSettings ?? null,
       ),
-      sessionTyp: einheitenAmTag(plan, primary.date)[0]?.sessionTyp ?? null,
+      sessionTyp: zuordnung.get(primary.id)?.sessionTyp ?? null,
+      zuordnung: zuordnungsFakt(geplantAmTag, zuordnung, primary.id),
       // Spalte vor Detail — sonst gilt die 5.7.1-Ausnahme am Berg nur fuer
       // Athleten mit Garmin-Detail, nicht fuer ein reines Strava-Konto.
       hoehenmeter: primary.elevationGainM ?? (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
+
+    // ── WORAN WIRD GEMESSEN? (R-145, R-149, lib/massstab.ts) ──────────────
+    //
+    // An der einen Groesse, die fuer diese Einheit fuehrt. Alles andere ist Kontrolle: haelt er die
+    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte. Dieselbe Rechnung
+    // steht im Morgengruss und im Chat (lib/auswertung.ts).
+    const massstab = massstabDerEinheit(
+      { ...primary, garminDetail: primary.garminDetail as GarminActivityDetail | null, avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null },
+      zuordnung.get(primary.id),
+      { schwellen: profile.performanceSettings, einheiten: activities, regeln: profile.trainingSkeleton?.festeRegeln },
+    );
 
     // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────
     //
@@ -1583,6 +1648,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       state: engineState,
       profile,
       zeitpunkt,
+      // Im Motocross kommen an einem Tag mehrere Laeufe: dort kann immer noch einer anstehen.
+      rennenGelaufen: renntag != null && renntag.art !== "mx" && renntag.teile.length > 0,
     });
 
     // ── BEKOMMT JEDE EINHEIT EINE NACHRICHT? ───────────────────────────────
@@ -1611,6 +1678,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     if (engineCfg.postWorkoutNurBeiAuffaelligkeit === 1 && !entscheidung.needsLlm) {
       const vermerk = "Unauffällige Einheit — keine Nachricht nötig (5.12).";
       for (const a of pending) await markActivityCoached(a.id, vermerk);
+      await merkeAusgewertet(userId, group.activities);
       continue;
     }
 
@@ -1636,7 +1704,23 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       (n) => nachfrageErsetzbar(n) && group.activities.some((a) => nachfrageGehoertZu(n, a, zoneNachfrage)),
     );
 
+    // EINE Frage je Nachricht (R-140): der Code waehlt sie, das Modell stellt sie.
+    // Und nur eine, die heute noch niemand gestellt und er nicht schon beantwortet hat (R-151).
+    const empfindenZu = frageStand != null && empfindenGesperrt(primary.id, frageStand, new Date()) != null;
+    const schluss = schlussFrage({
+      einheit: primary,
+      beschwerden: profile.beschwerden,
+      empfindenDa: group.activities.some((a) => a.rpe != null || a.feeling),
+      gesperrt: { beschwerde: (b) => frageStand != null && beschwerdeGesperrt(b, frageStand, new Date()) != null, empfinden: empfindenZu },
+      rennenFehlt: renntag != null && rennenFehlt(renntag, primary),
+    });
+    const fadenBlock = fadenFuerSchreiber(
+      { verlauf: engineState.verlauf, einheiten: engineState.activities, tage: healthDays, profil: profile, geplant: engineState.geplant, plan },
+      { einheit: primary.id },
+    );
+
     let feedback = "";
+    let nurSchonGefragt = false;
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
       // Nachricht nach dem Training keinerlei Werkzeuge: der Coach konnte
@@ -1658,13 +1742,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               type: "text",
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
-                `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
+                (fadenBlock ? `${fadenBlock}\n\n` : "") +
+                `${describeCompletedWorkout(primary, group.sources, healthDays, planMitVortagen, profile.performanceSettings, engineState.activities)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab.fakten, ...(renntag ? renntagFakten(renntag, primary) : []), ...(schluss.art === "rennen" ? [] : zusatzFakten)].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
                 (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +
@@ -1679,8 +1764,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
-                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, oder hat er unter <letzte_wortwechsel> gerade erzählt, wie es war, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                schluss.auftrag +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn dort steht, dass du es ihm sagst: bleibt der Plan, wie er ist, braucht das sonst keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
@@ -1715,12 +1800,16 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
         system,
         messages,
+        einheit: primary.id,
+        pruefeDazu: (t) => pruefeTadel(t, massstab),
+        lastHinweis: engineState.overload.grosserTag?.hinweis,
       });
+      nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model);
+      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model, a.rueckfall);
 
       feedback = ergebnis.text;
       // Nie einen halben Satz verschicken (stop_reason max_tokens).
@@ -1741,6 +1830,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         console.warn(`Post-Workout ${primary.id}: Essen ohne 'ansprechen' — die Saetze fallen weg.`);
         feedback = ohneEssen(feedback) || feedback;
       }
+      // Die Nacht hat er heute schon gehoert (R-141): Saetze, die ihre Werte nochmals aufzaehlen, fallen weg.
+      feedback = ohneSchonGenanntes(feedback, vonHeute(engineState.verlauf, new Date(), zeitzoneOderZurich(profile.timezone)), new Date());
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
       // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf
@@ -1756,7 +1847,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // Minuten über ein 2-Tage-Fenster, also bis zu ~290 Mal für EINE Einheit.
       // Genau dieser Kostenlauf wurde in lib/healthAlert.ts schon geschlossen;
       // hier war er beim Aufräumen übersehen worden.
-      console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
+      if (nurSchonGefragt) console.log(`Post-Workout ${primary.id}: nur eine Frage, die er heute schon hatte — keine Nachricht.`);
+      else console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
       continue;
     }
 
@@ -1772,6 +1864,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     for (const a of group.activities) {
       await markActivityCoached(a.id, feedback);
     }
+    await merkeAusgewertet(userId, group.activities);
 
     // ── DIE SKALA 1–10 DARUNTER (25.09.2026) ────────────────────────────────
     //
@@ -1782,15 +1875,40 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eines traegt (die Uhr liefert es oft schon, und dann fragt auch der
     // Coach nicht). NICHT in coachNote: die steht im Aktivitaets-Popup, und
     // der Marker gehoert nur in die Nachricht.
-    const nachricht = group.activities.some((a) => a.rpe != null) ? feedback : `${feedback}\n\n[[rpe: ${primary.id}]]`;
+    //
+    // Traegt sie eines, das nicht zum Puls passt (R-130), steht die eine neutrale
+    // Rueckfrage darunter, mit derselben Skala: ein Tipp bestaetigt oder korrigiert.
+    const unpassend = group.activities
+      .map((a) => ({ id: a.id, offen: rpeOffen(a, profile.performanceSettings) }))
+      .find((x) => x.offen);
+    // Fragt der Text nach etwas anderem (der Wade), kommt die Skala als EIGENE Nachricht (R-140):
+    // darunter waere ein Tipp auf die 2 fuer ihn die Antwort zur Wade.
+    const [erste, ...danach] = mitSkala(
+      feedback,
+      // Er soll vom Rennen erzaehlen: eine Skala darunter galt sonst dem Einlaufen.
+      schluss.art === "rennen"
+        ? null
+        : unpassend?.offen
+          ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
+          : group.activities.some((a) => a.rpe != null) || empfindenZu
+            ? null
+            : { activityId: primary.id },
+    );
+    // Zuletzt die Quelle der Werte (lib/coachQuelle.ts): das Geraet dieser Einheit.
+    const nachricht = mitQuelle(erste, coachQuelle({ einheiten: group.activities }));
 
+    await antwortZuerst(userId);
     try {
-      await repo.addCoachMessage(userId, "assistant", nachricht);
+      for (const teil of [nachricht, ...danach]) await repo.addCoachMessage(userId, "assistant", teil);
     } catch (err) {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
     const zustellung = await zustellen(wege, nachricht, `Post-Workout ${userId}`);
+    for (const teil of zustellung.ok ? danach : []) {
+      const skala = await zustellen(wege, teil, `Skala nach der Einheit ${userId}`);
+      if (!skala.ok) console.error(`Post-Workout ${primary.id}: Skala nicht zugestellt — ${skala.fehler}`);
+    }
     // Erst NACH der Zustellung zuruecknehmen: kam diese Nachricht nicht an,
     // bleibt die Nachfrage der einzige Weg, auf dem er noch gefragt wird.
     if (zustellung.ok) {
@@ -1822,7 +1940,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // bildNachEinheit, sendPhoto und sendeWhatsAppBild werfen nicht, und die
     // Einheit gilt weiterhin als kommentiert. WhatsApp bekommt es nur bei
     // offenem 24-Stunden-Fenster: sonst kam eben nur die Vorlage mit dem Anfang an.
-    if (zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
+    if (schluss.art !== "rennen" && zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
       try {
         // Die Spur FRISCH lesen, nicht aus `primary`. Die Zeile wurde geladen,
         // bevor der Detail-Abruf sie geschrieben hat — live um 203 ms verpasst

@@ -102,7 +102,7 @@ test("planRefreshNeed: eine Verabredung, die juenger ist als der Plan, loest die
     ...extra,
   });
   const termin = (extra = {}) => ({ datum: "2026-09-30", geaendertAm: new Date("2026-09-23T18:34:49Z"), eingetragen: true, mit: "Fynn", ...extra });
-  const bedarf = (p, termine) => planRefreshNeed(p, "2026-10-06", HEUTE, "ok", [], [], false, [{ date: "2026-09-22" }], 5, termine);
+  const bedarf = (p, termine) => planRefreshNeed(p, "2026-10-06", HEUTE, [], [], false, [{ date: "2026-09-22" }], 5, termine);
 
   await t.test("der Fall aus dem Befund: der Freund hat verabredet, der Plan ist aelter", () => {
     const r = bedarf(profil(), [termin()]);
@@ -121,7 +121,7 @@ test("planRefreshNeed: eine Verabredung, die juenger ist als der Plan, loest die
     // Review-Befund: angelegt am 23.09. fuer den 07.10. (Tag 14), am 24.09.
     // rollt der 07.10. herein — ohne diese Regel folgte ein bezahlter
     // Neuaufbau in beiden Konten.
-    const r = planRefreshNeed(profil(), "2026-10-07", "2026-09-24", "ok", [], [], false, [{ date: "2026-09-22" }], 5, [
+    const r = planRefreshNeed(profil(), "2026-10-07", "2026-09-24", [], [], false, [{ date: "2026-09-22" }], 5, [
       termin({ datum: "2026-10-07" }),
     ]);
     assert.doesNotMatch(r.reason ?? "", /Gemeinsame Einheit/);
@@ -282,8 +282,9 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
   });
   await t.test("der Anker des Neuaufbaus ist der Stand beim Lesen, nicht das Ende", () => {
     const s = ohneKommentare(lies("../lib/plan.ts"));
-    assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien\]/);
-    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand\);/);
+    // Die Zusage: der Stand steht unmittelbar vor dem gemeinsamen Lesen, nicht was alles gelesen wird.
+    assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, [^\]]*oldWorkouts, [^\]]*\] = await Promise\.all\(/);
+    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand, uebrig\);/);
     // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
     // Seit dem 17.11.2026 mit dem Montag der Woche, die das Label meint (plan_phase_woche).
     assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand, wochenMontag\(von\) === von \? von : null\);/);
@@ -300,7 +301,7 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     // der gemeldeten Beschwerden — die Termine bleiben an ihrer Stelle.
     assert.match(
       ohneKommentare(lies("../app/api/cron/plan-review/route.ts")),
-      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*\);/,
+      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*krankheit\?\.freigegebenAm \? new Date\(krankheit\.freigegebenAm\) : null,\s*\);/,
     );
   });
   await t.test("Anlegen, Loeschen und Status stossen beide Plaene an; Clublaeufe den eigenen", () => {

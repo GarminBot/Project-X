@@ -4,7 +4,7 @@
 // (GET) als auch bei jedem Event (POST) innerhalb von zwei Sekunden eine
 // 200-Antwort, sonst wird bis zu dreimal erneut zugestellt und die
 // Subscription irgendwann als kaputt betrachtet. Deshalb antwortet der
-// POST-Handler SOFORT und erledigt Sync + Coach-Nachricht danach über
+// POST-Handler SOFORT und erledigt den Sync danach über
 // after() — das läuft, nachdem die Antwort raus ist, aber noch innerhalb
 // derselben Function-Laufzeit.
 //
@@ -30,12 +30,11 @@
 // steht der Folgearbeit hier fast das volle Budget zur Verfügung.
 
 import { after } from "next/server";
-import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
 import { getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
 import { loescheBeiStravaGeloeschte, loescheStravaNachEntzug, stravaEntzugBestaetigt } from "@/lib/stravaLoeschung";
 import { schreibeStravaBeschreibungen } from "@/lib/stravaBeschreibungAblauf";
-import { mitSyncSperre, sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
+import { mitSyncSperre, syncStravaForUser } from "@/lib/sync";
 import { STRAVA_WEBHOOK_REGEL, pruefeUndZaehle } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -78,7 +77,7 @@ export async function POST(req: Request) {
   }
 
   const ownerId = event?.owner_id;
-  // Neue Aktivität → synchronisieren und einordnen. "update" (nur Titel/Typ
+  // Neue Aktivität → für den Athleten holen und die Zeile schreiben. "update" (nur Titel/Typ
   // geändert) bewusst nicht, das erzeugte nur unnötige Läufe.
   const newActivity = event?.object_type === "activity" && event?.aspect_type === "create" && ownerId != null;
   // Athlet hat der App den Zugriff entzogen: die gespeicherten Tokens sind ab
@@ -138,28 +137,13 @@ export async function POST(req: Request) {
         // Ueberspringen der Verlust genau dieser Information.
         await mitSyncSperre(userId, "strava", () => syncStravaForUser(userId), { warten: true });
 
-        // Danach die Garmin-Aufzeichnung derselben Einheit holen, BEVOR der
-        // Coach sie einordnet: Garmin ist das Gerät, das tatsächlich gemessen
-        // hat — Strava ist bei diesem Nutzer nur die automatische
-        // Weiterleitung. Bewusst nur die Aktivitäten, nicht die
-        // Gesundheitsdaten (die gehen Tag für Tag über eigene Abrufe und
-        // wären hier unnötige Last auf einer inoffiziellen Schnittstelle).
-        // Schlägt es fehl (keine Garmin-Verbindung, Sitzung abgelaufen), ist
-        // das kein Grund, die Rückmeldung ausfallen zu lassen — dann steht
-        // eben nur die Strava-Zeile zur Verfügung.
-        try {
-          await mitSyncSperre(userId, "garmin", () => syncGarminActivitiesForUser(userId), { warten: true });
-        } catch (err) {
-          console.warn("Strava-Webhook: Garmin-Aktivitäten konnten nicht ergänzt werden:", err);
-        }
-
-        // Die Zeile in der Strava-Beschreibung VOR der Rueckmeldung: sie
-        // braucht zwei kurze Strava-Aufrufe und kein Modell, die Rueckmeldung
-        // dagegen bis zu einer halben Minute — und after() teilt sich das
-        // Zeitbudget dieser Function. Wirft nie (lib/stravaBeschreibungAblauf.ts).
+        // Die Zeile in der Strava-Beschreibung. Wirft nie (lib/stravaBeschreibungAblauf.ts).
         await schreibeStravaBeschreibungen(userId);
 
-        await sendPostWorkoutFeedback(userId);
+        // SONST NICHTS (23.12.2026): das Ereignis stiess bis dahin auch den Garmin-Sync und die
+        // Rückmeldung des Coachs an. Beides hängt nicht mehr an Strava (lib/stravaGrenze.ts). Die
+        // Aufzeichnung der Uhr kommt mit ihrem eigenen Sync, spätestens im 10-Minuten-Takt
+        // (app/api/cron/activity-check), und erst sie löst die Rückmeldung aus.
       } catch (err) {
         console.error("Strava-Webhook: Verarbeitung fehlgeschlagen:", err);
       }

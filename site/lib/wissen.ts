@@ -1,7 +1,6 @@
 /**
  * Die Wissensartikel unter /wissen — eine Markdown-Datei je Artikel in
- * content/wissen/, geschrieben vom SEO-Experten der Marketing-Zentrale
- * (web/lib/marketing/plattformen/github.ts) oder von Hand.
+ * content/wissen/.
  *
  * Kopf: titel, beschreibung, suchbegriff, datum (JJJJ-MM-TT), freiwillig
  * geaendert (JJJJ-MM-TT, fuer dateModified der strukturierten Daten), bild (ein Foto

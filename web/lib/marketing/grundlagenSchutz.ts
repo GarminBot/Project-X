@@ -1,10 +1,9 @@
-// Die Trainingsgrundlagen sind die Quelle der Marketing-Rollen, nie ihr Text.
+// Die Trainingsgrundlagen sind die Quelle fuer Marketing-Texte, nie ihr Text.
 //
-// Entscheid des Inhabers (13.10.2026): die Rollen "müssen es sogar lesen.
-// aber nie 1zu1 erwähnen. so dass es nicht kopiert werden kann". Gelesen wird
-// ueber regeln_lesen (lib/marketing/werkzeuge.ts); was nach aussen geht,
-// prueft lib/marketing/pruefung.ts — die Nennung mit nenntGrundlagen
-// (lib/internesWissen.ts), den Wortlaut hier.
+// Entscheid des Inhabers (13.10.2026): wer Texte schreibt, "müssen es sogar
+// lesen. aber nie 1zu1 erwähnen. so dass es nicht kopiert werden kann". Was
+// nach aussen geht, prueft lib/marketing/pruefung.ts — die Nennung mit
+// nenntGrundlagen (lib/internesWissen.ts), den Wortlaut hier.
 //
 // WARUM ACHT WOERTER. Gemessen am 13.10. an den zwei veroeffentlichten
 // Wissensartikeln, die aus dem Dokument geschrieben sind, und an zwei Seiten

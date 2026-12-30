@@ -75,6 +75,17 @@ test("Plan: eine harte Zeile zaehlt erst mit der Dosis — eine 30/15-Serie faer
   assert.equal(planDosis({ ...mikro, title: "Schwellenlauf 2x15 Min" }).dosis, "darunter", "eine echte Schwelleneinheit braucht 15");
 });
 
+test("Ein Leistungstest braucht keine Mindestdosis: er ersetzt die harte Einheit des Tages (R-39)", () => {
+  // Ein Rampentest hat acht harte Minuten, und das gibt sein Protokoll vor.
+  const rampe = { sessionTyp: "hit", title: "Rampentest auf dem Rad", detail: "", arbeitMin: 8 };
+  assert.equal(planDosis(rampe).dosis, "unbekannt");
+  assert.equal(planReizZaehlt(rampe), true);
+  assert.equal(planDosis({ ...rampe, sessionTyp: "schwelle", title: "Schwellentest Lauf", arbeitMin: 12 }).dosis, "unbekannt");
+  assert.equal(planDosis({ ...rampe, title: "FTP-Test 20 Min", arbeitMin: 20 }).dosis, "erreicht");
+  assert.equal(planDosis({ ...rampe, title: "VO2max 13×30/15", arbeitMin: 7 }).dosis, "darunter", "eine Serie faerbt weiter nur");
+  assert.equal(planDosis({ ...rampe, title: "Locker statt «Rampentest»", sessionTyp: "z1z2" }), null);
+});
+
 test("arbeitMinFuer: nur fuer harte Typen, ganze Minuten, Unsinn wird null", () => {
   assert.equal(arbeitMinFuer({ sessionTyp: "hit", arbeitMin: 19.5 }), 20);
   assert.equal(arbeitMinFuer({ sessionTyp: "schwelle", arbeitMin: "30" }), 30);
@@ -266,6 +277,22 @@ test("Verlauf: der letzte Reiz aus Messung ODER Plan; 'kein Reiz' ist nur bei tr
   // Daten erst seit 30 Tagen: "kein Reiz" ist keine Aussage ueber 84 Tage.
   const jung = reizVerlauf({ daten: [locker(vor(20)), locker(vor(3))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: vor(30) });
   assert.deepEqual([jung.aussagekraeftig, jung.tageOhne], [false, 30]);
+
+  // Bis vorgestern trainiert, ohne alles aufzuzeichnen (`ohnePauseBis`): was davor fehlt, ist eine Luecke und
+  // nie "kein Reiz", auch wenn eine einzelne alte Einheit die Aufzeichnung lueckenlos aussehen laesst.
+  const nurDrei = { daten: [locker(vor(80)), locker(vor(2)), locker(vor(1))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" };
+  const voll = reizVerlauf({ ...nurDrei, ohnePauseBis: null });
+  assert.deepEqual([voll.aussagekraeftig, voll.tageOhne, voll.lueckeBis], [true, 84, null], "ohne die Angabe zaehlt das ganze Fenster");
+  const luecke = reizVerlauf({ ...nurDrei, ohnePauseBis: vor(2) });
+  assert.deepEqual([luecke.aussagekraeftig, luecke.lueckeBis, luecke.datenSeit], [false, vor(2), vor(2)]);
+  // Ein gemessener Reiz zaehlt trotzdem, davor wie danach.
+  assert.equal(reizVerlauf({ ...nurDrei, daten: [...nurDrei.daten, hart(vor(1))], ohnePauseBis: vor(2) }).letzterReiz, vor(1));
+  assert.equal(reizVerlauf({ ...nurDrei, daten: [...nurDrei.daten, hart(vor(40))], ohnePauseBis: vor(2) }).letzterReiz, vor(40));
+  // Liegt sie vor dem Fenster, traegt die Aufzeichnung wieder. Ein Tag in der Zukunft gilt nicht.
+  const alt = reizVerlauf({ ...nurDrei, ohnePauseBis: vor(84) });
+  assert.deepEqual([alt.aussagekraeftig, alt.lueckeBis], [true, null]);
+  assert.equal(reizVerlauf({ ...nurDrei, ohnePauseBis: vor(83) }).lueckeBis, vor(83), "der erste Tag des Fensters gehoert dazu");
+  assert.equal(reizVerlauf({ ...nurDrei, ohnePauseBis: shiftIsoDate(HEUTE, 1) }).lueckeBis, null);
 
   // Mehr als die Haelfte nicht messbar (Kraft ohne Puls): nicht aussagekraeftig.
   const kraft = (d) => zeile({ date: d, type: "Kraft", title: "Kraft", avgHr: null, avgPaceMinPerKm: null });

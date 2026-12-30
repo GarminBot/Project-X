@@ -15,7 +15,10 @@
 import type { PerformanceSettings } from "@/db/schema";
 import { MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxAufzeichnung, istMxRennen } from "./mx";
 import { istLastfrei } from "./lastfrei";
+import { trainierteMinuten, trainingsPuls } from "./messfehler";
+import { zaehltZumUmfang } from "./pistentag";
 import { shiftIsoDate, wochenMontag } from "./time";
+import { STARTWERTE } from "./startwerte";
 
 export type LoadActivity = {
   date: string;
@@ -29,6 +32,9 @@ export type LoadActivity = {
    * lib/lastfrei.ts) — der Typ allein reicht dort nicht.
    */
   title?: string | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts): der Weg und die letzte Runde. Pflicht, damit keine Rechnung sie still weglaesst. */
+  distanceKm: number | null | undefined;
+  garminDetail: unknown;
 };
 
 export type SportBucket = "ride" | "run" | "swim" | "other";
@@ -53,6 +59,8 @@ const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain", "sp
 export const RUN_WORDS = ["run", "lauf", "jog", "trail"];
 const SWIM_WORDS = ["swim", "schwimm", "pool", "open_water"];
 const SKI_WORDS = ["langlauf", "ski"];
+// Garmins "mountaineering" ist Bergsteigen: "mountain" oben meint das Mountainbike.
+const BERGSTEIGEN = "mountaineer";
 
 export function classifySport(type: string): SportBucket {
   const t = type.toLowerCase();
@@ -60,6 +68,7 @@ export function classifySport(type: string): SportBucket {
   // aber die Reihenfolge macht die Absicht sichtbar und schuetzt vor
   // kuenftigen Ergaenzungen, die sich ueberschneiden koennten.
   if (SWIM_WORDS.some((w) => t.includes(w))) return "swim";
+  if (t.includes(BERGSTEIGEN)) return "other";
   if (RIDE_WORDS.some((w) => t.includes(w))) return "ride";
   // Langlauf VOR den Lauf-Woertern: "Skilanglauf" (COROS) und "Langlauf"
   // enthalten "lauf" und waren deshalb Laeufe — mit min/km-Tempo, Lauf-Zonen
@@ -130,7 +139,10 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   // erscheinen im Umfang, nicht in Fitness und Ermuedung (lib/lastfrei.ts).
   if (istLastfrei(activity.type, activity.title)) return 0;
 
-  const hours = activity.durationMin / 60;
+  // Ohne vergessenen Stopp und ohne unmoeglichen Puls (lib/messfehler.ts).
+  const minuten = trainierteMinuten(activity);
+  const puls = trainingsPuls(activity);
+  const hours = minuten / 60;
   const sport = classifySport(activity.type);
   const lthr = lthrFor(sport, settings);
 
@@ -152,11 +164,11 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   if (istMxAufzeichnung(activity.type, activity.title)) {
     // R-49: ein Rennen ist bei gleicher Dauer die hoehere Belastung —
     // Renntempo, Wettkampfdruck, mehr Vollgas-Anteile, Ueberholmanoever.
-    return mxLast(activity.durationMin, activity.rpe, istMxRennen(activity.type, activity.title));
+    return mxLast(minuten, activity.rpe, istMxRennen(activity.type, activity.title));
   }
 
-  if (activity.avgHr && lthr) {
-    const intensity = activity.avgHr / lthr;
+  if (puls && lthr) {
+    const intensity = puls / lthr;
     return hours * intensity * intensity * 100;
   }
   if (activity.rpe != null) {
@@ -173,12 +185,10 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
  * Nachricht und Bild nicht zwei Zahlen fuer dieselbe Einheit nennen.
  */
 export function belastungDerEinheit(
-  e: { date: string; type: string; durationMin: number; avgHr: number | null; rpe?: number | null; title?: string | null },
+  e: LoadActivity,
   settings: PerformanceSettings | null | undefined,
 ): number {
-  return Math.round(
-    activityLoad({ date: e.date, type: e.type, durationMin: e.durationMin, avgHr: e.avgHr, rpe: e.rpe ?? null, title: e.title }, settings ?? null),
-  );
+  return Math.round(activityLoad(e, settings ?? null));
 }
 
 // ── Abschnitt 16.4: zwei Lastdimensionen statt einer ────────────────────────
@@ -204,7 +214,7 @@ export function belastungDerEinheit(
 // ihn ueberschreiben.
 
 /** Mitte des im Dokument genannten Bandes von 50-70 %. */
-export const MSK_FAKTOR_RAD_STANDARD = 0.6;
+export const MSK_FAKTOR_RAD_STANDARD = STARTWERTE.sportProfil.mskAnteilRad;
 
 /**
  * Muskuloskelettales Gewicht je Sportart.
@@ -214,7 +224,7 @@ export const MSK_FAKTOR_RAD_STANDARD = 0.6;
  */
 export function mskFaktor(sport: SportBucket, radFaktor = MSK_FAKTOR_RAD_STANDARD): number {
   if (sport === "ride") return radFaktor;
-  if (sport === "swim") return radFaktor * 0.7;
+  if (sport === "swim") return radFaktor * STARTWERTE.sportProfil.mskSchwimmenZuRad;
   return 1;
 }
 
@@ -309,6 +319,9 @@ export function volumenSprungMskPct(
  * Die laufende Woche zaehlt bis heute. Am Montag ist sie klein, ein Sprung
  * zeigt sich erst, wenn sie die Basis wirklich uebertrifft. Ein Minus ist
  * deshalb kein Befund, solange die Woche laeuft.
+ *
+ * Ein Tag auf der Piste zaehlt nicht mit (R-156): das hier sind Minuten, seine
+ * Last steht ueber den Puls in activityLoad.
  */
 export const SPRUNG_SCHNITT_WOCHEN = 4;
 
@@ -337,8 +350,8 @@ export function wochenSprung(
   const montag = wochenMontag(today);
   const summe = (von: string, bis: string) =>
     activities
-      .filter((a) => a.date >= von && a.date <= bis)
-      .reduce((s, a) => s + a.durationMin * mskFaktor(classifySport(a.type), radFaktor), 0);
+      .filter((a) => a.date >= von && a.date <= bis && zaehltZumUmfang(a))
+      .reduce((s, a) => s + trainierteMinuten(a) * mskFaktor(classifySport(a.type), radFaktor), 0);
   const laufend = summe(montag, today);
   const wochen = Array.from({ length: SPRUNG_SCHNITT_WOCHEN }, (_, i) => {
     const von = shiftIsoDate(montag, -7 * (i + 1));

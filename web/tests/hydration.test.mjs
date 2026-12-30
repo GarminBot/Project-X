@@ -30,7 +30,7 @@ test("Baustein 2: Hitze nur oberhalb 30 Grad und nur anteilig", async (t) => {
   });
 
   await t.test("volle Exposition ist das Vierfache der teilweisen Untergrenze", () => {
-    assert.deepEqual(hitzeZuschlag(34, "voll"), { minMl: 500, maxMl: 1000, label: "ueber 4 h in der Hitze" });
+    assert.deepEqual(hitzeZuschlag(34, "voll"), { minMl: 500, maxMl: 1000, label: "über 4 h in der Hitze" });
   });
 
   await t.test("Buerojob mit klimatisiertem Tag bekommt NICHTS", () => {
@@ -72,7 +72,7 @@ test("Baustein 3: Training nach der Bedingung ZUM Trainingszeitpunkt", async (t)
     const trocken = trainingsZuschlag(60, draussen(28, 30));
     assert.equal(schwuel.minMl, Math.round((750 * (1 + FEUCHTE_AUFSCHLAG)) / 50) * 50);
     assert.equal(trocken.minMl, 750);
-    assert.match(schwuel.label, /schwuel/);
+    assert.match(schwuel.label, /schwül/);
   });
 
   await t.test("hohe Feuchte bei 12 Grad aendert nichts", () => {

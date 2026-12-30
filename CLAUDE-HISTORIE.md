@@ -5497,3 +5497,920 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Gefunden und behoben:** das Bewertungssiegel deckte Lautstärke und Vollbild zu und gleitet jetzt hinter dem Film-Abschnitt durch (`z-20` gegen 21). Dieser schnitt darauf die Punkte von „läuft“ im nächsten Titel ab.
 - **Gemessen:** beide Formate spielen in Edge mit Ton bis zum Ende. Website-Tests 251/251 (zwei neu: Länge der Datei gleich Titel, Siegel unter dem Film), `tsc` ohne Fehler, ESLint 0 Fehler.
 - **Nicht geprüft:** Safari und echte Handys.
+
+## 22.12.2026 — Anzeige «Irgendwas ist immer», 15 Sekunden, mit Higgsfield
+
+- **Auftrag Fynn:** «ich möchte dass du ein 15 sek video ad clip erstellst für sniixx.com … du darfst max 200tokens von higgsfield verwenden», zuerst das Konzept, dann «Passt, Clip bauen». Zum Logo: nur seine Originale (Regel in REGELN.md, Dateien in `marke/logo/`).
+- **Gebaut:** zwei Fassungen (Turnier, kurze Nacht), je mit und ohne Stimme, Konzept, Kennungen und Befehle in `video/IMMER.md`. Drei KI-Filmszenen ohne Menschen, App-Ansichten aus dem Demo-Konto in Remotion, eigene Musik, Stimme «Nora». Eigener Verbrauch rund 107 von 200 Credits.
+- **Falle, nur durch Messen gefunden:** `adelay=<ms>` ohne `:all=1` verzögert in ffmpeg nur den ersten Kanal. Die einkanalige Stimme wurde vorher still auf Stereo gebracht, rechts lagen deshalb alle neun Sätze übereinander bei Sekunde 0. Lautheit und Spitze sahen dabei gut aus. Aufgefallen ist es, weil Whisper den ersten Satz in der Mischung nicht erkannte.
+- **Geprüft:** alle Bilder der Fassungen als Bogen (4 bis 5 je Sekunde), Sätze durch `pruefeText`, Mischung −14 LUFS bei höchstens −1.9 dBTP, beide Kanäle gleich laut, jeder Satz per Whisper an seiner Stelle, die Szenen aus `werkzeug/immer-szenen.mjs` bildgleich neu gebaut, `npx tsc --noEmit` in `video/`.
+- **Nicht verifiziert:** wie es klingt (keine Ohren, nur Messwerte und Whisper) und wie die Anzeige läuft (nicht geschaltet).
+
+### Nachtrag am selben Tag: zweite Fassung
+
+- **Rückmeldung Fynn zur ersten:** «das sieht zu sehr nach ki aus. es dürfen schon auch leute zu sehen sein, oder zumindest teile von menschen. aber so ist das extrem kake. mach nochmal.» Beide Fassungen (Fussball-Flut, Bett auf dem Weg, Krete) sind verworfen und aus dem Repo entfernt, sie stehen noch in der Git-Geschichte.
+- **Neu:** eine Fassung mit neun kurzen Alltagsszenen im Handy-Look (Schuss im Matsch, Flur, Sofa im Treppenhaus, Küche, Niesen, Tippen, drei Laufszenen). App-Karte, Sätze, Musik, Stimme und Schlusskarte blieben, die Taktkarte ist leicht verschoben. Verfahren, Kennungen und Regeln: `video/IMMER.md`. Verbrauch rund 42 Credits, mit der ersten rund 149 von 200.
+- **Fallen:** Das Bildmodell malt bekannte Markenzeichen auf Kleider (auf der Hose in «kick» Bild für Bild übermalt). Zwischenbilder von 24 auf 30 fps reissen schnelle Schuhe auseinander, wenn der Bewegungsfluss nicht stark geglättet ist.
+- **Geprüft:** drei bis vier Bilder je Sekunde als Bogen, an vier Szenen zwölf Bilder am Stück, Mischung −14 LUFS bei höchstens −1.9 dBTP, jeder Satz per Whisper an seiner Stelle, `npx tsc --noEmit` in `video/`, `film.test.mjs` 7 von 8 (1 übersprungen, braucht den Website-Export), `fotoSperre.test.mjs` 17 von 17.
+- **Nicht verifiziert:** der Klang (nur gemessen) und die Wirkung (nicht geschaltet).
+
+## 22.12.2026 — Website: Besuche werden wirklich gezählt
+
+- **Frage Fynn:** ob ich eine Handy-App wie Google Analytics für die Website baue oder ob das schon über Google geht. Danach: «Nur messung».
+- **Befund:** Vercel Web Analytics ist im Projekt `marketing_sniixx` seit September eingeschaltet, aber das Zählskript war nur in der App eingebaut. Auf sniixx.com: 0 Aufrufe seit dem 15.09. Die Fusszeile sagte trotzdem «misst nur, ob jemand kommt», und M7 in AUFTRAG-MARKETING-SEITE.md hatte die Messung schon entschieden. App im selben Weg gelesen: 1'528 Aufrufe in 30 Tagen, rund 13 Besucher am Tag (Vercel zählt je Tag neu, die Summe ist keine Personenzahl).
+- **Per Rückfrage entschieden (nicht neu aufrollen):** alle zählen, «Nicht merken» schaltet es ab. Die Regel vom 18.10. verlangte für ein Analytics-Skript eine echte Einwilligung; mein erster Vorschlag hatte sie übersehen. Neue Fassung mit Bedingungen in REGELN.md beim Hinweis.
+- **Gebaut:** `site/public/bewegung.js` Punkt 8 lädt `/_vercel/insights/script.js`, ausser nach «Nicht merken». **Falle:** Vercels Skript sendet die ganze Adresse, also auch `gclid`, `fbclid` und Einladungscodes; `beforeSend` lässt nur Pfad und `utm_…` durch. Die Erklärung im Kopf der Datei liegt jetzt in `site/README.md` (7-KB-Grenze, 6'942 Bytes). Hinweis, /ueber («kein Werbe-Tracker»), FAQ und Datenschutzerklärung nennen das Zählen; der Stand bleibt beim 23.11.2026 (Präzisierung, Vercel Web Analytics stand schon da).
+- **Geprüft:** Website-Suite 241 von 241 mit Export, `tsc` in beiden Projekten, Lint 0 Fehler. App gezielt per Pflicht-grep 36 Dateien, 482 Tests: 0 rot (vier erst, als lokal ein `ENCRYPTION_KEY` gesetzt war), 11 übersprungen (Marketing-Renderer ohne Playwright). Der gebaute Export im Browser mit Vercels echtem Skript und abgefangenem Versand: vor der Antwort und nach «Verstanden» je ein Aufruf mit gekürzter Adresse, nach «Nicht merken» keiner, kein Cookie, im lokalen Speicher nur `sx_hinweis`. Gegenproben (Abschalten entfernt, ganze Adresse, fremdes Skript) je rot. Banner bei 320, 390 und 1440 px angesehen.
+- **Nicht rechtlich geprüft:** ob Information und Ablehnung auch für Besucher aus der EU reichen.
+
+## 22.12.2026 — Garmin offiziell (Garmin Connect Developer Program)
+
+Fynn: «ich hab jetzt zugriff auf das garmin developer program. wie muss ich jetzt weitermachen, um nicht über unsere inoffizielle schnittstelle zu agieren sondern über die api?», dann: «nachher soll es 100mal besser sein wie heute und keine fehler mehr passieren wenn ich ein training auf die uhr schicken will» und «jetzt kannst du loslegen mit dem bauen». Auf die Frage, ob das Passwort-Login abgeschaltet und die Datenschutzerklärung angepasst werden soll: «Noch nicht».
+
+- **Gebaut:** offizielle Verbindung (OAuth mit PKCE), Empfang der Lieferungen über einen Eingang in der Datenbank (Migration `0127_garmin_push_eingang`), Verlauf der letzten 60 Tage, Auswertung der Originaldatei der Uhr (Runden, Zonen, Strecke, Sätze, Verlauf, Schwellen), Trainings über die offizielle Schnittstelle auf die Uhr, Verbindungsseite. Ohne die Schlüssel in Vercel bleibt alles wie bisher. Regeln: REGELN.md «Garmin hat seit dem 22.12.2026 zwei Wege», Einrichten: DEPLOYMENT.md 8.
+- **Befund einer unabhängigen Gegenprüfung: zehn Fehler, alle behoben.** Drei davon stecken auch im alten Weg und damit bis zum Merge in der laufenden App: ein Training doppelt auf der Uhr (Lauf stirbt zwischen Einplanen und Speichern), gar keines mehr, obwohl «Auf der Uhr» dasteht (Lauf stirbt nach dem Löschen des alten), oder am falschen Tag (Athlet verschiebt, während der Sammel-Push läuft). Die übrigen sieben: ältere Lieferung nach neuerer, von Hand erfasste Einheit ohne `activityId`, pauschale Ablehnung als «schon gelöscht» gedeutet, Aufzeichnung nach einem Datenbankaussetzer verloren, geschwommene Pause doppelt, Wechsel des Garmin-Kontos ohne Abmelden, Token-Erneuerung nach dem Trennen (betraf alle Anbieter).
+- **Geprüft:** volle Suite (lokale Postgres, vier Teile gleichzeitig, 12 Minuten): 7'865 Tests, 7'849 grün, 0 rot, 16 übersprungen. Danach `main` zusammengeführt (nur Website und Datenschutztext) und die betroffenen 296 Tests wiederholt, alle grün. Gegenprobe der neuen Tests am Stand davor: rot, wo sie einen Fehler festhalten. `npx tsc --noEmit` ohne Fehler, ESLint 0 Fehler, `npx next build` gelungen. Verbindungsseite mit fünf Beispielkonten lokal geladen, drei davon im Browser in Handybreite angesehen.
+- **Nicht verifiziert:** alles gegen das echte Garmin (nur ein nachgestellter Server; es gab noch keine Client ID), eine echte Uhr, ob Garmin den Verlauf für unsere Client ID freigeschaltet hat, ob Garmins Vorgaben zur Nennung des Gerätenamens («Garmin [Modell]») erfüllt sind. Wiederholt Garmin eine ältere fertig gewertete Nacht nach einer berichtigten, gilt die zuletzt eingetroffene: die Lieferung trägt nichts, woran sich die Reihenfolge erkennen liesse.
+- **Offen bei Fynn:** Migration 0127 in Produktion (danach erst der Code), App im Garmin-Portal, drei Werte in Vercel, Endpunkte; ob und wann das Passwort-Login fällt und die Datenschutzerklärung nachzieht.
+- **Live seit dem 22.12.2026, 23:04 Uhr** (Commit `2111bd8`): Migration 0127 von Fynn in Supabase ausgeführt, die drei Werte in Vercel und die Endpunkte bei Garmin von ihm eingetragen. Fynn hat sein Konto um 23:31 Uhr offiziell verbunden.
+- **Zwei Befunde an der ersten echten Einheit, beide behoben:** (1) Die Originaldatei der Uhr kam nicht (HTTP 400, „Authorization header not found“): der Abruf schickte das Zugangs-Token des Athleten nicht mit, und die App gab die Datei nach einer einzigen Absage auf. Die nachgestellte Gegenstelle in den Tests hatte das Token nie verlangt; jetzt tut sie es. (2) Garmin gibt unserem Zugang keinen Verlauf (412, `HISTORICAL_DATA_EXPORT`): die App fragt nicht mehr danach und verspricht nach dem Verbinden keine 60 Tage mehr. Fynn: „das mit den 60 tagen lassen wir mal“.
+
+## 22.12.2026 — Der Coach vergisst nichts mehr (Zweig `merken`)
+
+Fynn: «ich denke, unser model […] ist zu dum, nicht das modell selber sondern wir machen es dumm. heute hat es bei kjetil ein kraftraining nach dem motocross nohc hineingetan», nach der Analyse: «alle punkte bauen. er soll nie mehr etwas einfach so vergessen. auch wenn jemand gesagt hat, fass dich kürzer, solll kein token limit herschen, sondern einfach eine mitteilung an den bot».
+
+- **Ursachen:** Kraft nach dem Motocross war im Code erlaubt (ein Fahrtag zählte nicht als Reiz für die Beine). Was im Chat abgemacht wurde, sah der Neuaufbau nie, und nach vier Tagen auch der Chat nicht mehr. Alte Vorgaben standen neben neuen. Krankheitszeichen verfielen nach zwei bis drei Tagen. Der Neuaufbau schickte jedem das ganze Regelwerk aller Sportarten.
+- **Gebaut:** Kraft und Fahrtag getrennt (`lib/kraftAbstand.ts`, `streicheKraftAmFahrtagImPlan`); `festeRegeln` und `makroplan` im Wochenskelett, auf allen Schreibwegen geprüft und auf /plan sichtbar; im Chat Gesetztes ist 14 Tage geschützt, der Schutz kommt erst nach den Nachprüfungen (`schutzZuletzt`); Krankheit offen bis zur Entwarnung; täglicher Merk-Lauf, «[ersetzt am …]», Chat der letzten vier Tage im Neuaufbau, `search_chat`; `planAuswahl`/`blockRegeln`; `merkeLaengenWunsch`. Keine Migration (alles in bestehendem JSONB). Regeln in REGELN.md.
+- **Modellprobe (Chat, 15 echte Fälle, nur gelesen, nur der erste Zug, je drei Läufe):** «Nach mx kein Krafttraining» gespeichert 0/3 → 3/3, «wieder fit» eingetragen 0/3 → 3/3, Wochenplan gespeichert 2/3 → 3/3, Planänderung ausgeführt 2/3 → 3/3, keine Unterarm-Übungen 1/3 → 2/3, der Rest gleich. Die Probe fand zwei eigene Fehler: der Satz «Fuer heute ist noch nichts eingetragen» liess das Modell den alten Husten fortschreiben, und «er will kuerzere Antworten» am Zugende hielt es für seine Bitte. Beide Sätze sind umgeschrieben und nochmals geprüft (0/6 und 0/9).
+- **Neuaufbau mit echten Daten (nur gelesen, fünf Konten):** beim MX-Konto an keinem der sechs Fahrtage Kraft, vorher am 22. und 23.12. Beim Konto mit offenem Husten plante das Modell trotz Trainingsstopp im Kontext Antritte auf morgen und Schwelle auf den übernächsten Tag: ein Satz im Kontext reicht nicht. Daraus wurde `lib/krankheitSperre.ts` (Auftrag, Zweitversuch, Durchsetzung vor dem Schreiben).
+- **Grössen:** Regelwerk der Planung 33 bis 50 % kürzer (293'826 → 146'757 bis 196'036 Zeichen). Der Chat ist NICHT kleiner: Eingabe rund +1.7 % (neue Werkzeugfelder wiegen den kürzeren System-Prompt auf).
+- **Zwei Regeln gegeneinander:** Beim kranken Konto plante das Modell von sich aus Ruhe, und die Prüfung der vereinbarten Ruhetage schickte es dafür in den Zweitversuch. Im Trainingsstopp ist Ruhe jetzt kein Verstoss, in der Krankheitswoche zu wenig Makroplan auch nicht. Lehre: eine neue Sperre braucht einen Blick auf jede Prüfung, die das Gegenteil verlangt.
+- **Geprüft:** volle Suite lokal (vier Gruppen gleichzeitig, 70 Minuten auf dem ausgelasteten Rechner): 7'986 Tests, 33 rot, alle geklärt (29 ohne lokale Migration 0127, ein Wächter am Kontextende, einer über Mitternacht, zwei Zeitgrenzen). Danach `main` zusammengeführt und 112 Dateien wiederholt. `probezeitNachricht` reisst auf einem überlasteten Rechner die Frist von 10 Sekunden je Takt (`TAKT_FRIST_MS`), mit längerer Frist grün. `npx tsc --noEmit` ohne Fehler, /plan bei 320, 390 und 1440 px angesehen.
+- **Für das nächste Mal:** Marketing-Tests warten alle auf dieselbe Sperre in der Datenbank. In einer eigenen Gruppe mit `--test-concurrency=1` blockieren sie die übrigen nicht. Nach einem Merge zuerst `npm install` und `npm run db:migrate` im Arbeitsordner.
+- **Bewusste Grenze:** zwischen zwei Neuaufbauten streicht der Code bei einer Krankheit nichts von selbst. Ob eine Abmachung überhaupt gespeichert wird, hängt weiter am Modell; der tägliche Merk-Lauf fängt nur einen Teil auf.
+
+## 23.12.2026 — Strava lehnt zum zweiten Mal ab, die Website verspricht Strava nicht mehr als Weg (Zweig `strava-plaetze`)
+
+- **Anlass:** zweite Absage auf mehr Plätze (Standardtext), 10 von 10 belegt. Vorgeschlagen waren zwei Schritte (Plätze abgelaufener Konten freigeben, Website richtigstellen); Fynn: „Nur die Website“. An Konten und Verbindungen wurde nichts geändert.
+- **Befund:** Die Website schickte neue Athleten zu Strava („reicht das als Weg für deine Trainings“, als Ausweg bei einer Garmin-Sperre, für ältere Polar-Einheiten, ohne Uhr), obwohl in der App kein Knopf mehr da ist.
+- **Geändert:** `site/content/geraete.md` (Tabelle, eigener Abschnitt „Strava — begrenzte Plätze“, Seitentitel), FAQ, Schritt 1 und die Zeile „Funktioniert mit“ auf der Startseite, drei Wissensartikel, die Grafik „Datenfluss“. Die Folge kommt aus `web/lib/geraeteStand.ts`: Strava steht dort jetzt hinter MyWhoosh, darum auch die Tabelle in `web/content/landing.md`.
+- **Nebenbei richtiggestellt:** der FTP-Artikel nannte Intervals.icu als Quelle für Fahrten; Sniixx schickt dorthin nur geplante Einheiten.
+- **Bewusst so gelassen:** der Launch-Film und ein Bildschirmfoto zeigen Strava weiter (für Verbundene stimmt es, eingebrannt).
+
+## 23.12.2026 — Strava hart getrennt: nur Anzeige und eine Zeile, gelöscht nach sieben Tagen (Zweig `strava-trennen`)
+
+Fynn, auf den Text von athletedata zu Strava: «wir machen es genau so», dazu «auch soll die ki sagen können, wenn zwar eine einheit gekommen ist über strava sie aber logischerweise nichts sieht, dass man etwas anderes einstellen muss», und auf die Frage nach dem Löschen: «Ja, nach 7 Tagen löschen». Ersetzt sein «Behalten» vom 10.12.
+
+- **Gebaut:** jede lesende Abfrage auf `activities` lässt Strava weg (`OHNE_STRAVA`), ein einziger Leseweg für die Anzeige auf /analytics, einer für die Zeile in der Beschreibung. Der Abruf holt nur noch zehn Felder, `loescheAlteStravaEinheiten` löscht im Takt für alle Konten. Weg sind Segmente, Ausrüstung, Zonen und Strecken von Strava, die Live-Werkzeuge (`get_strava_…`) und die Rückmeldung über den Strava-Webhook. `stravaKontextZeile` sagt dem Coach, dass er Strava nicht sieht und welche Wege bleiben. Datenschutzerklärung, Offenlegung, AGB, Website und Anleitungen nachgezogen. Keine Migration; `strava_segments` und `gesamt_min` bleiben als leere Spalten bis zu einem späteren Drop.
+- **Gemessen in Produktion (nur gelesen, vorher):** 901 Strava-Einheiten, 857 älter als sieben Tage, 144 an Tagen, an denen nur Strava lieferte, 11 mit Belastung oder Gefühl. Drei Konten haben nur Strava, keines davon zahlt.
+- **Bei der Sichtprüfung gefunden:** /verbindungen sagte bei einem Konto mit nur Strava «liefert deine Daten» und «Abruf alle paar Minuten». Beides stimmte nicht mehr. Der Aufklapper «Zeile in der Beschreibung» blieb beim Laden und bei einem Fehler stumm.
+- **Modellprobe (lokal, drei Wegwerfkonten, je echte Strava-Zeile mit auffälligem Titel):** bei nur Strava, Strava neben Garmin und ohne Strava sagt der Coach, dass er Strava nicht sieht, nennt den passenden Weg (Chat, Uhr, Peloton über Garmin Connect) und trägt den erzählten Lauf mit `log_training` ein. Kein Titel und kein Wert aus Strava kam in einer Antwort vor.
+- **Eigener Fehler:** die erste Fassung von `tests/stravaGrenze.test.mjs` löschte in der gemeinsamen lokalen Datenbank die alten Strava-Zeilen aller Konten, während eine andere Session ihre Suite laufen liess. Dort wurde kein Strava-Test rot, der Test ist jetzt auf seine Konten begrenzt. Lehre: ein Test, der eine Funktion «für alle Konten» ruft, braucht eine Begrenzung.
+- **Bewusst so:** alte Chat-Nachrichten, die auf Strava beruhen, bleiben im Verlauf. Der Launch-Film zeigt Strava weiter.
+- **Nicht verifiziert:** der Umweg Peloton → Garmin Connect → Sniixx mit einem echten Konto, und ob Strava den neuen Antrag bewilligt.
+
+## 23.12.2026 — Stabilisierung nach dem Audit, Phase 1 (Zweig `stabil`)
+
+Fynn: Auftrag «Stabilisierung nach Audit 22.12.2026» («Der Coach verhält sich bei jedem Athleten gleich verlässlich») und ein zweiter, «Gespräch und Glaubwürdigkeit», der darauf aufbaut. Gebaut ist Phase 1 des ersten: seine R-107 bis R-113, R-119, R-123 (nur der Filter) und Validator 21 bis 26. Im Repo heissen seine Nummern ab R-69 um 13 höher (Zuordnung: REGELN.md und Abschnitt 0.8 im Trainingsdokument).
+
+- **Gebaut:** ein Prüfweg für jede Planänderung mit Rangfolge, Ablehnung samt Varianten und Protokoll (`lib/planAenderung.ts`, `planAenderungNetz.ts`, `planProtokoll.ts`, Tabelle `plan_aenderungen`, Migration 0128); eine Nachricht am Tag über Änderungen, die ohne den Athleten geschahen; Krankheit als Zustand mit seiner Freigabe und gestuftem Wiedereinstieg; Rückfall, Sperrliste je Region und Wiederaufbau in Stufen nach einer Beschwerde; Zielwerte nur in Grössen, die er am Gerät sieht; Schwellentempo aus dem Test ÷ 0.95 und eine Prüfung neuer Werte; eine Auswertung pro Einheit; Filter für interne Namen; Wetter in Fahrenheit richtig umgerechnet. Startwerte in `lib/startwerte.ts`, Regeln in REGELN.md, Stand je Regel in `web/docs/REGEL-ABDECKUNG.md`.
+- **Fehler, die erst die Messung zeigte:** Garmins Wetter kam in Fahrenheit, tiefe Werte galten als Celsius (im Dezember rund 34 Einheiten mit 26 bis 39 «Grad»). Das Schwellentempo rechnete mit dem Faktor für den Puls. Ein Trockenlauf der Sperren gegen echte Pläne (nur gelesen) fand, dass bei offener Krankheit eine Schwelle und ein VO2max stehen blieben, weil die Sperre nur bis zum frühesten möglichen Tag reichte.
+- **Fallen:** `--test-force-exit` spart je Datenbank-Datei rund 30 Sekunden, bricht aber Testdateien ab, die nach dem ersten `test()` noch `await import()` machen (31 Dateien, zum Beispiel `kiEinstieg`): für die Abschluss-Suite nie benutzen. Ein zweiter Worktree mit einer Junction auf `node_modules` friert den Stand für lange Läufe ein, während man weiterarbeitet; beim Aufräumen zuerst nur die Junction entfernen.
+- **Unabhängige Prüfung, 18 Funde, alle behoben** (zwei Prüfer, je ein Teilgebiet; zu jedem Fund ein Test, Gegenprobe rot). Die schweren: Krankheit endete nach 60 Tagen von selbst, ein Rückfall vor der Freigabe galt als neue Krankheit, nach einem Spaziergang am Morgen blieb das VO2max am Abend trotz Fieber stehen, ein Tempo nur im Titel galt als locker. Bei Dubletten ging die gemessene Leistung verloren, und jemand mit Leistungsmesser hätte keine Watt mehr bekommen. Der Hinweis «Schwelle zu langsam» widersprach je nach Rundung dem Test, aus dem die Schwelle stammt. Nach einem Fehlstart blieb die richtige Einheit ohne Rückmeldung. Wochenkilometer wurden über Sportarten addiert.
+- **Geänderte bestehende Tests** (die Regel hat sich mit dem Auftrag geändert): `feldtest`, `internesWissen`, `phasenBehauptung`, `speicherBehauptung`, `einrichtenAbschluss`, `krankheitSperre`, `krankheitZustand`, `krankheitOffen` (60 Tage), `wochenKalender` (Kilometer je Sportart). Dazu `verabredungPlanung`: der Anker-Wächter zählte die gelesenen Listen auf, jetzt prüft er nur noch, dass der Stand unmittelbar davor steht.
+- **Strava-Trennung vom selben Tag eingemischt:** Die zwei neuen Abfragen der Auswertungsreife lasen `activities` direkt und damit auch Strava. Sie stehen jetzt in `lib/repo.ts` hinter `OHNE_STRAVA`, gefunden hat es `tests/stravaGrenze.test.mjs` und das Nachlesen beim Einmischen. Lehre: nach dem Einmischen eines Entscheids die eigenen neuen Abfragen gegen dessen Regel halten, nicht nur die Konflikte lösen.
+- **Der erste Vorschau-Build scheiterte, bei grüner Suite:** Der Verkleinerer setzte einen Backtick aus `lib/ausgabeFilter.ts` ungeschützt in ein Muster ein («Unexpected token '{'» in `web_lib_…js`). Gefunden ohne lokalen Build, indem jede geänderte Datei einzeln verkleinert und geprüft wurde (20 Sekunden). Behoben, dazu `tests/verkleinert.test.mjs`.
+- **Sichtprüfung mit einem eigenen Wegwerfkonto (krank gemeldet, Laufen und Rad), Handy hell und Laptop dunkel:** Der Krankheitshinweis auf /plan und die Kachel «Woche» stimmen. Sie zeigte zwei Lücken, die 8'174 Tests nicht sahen: Die Kachel «Distanz» der letzten 7 Tage und die Balken auf /analytics zählten Lauf- und Radkilometer zusammen, und der Standardplan legte eine Schwelle und ein VO2max in den Plan eines krank gemeldeten Kontos. Beides behoben (`mitGesundheitsSperren`, `mitSumme`), Gegenproben rot. Geänderter Test: `sportReihenfolge` sucht die Geschwindigkeits-Kachel jetzt am vollen Namen, weil «Distanz Rad» davor steht.
+- **Nicht verifiziert:** kein Lauf mit einem echten Modell, also nicht, ob der Coach die Ablehnung einer Änderung samt Varianten gut erklärt und ein Symptom aus dem Gespräch immer erfasst. Dass die zweite Quelle in Produktion innert 40 Minuten kommt, ist nur aus alten Zeitstempeln gerechnet (12 bis 22 Minuten).
+- **Freigabe:** Fynn am 23.12. abends: «Ja, spiel alle drei ein und schalte Phase 1 live und mach nachher weiter». Migration 0128 ist seither in Produktion, zusammen mit 0129 und 0130 für die Pakete danach (alle drei fügen nur Spalten und eine Tabelle hinzu).
+- **Eine Sorge, die sich nicht bestätigte:** Einheiten ohne Distanz und Puls bekommen keine Nachricht (seine R-140). In 60 Tagen traf das 47 Einheiten, alle von Hand eingetragen, und für Handeinträge gab es auch vorher keine. Von einem Gerät kam keine einzige.
+- **`mcpNutzungLog` wackelte unter Last:** Der Test zählte jede Zeile, die über `console.error` kam, und Node schreibt seine Warnung zum Modultyp auf demselben Weg. Fiel sie ins Messfenster, waren es zwei statt einer. Er lässt Nodes eigene Warnungen jetzt weg, alles andere zählt weiter.
+- **Offen, bei Fynn:** Die Startwerte in `lib/startwerte.ts`. Alte Temperaturen in Produktion (rund 34 Zeilen) deutet der Code beim Lesen richtig, umgeschrieben sind sie nicht. In 15 alten Foto-Nachrichten steht der Portionshinweis weiter im Verlauf. Phase 2 und 3 und die neun Pakete des zweiten Auftrags sind nicht begonnen.
+
+## 23.12.2026 — Gespräch und Glaubwürdigkeit, Pakete 4, 6 und 9 (Zweig `gespraech`, baut auf `stabil` auf)
+
+Fynn: Auftrag «Gespräch und Glaubwürdigkeit» mit neun Paketen, «dieser baut auf dem bisherigen auf», und «mach in der zwischenzeit schonmal weiter», während Phase 1 noch getestet wurde. Reihenfolge laut Auftrag: zuerst Paket 4 (Morgenbericht), 6 (Werte und Zitate) und 9 (Datenhygiene und Texte). Seine R-130, R-133, R-134, R-140 und R-141 heissen im Repo R-143, R-146, R-147, R-153 und R-154.
+
+- **Paket 4, der Morgenbericht wartet auf die ganze Nacht (R-143):** Eine Teilnacht gilt überall als keine Nacht (`lib/nachtLage.ts`): keine Bereitschaft, kein Alarm, kein Plan-Eingriff daraus. «Uhr nicht getragen» im Chat zählt sofort (`lib/nachtMeldung.ts`). Die späteste Zeit ist je Athlet einstellbar (Migration 0129, ohne Wert 11:00). Fehlt die Nacht dann noch, sagt der Bericht das in einem Satz und urteilt nicht; kommt sie später, folgen die Werte einmal nach (`lib/nachtNachreichen.ts`).
+- **Paket 6, kein Wert ohne den Athleten (R-146, R-147, R-130):** Jede Zahl vor dem Speichern gegen seine Worte (`lib/wertBeleg.ts`), Herkunft an jedem RPE (Migration 0130) und an jeder Schmerzangabe, eine neutrale Rückfrage mit Skala, wenn die Anstrengung nicht zum Puls passt.
+- **Paket 9, Zählungen und Namen (R-153, R-154):** «Tage in Folge» rechnet der Code (`lib/inFolge.ts`), jede Einheit im Kontext trägt ihren Wochentag, der Name des Coachs steht in jedem Auftrag. Kilometer je Sportart, Temperatur nur vom Wetterdienst, zu kurze Aufzeichnungen, doppelter Import, Portionshinweis und Ausfalltexte waren schon in Phase 1.
+- **Eine gemeinsame Prüfung für Behauptungen über den Athleten** (`lib/aussagenPruefung.ts`): «du hast gesagt», eine Serie, die es nicht gab, und eine Dauer, die am genannten Tag nicht stimmt. Sie läuft in beiden Chats und in jeder ungefragten Nachricht: einmal neu schreiben, sonst Satz weg, im schon gestreamten Web-Text eine Korrektur darunter.
+- **Gemessen an echten Coach-Nachrichten (95 Tage, nur gelesen, ohne Strava):** 3553 Nachrichten, sechs falsche Behauptungen, darunter alle drei aus dem Auftrag («Schmerz 3/10», «93 Min Longrun am Sonntag», «12 Tage in Folge»). Die erste Fassung meldete zwölf Zitate, neun davon zu Unrecht. Garmin in den letzten 45 Tagen: alle 257 Nächte mit Nachtende am richtigen Tag.
+- **RPE-Import geklärt:** Garmin liefert Zehnerschritte, seit dem 15.11.2026 rechnet der Import richtig um. Im heutigen Trend steckt kein falscher Wert mehr. Eine alte Einheit (21.07.2026) trägt noch eine 10 bei lockerem Puls.
+- **Fehler, die erst die Gegenproben zeigten:** 86 Fehler einzeln eingebaut und geschaut, ob ein Test rot wird. 13 blieben zuerst unbemerkt, für alle gibt es jetzt einen Test: unter anderem die Rückfrage auf WhatsApp und im Web, der erste Schwellenreiz mit unbestätigter 10, «Uhr nicht getragen» in beiden Chats. Dabei fiel auf, dass `checkHealthAlerts` ohne mitgegebenen Zustand mit dem Zürcher Tag rechnete statt mit dem des Athleten; er nimmt jetzt denselben Zustand wie alle.
+- **Fallen:** Der neue Wochentag in der Kontextzeile («- Mi 2026-12-23: …») machte einen bestehenden Test hohl: er suchte die Zeile am Anfang «- 2026-», fand nichts und blieb grün. Wer ein Format im Kontext ändert, sucht in `web/tests` nach dem alten Zeilenanfang und verlangt dort zuerst, dass die Zeile da ist. Gegenproben im Speicher (ein Lader, der den Fehler beim Laden einsetzt) lassen die Dateien unberührt und laufen nebeneinander. Zwei gleichzeitige Läufe derselben Testdatei brauchen eigene Chat-Nummern, sonst landet eine Telegram-Nachricht beim Konto des anderen Laufs.
+- **Selbstdurchsicht vor dem Commit:** Die Prüfung der Einheiten hätte in fünf Fällen zu Unrecht angeschlagen oder falsch gezählt: beim kommenden Wochentag, der so im Plan steht, bei einem Teil der Einheit («3 km im Tempo»), bei «fünf Tage ohne Training», bei Athleten in einer anderen Zeitzone und bei zwei Quellen derselben Einheit. Alle fünf behoben, mit 14 weiteren Gegenproben (alle rot).
+- **Geänderte bestehende Tests:** `rohwerte` (der Wächter kennt zusätzlich `OHNE_NACHT_ZEILE`), `essAbsicht` (zwei Verdrahtungs-Muster erlauben einen Parameter mehr), `ausgabeFilter` (ein Verdrahtungs-Muster erlaubt eine Prüfung mehr), `coachStilGleichheit` (Erlaubnisliste um `lib/healthAlert.ts`, nur für den Namen), `phasenBehauptung` und `speicherBehauptung` (beide verglichen eine Codezeile wörtlich, jetzt mit der neunten Prüfung; `speicherBehauptung` prüft nur noch, dass sein eigener Anlass die Runde öffnet). In `coachStilKanaele`, `garminLesen`, `neuErzeugen`, `zweitmeinung` und `whatsappFluss` kam nur etwas dazu.
+- **Geprüft:** volle Suite (alle 669 Dateien, 8430 Tests). Zwei waren im Lauf rot und sind geklärt: `speicherBehauptung` verglich eine Codezeile wörtlich, `wettkampfAbsage` bekam unter Last keine Verbindung zur lokalen Datenbank; einzeln beide grün (35 von 35, 9 von 9). 110 Gegenproben, alle rot, zwei davon erst nach je einem neuen Test. `tsc` sauber, ESLint über 37 Dateien ohne Fehler, Website-Tests grün. Ansicht der Skala und der Einstellung auf dem Handy (hell) und dem Laptop (dunkel).
+- **Nicht verifiziert:** kein Lauf mit einem echten Modell, also nicht, wie der Coach nach einer abgelehnten Zahl fragt. Ob ein Foto Essen zeigt, erkennt weiterhin nur das Modell.
+- **Offen, bei Fynn:** Alte RPE-Werte bereinigen nur mit seinem Ja. Die Pakete 1 und 5 folgen, 2, 3, 7 und 8 sind nicht begonnen.
+
+## 23./24.12.2026 — Garmin offiziell: alle Datenarten, Strecken, Quellennennung, Koppeltraining, Texte (Zweige `garmin-warteschlange`, `garmin-voll`, `garmin-koppel`, `garmin-texte`)
+
+Fynn: «du hast ja die offiziellen garmin dokumente gelesen also sollten alle zukünftigen trainings daten etc.pp richtig angkommen und eingeordnet werden. oder nicht? wenn nicht. mach das zuerst. dann schicken wir eine nachricht an alle welche mit der inoffiziellen schnittstelle verbunden sind … ich möchte dass du nicht nur das notwendigste implementierst, sonder komplett alles.»
+
+- **Befunde am Empfang, alle behoben:** Der Eingang reservierte mit einem Griff mehrere Lieferungen statt einer (`in` statt `=` in der Unterabfrage; live `f7a705e1`). Zonenminuten zählten Messpunkte statt Zeit, bei Uhren mit unregelmässiger Aufzeichnung also falsch (auch bei COROS). Einheiten aus Programmen ohne Garmin-Uhr (TCX, GPX) wurden verworfen.
+- **Gebaut (live `d4ef5a6f`):** Blutdruck, Nickerchen, Hauttemperatur, Sauerstoff, Atmung, Momentaufnahmen, Essen, Trinken, Tagesverlauf und von der Uhr Erkanntes, abgelegt ohne Migration in `garmin_metrics.payload` (`tag`, `verlauf`). Zyklus und Schwangerschaft nur mit Einwilligung, sonst vor dem Speichern verworfen. Strecke eines Wettkampfs und Spur einer Einheit auf die Uhr und wieder weg. Schwimmstil, Hilfsmittel, Abgangszeiten, Trittfrequenz und Yoga-Haltungen im Uhr-Training. «Garmin [Modell]» bei den Zahlen, in Bildern, Export, PDF, KI-Apps und als Zeile unter Coach-Nachrichten mit Messwerten (`[[quelle: …]]`).
+- **Koppeltraining (`lib/uhr/koppel.ts`):** Rad mit Koppellauf oder Kraft mit Ausfahrt lag bisher ganz unter einer Sportart auf der Uhr. Jetzt trägt jeder Schritt seine Sportart, im Plan und auf Uhren, die das annehmen; sonst bleibt es bei einer Sportart mit benannten Teilen.
+- **Neu verbinden nur noch über Garmin selbst:** Das Passwortfeld ist für neue Verbindungen weg, bestehende laufen vorerst weiter. Wer aus der Einrichtung zum Verbinden kommt, landet nach der Anmeldung wieder dort; vorher trug nur das Passwort-Formular diesen Rückweg weiter, bei allen Anbietern.
+- **Ergänzt:** Höhenprofil im Verlauf einer Einheit (und damit wieder im Bild) und der letzte Lauf neben der VO2max kommen jetzt auch über den offiziellen Weg.
+- **Texte (Fynns Ja: «mach über nacht alles fertig.»):** Datenschutzerklärung und Website beschreiben den offiziellen Weg. Die Geräte-Seite nennt nur, was heute ankommt: Blutdruck, Hauttemperatur, Sauerstoff, Atmung, Essen, Trinken und Zyklus stehen erst dort, wenn die Endpunkte an sind.
+- **Nach der Anmeldung ans Ziel (`lib/anmeldeZiel.ts`):** Der Knopf «Garmin umstellen» in der Nachricht öffnet oft den Browser von Telegram, und dort ist man nicht angemeldet. Nach der Anmeldung stand man bisher auf der Startseite, jetzt bei der offenen Garmin-Karte. Im Browser gegen eine Attrappe des Anmeldedienstes durchgespielt, sieben Fälle: zweiter Faktor, falsches Passwort, fremde Adressen, abgelaufene Sitzung und fehlende Einwilligung gehören dazu. Der erste Entwurf sprang direkt ans Ziel und liess damit die Einwilligung aus, darum führt der Weg über `/einwilligung`. Mit Google geht es weiter auf die Startseite.
+- **Eingeplante Nachrichten bei blockiertem Bot:** Beim Nachprüfen, ob die Nachricht alle sechs Konten erreicht, fiel auf: Scheitert das Senden, schrieb jeder weitere Lauf den Text noch einmal in den Chat, alle zehn Minuten und ohne Ende. Passiert ist das nie (17 Nachrichten bis heute, alle angekommen). Jetzt steht er einmal da, und nach einem Tag ist Schluss.
+- **Die Probe mit dem echten Modell fand, was alle Tests übersahen:** «15 Min Koppellauf und 5 Min austraben» endete wieder als Rad mit Watt, und 40 lockere Minuten standen als Einlaufen da. Beides stellt der Code richtig.
+- **Bei der Sichtprüfung gefunden:** rohe Marken in Coach-Nachrichten auf der Startseite, überlagerte Beschriftung auf der Tagesachse, interne Regelnummern in den Rechnern. Alles alte Fehler, alle weg.
+- **Geprüft:** volle Suite auf dem Stand vor dem Aufsetzen auf die Gesprächs-Pakete (8347 Tests, drei rot, alle drei einzeln grün: zwei Zeitfehler unter Last, `bestaetigungE2E` an der eigenen Netzsperre). Auf dem fertigen Stand die 173 betroffenen Testdateien (2127 Tests) und die 16 zum Rückweg (187 Tests), alle grün, dazu `tsc`, ESLint und die Website-Tests (192 grün, 50 brauchen einen Build).
+- **Nicht verifiziert:** Runden, Zonen, Strecke und Sätze an einer echten Datei der Uhr (seit dem Livegang kam noch keine Einheit), die neuen Gesundheitsarten am echten Garmin (die Endpunkte sind noch aus), Strecken auf einer echten Uhr, zwei Sportarten auf einer echten Uhr.
+- **Bewusst so:** `activityDetails` bleibt aus, weil die Originaldatei der Uhr dasselbe genauer liefert. Welche Uhren zwei Sportarten annehmen, steht als feste Liste im Code (`lib/uhr/garminGeraete.ts`), ein unbekanntes Gerät heisst nein. Gespeicherte alte Koppelstrukturen werden nicht neu gebaut.
+- **Wartet auf Fynn:** die neuen Endpunkte einschalten (DEPLOYMENT.md, Abschnitt 8). Die Nachricht an die sechs Konten mit Passwort-Verbindung ist für Montag, 28.12.2026, 10 Uhr vorgesehen (`.local/garmin-umstellung/nachricht.mjs`), Frist 15. Januar. Der alte Weg fällt danach weg, vorbereitet im Zweig `garmin-ohne-passwort`.
+- **Lehren:** Ein nachgebauter Server prüft nur, was man in ihn hineingebaut hat. Gegenproben am eigenen Code fanden vier Lücken in den Tests. Eine Netzsperre über der Suite macht `bestaetigungE2E` rot, sie läuft danach einzeln. Alte `.next`-Ordner in den Arbeitsordnern füllten die Platte (rund 25 GB).
+
+## 24.12.2026 — Beschwerden-Sperre nennt den wahren Grund (Zweig `beschwerde-grund`)
+
+- **Anlass:** Der erste Planlauf nach dem Livegang der Rückfall-Regel (R-123) hat bei einem Athleten drei Laufeinheiten entschärft. Die Regel griff richtig: zwei Rückfälle an derselben Stelle innert acht Wochen. Die Nachricht dazu sagte aber «Du hast eine Beschwerde gemeldet», obwohl er seine Stelle zwei Tage vorher abgeschlossen hatte. Auf vier Nachfragen erfand der Coach eine zweite Meldung, weil im Kontext weder die Tage der Rückfälle noch der Abschluss standen.
+- **Ursache:** `setzeSperreDurch` schrieb jede Änderung unter einem festen Satz ins Protokoll. Geschrieben war er für die offene Beschwerde, seit R-123/R-124 wirkt die Sperre auch lange nach dem Abschluss.
+- **Jetzt:** Jede Änderung trägt ihren eigenen Grund (offen gemeldet, zweiter Rückfall mit Tagen, Aufbau mit Ende, gesperrte Bausteine, Test zu früh). Der Coach sieht die Tage, den Abschluss und dass seither nichts Neues kam. In der Nachricht steht der Ersatz lesbar («locker statt «Fahrtspiel» (30 statt 45 Min)») statt verschachtelt, und ein Grund, der mehrere Tage betrifft, nur einmal.
+- **Geprüft:** neun Gegenproben, alle rot; die zwölf Testdateien, die eine geänderte Stelle nennen; volle Suite und `tsc` siehe Squash-Nachricht.
+- **Offen, bei Fynn:** ob die strengere Regel auch für Stellen gelten soll, die der Coach vor dem 24.12. schon freigegeben hatte. Bis dahin gilt sie, aus Sicherheit.
+
+## 24.12.2026 — Gespräch und Glaubwürdigkeit, Pakete 1 und 5 (Zweig `faden`, live über `gespraech-1-5`)
+
+Fynn: «mach über nacht alles fertig», danach «weiter». Paket 1 macht den Bezug klar (worauf antwortet er?), Paket 5 macht Zusagen verbindlich (was gesagt ist, steht auch).
+
+- **Paket 1, Gesprächsfaden (R-138 bis R-140):** Direkt vor seiner Nachricht steht jetzt, was offen ist: letzte Nachricht, offene Frage, offenes Angebot, schon Gefragtes, geltende Zusagen (`lib/engines/gespraechsFaden.ts`). Ein Ja auf ein Angebot ohne Werkzeug wird nachgefasst. Automatische Nachrichten warten bis zwei Minuten auf die Antwort an ihn (`lib/antwortZuerst.ts`). Je Nachricht eine Frage; nach dem Training wählt sie der Code (`lib/nachEinheitFrage.ts`).
+- **Paket 5, Zusagen und gelesener Zustand (R-135, R-144, R-145):** feste Regeln mit führender Grösse und mit Testsperre bis zu einem Datum, «der Donnerstag bleibt so» als festgehaltene Einheit, Prüfung der Antwort auf Zusagen ohne Datensatz und auf falsche Sätze über Plan und Uhr, Zurücklesen des Trainings bei Garmin, «warum» aus dem Änderungsprotokoll.
+- **Gemessen an echten Nachrichten (95 Tage, nur gelesen, ohne Strava):** 2120 Nachrichten der Athleten, 772 mit offener Frage davor, 21 angenommene Angebote, alle echt. 246 Nachrichten nach dem Training, 38 davon fragten nach Beschwerde und Anstrengung zugleich.
+- **Fehler, die die Abnahmefälle zeigten:** «Schwellentest» galt nicht als Test, und kurze Beschreibungen behielten ihr Tempo, obwohl nach Puls gesteuert werden soll. Beides behoben.
+- **Fehler, die erst die volle Suite zeigte:** Konnte eine der neuen Prüfungen ihren Stand nicht lesen, ging die ganze Nachricht verloren. Jetzt läuft jede für sich. Und die Zusage-Prüfung las rohe Planzeilen statt des aufgelösten Plans.
+- **Geänderte bestehende Tests** (nur Wortlaut oder Ablauf, keine Zusage schwächer): `wertHerkunft` (die Skala steht vor der Quellenangabe), `partnerFluss` (die Nachricht an den Partner geht nach der Antwort hinaus), `speicherBehauptung` (ein Grund mehr in derselben Runde), `rennserie`, `uhrSchritteVerdrahtung`, `coachQuelle`, `rpeNachDemTraining`, `uhrDoppeltagWerkzeug`.
+- **Geprüft:** volle Suite (alle 677 Dateien, 8563 Tests). Zwölf waren rot, in sieben Dateien: zweimal ein echter Fehler (oben), fünfmal ein überholter Wortlaut. Nach der Korrektur alle betroffenen Dateien grün, `tsc` sauber, 56 Gegenproben (29 zu Paket 5, 27 zu Paket 1) alle rot; zwei Lücken in den Tests haben sie dabei gezeigt und sind geschlossen.
+- **Nicht verifiziert:** kein Lauf mit einem echten Modell, also nicht, ob der Coach eine kurze Nachricht jetzt richtig versteht. Das Zurücklesen ist gegen Garmins Dokumentation gebaut und an keiner echten Uhr gesehen; nach dem Livegang im Log auf «anders gespeichert als geschickt» und «unbekannte Form» achten.
+- **Bewusst so:** Das Zurücklesen gibt es nur auf dem offiziellen Garmin-Weg (der alte fällt im Januar weg), und bei einer Abweichung wird nicht von selbst nochmals gesendet. Chat-Antworten mit zwei Fragen werden nicht neu erzeugt.
+
+## 24.12.2026 — Der Ablauf des Trainings steht in den Abschnitten auf der Uhr (Zweig `uhr-abschnitte`)
+
+Fynn: «trainings auf die uhr, dort soll noch in die beschreibug des trainings der ablauf des trainins welcher auf der uhr ist», kurz darauf: «es soll bei abschnitte rein».
+
+- **Gemessen an 187 geplanten Einheiten (30.09. bis 27.12., nur gelesen):** von 1133 Schritten gingen 179 ohne Text an Garmin, 428 Hinweise zur Ausführung nie. Der Grund: das Modell schreibt den Namen mal in `description`, mal in `uebung`, und nur das erste Feld ging mit. Aus demselben Grund stand auf /plan bei 58 der 187 Einheiten nur «Belastung» oder gar nichts, zum Beispiel statt «Sprint (maximal)».
+- **Gebaut:** `lib/uhr/schrittText.ts` macht aus den drei Feldern eine Zeile, für beide Garmin-Wege, für /plan, Messenger und Widget und für die Nachricht «kommt nicht auf deine Uhr». Danach hat jede Belastung ihren Text; ohne sind nur noch 44 Pausen, Aufwärm- und Ausklangschritte, zu denen das Modell nichts geschrieben hat. Dazu steht der ganze Ablauf in der Beschreibung des Trainings, im Wortlaut von /plan.
+- **Warum beides:** ob Garmin Connect die Abschnitte von Trainings aus anderen Apps zeigt, ist öffentlich widersprüchlich belegt. Garmins öffentliche Hilfeseite sagt nein, ein Bildschirmfoto aus einem Forum vom Februar 2026 zeigt sie. Auf der Uhr selbst sind sie da.
+- **Nebenbei behoben:** An einem Testtag blieb ein Zielwert im Feld `uebung` stehen (`lib/uhr/testZiel.ts`). Bis dahin fiel das nicht auf, weil das Feld nirgends zu lesen war.
+- **Nach einer Ablehnung** geht der zweite Versuch jetzt auf beiden Wegen ohne den Ablauf in der Beschreibung. Beim alten Weg gab es bei Ausdauer bisher gar keinen zweiten.
+- **Geprüft:** volle Testreihe (8'492 Tests), `tsc`, ESLint, 27 Gegenproben, alle 187 Einheiten durchgerechnet ohne etwas zu senden (Beschreibung höchstens 885 Zeichen, Marker nie verloren), /plan am Handy und am Laptop im Browser, beide Vorschauen bei Vercel.
+- **Nebenbei:** `probezeitNachricht` wurde auf dem ausgelasteten Rechner rot, auch ohne diese Änderung. Der Versandweg lud erst mitten im Durchgang (435 Dateien) und brauchte dessen Frist von zehn Sekunden auf. Der Test lädt ihn jetzt vorher.
+- **Nicht verifiziert:** wie Garmin Connect die Abschnitte wirklich zeigt. Das sieht man erst, wenn eine Einheit mit dem neuen Text gesendet ist. Was schon auf der Uhr liegt, behält den alten Text, bis jemand «Erneut pushen» tippt.
+
+## 24.12.2026 — Die erste echte Aufzeichnung über den offiziellen Garmin-Weg (Zweig `uhr-abschnitte`)
+
+Fynns Lauf vom Morgen (3 × 13 × 30/15 Sekunden) ist die erste Einheit, die über die offizielle Schnittstelle kam. Uhrmodell, Zonen mit Grenzen, Strecke, Höhe, Sekundenkurve und Trainingseffekt stimmen, und die Runden entsprechen dem Training, das wir auf die Uhr geschickt haben. Drei Fehler hat sie gezeigt:
+
+- **Nur 60 von rund 82 Runden waren gespeichert, die letzte Serie fehlte fast ganz.** Die Grenze stammte aus einer Zeit, in der nur an Kilometerrunden gedacht war. Sie liegt jetzt bei 200 (`MAX_RUNDEN` in `lib/corosFit.ts` und `lib/garminActivityDetail.ts`).
+- **Wer in der Pause steht, hatte ein Tempo von «390:37/km».** Unter 0,5 m/s gibt es jetzt keines, wie beim alten Weg schon immer.
+- **Der Coach sah nur die ersten 16 Runden und dahinter «(+44 weitere)».** Er schrieb, die Abschnitte seien mit 3:35 bis 3:50/km zu schnell gewesen. Für die ersten acht, die er sah, stimmt das (Schnitt 3:42/km, Band 3:46 bis 3:56). Über alle 37 waren es 3:48/km und in der dritten Serie 3:52/km, das sah er nicht (nachgerechnet aus der Sekundenkurve). Das betrifft 34 von 242 Einheiten mit mindestens zwei Runden seit dem 20.09. (nur gelesen, alle von Garmin), auch einen Marathon, dessen Einbruch nach Kilometer 28 fehlte. Jetzt stehen bis 30 Runden einzeln da, mehr werden nach gleicher Länge zusammengefasst, mit Schnitt, Spanne und dem Verlauf vom ersten bis zum letzten Drittel. An allen 34 echten Einheiten gelesen; die Zeile ist höchstens 1'010 Zeichen lang.
+- **Leistung je Runde:** Die Anweisung, Watt-Vorgaben an den Runden zu prüfen, ging beim Rad ins Leere, weil keine Runde Watt trug. Auf dem offiziellen Weg (und bei COROS) kommen sie jetzt mit, in den Kontext und in die Rundentabelle.
+- **Nicht rückwirkend:** Diese eine Einheit behält ihre 60 Runden, denn die Originaldatei heben wir nicht auf. Ihre Sekundenkurve ist vollständig.
+- **Noch nicht belegt:** Kraftsätze aus einer echten Datei, und kein Lauf mit einem echten Modell: ob der Coach die Zusammenfassung gut liest, zeigt die nächste Einheit mit vielen Runden.
+
+## 24.12.2026 — Der Coach sieht alles, was die Uhr misst (Zweig `coach-sieht-alles`)
+
+Fynn: «der coach soll alles sehen, auch zum beispiel die strittfrequenz etc... eig alels was man in garmin connetct sehen kann», kurz darauf: «es soll immer alles zum coach kommen, bzw der coach soll es holen können wenn ich nachfrage oder wenn der coach selber denkt er muss nachsehen».
+
+- **Ausgangslage (nur gelesen):** Auf dem alten Garmin-Weg kam die Schrittfrequenz nie an (0 von 1014 Einheiten). Auf dem offiziellen war sie gespeichert, stand aber nirgends, wo der Coach sie sah. Einem Athleten schrieb er, die Uhr liefere die Kadenz nicht mit. Nach dem Training fehlten sogar die Watt.
+- **Einlesen:** `lib/fitWerte.ts` liest aus der Datei der Uhr 40 weitere Werte je Einheit, 18 je Runde und den Verlauf dazu, auch für COROS. `lib/healthkit/workoutDetail.ts` füllt dieselben Felder, soweit Apple Health und Health Connect sie kennen.
+- **Nach dem Training** steht alles in der Anfrage, samt Vergleich mit den letzten ähnlich schnellen Einheiten. Hat eine zweite Quelle die Aufzeichnung, kommt sie von dort.
+- **Nachschlagen:** `get_live_garmin_data` antwortet zu jeder Einheit, auch nach Datum, mit allen Werten, je Runde, im Verlauf oder über Wochen. Kein neues Werkzeug, denn jedes geht bei jeder Nachricht mit.
+- **Von selbst:** Der Prompt sagt, was gespeichert ist und dass er auch ungefragt nachsieht. Sagt er trotzdem «sehe ich nicht», ohne nachgesehen zu haben, schickt ihn der Code nachsehen (`lib/engines/nachsehen.ts`). An allen 4453 Antworten seit dem 10.08. gemessen: 12 Treffer, davon rund zehn echte. Die erste, breitere Fassung traf Planansagen («Kadenz 85–95, keine Antritte») und fehlende Einheiten.
+- **Nebenbei behoben:** Die Liste der Einheiten lud für die neusten 20 die Messreihen je Sekunde mit, rund 92 KB je Einheit über den offiziellen Weg. Niemand las sie dort. Und beim Laufen hiess die Schrittfrequenz «Trittfrequenz».
+- **Mit Absicht nicht gebaut:** keine neue Ansicht in der App, verlangt war nur der Coach. Der alte Passwort-Weg bekommt nichts mehr dazu, er fällt im Januar weg. Die Temperatur des Uhrsensors fehlt weiter (R-153).
+- **Gibt Garmin nicht her:** Stamina, Performance Condition, Schweissverlust und der Ausführungswert stehen nicht in der Datei; Training Readiness, Trainingsstatus, Prognosen und Rekorde nicht in der Schnittstelle. Der Coach sagt das, statt zu raten.
+- **Geprüft:** 18 Gegenproben, alle rot. Volle Suite, `tsc` und ESLint siehe Squash-Nachricht.
+- **Nicht verifiziert:** Welche der neuen Werte Fynns Uhr wirklich schreibt, zeigt erst die nächste Einheit. Frühere lassen sich nicht nachfüllen, die Datei gibt es nur einmal. Und kein Lauf mit einem echten Modell.
+
+
+## 24.12.2026 — Gespräch und Glaubwürdigkeit, Pakete 2, 3, 7 und 8, Messgrössen (Zweig `faden`, live über `gespraech-2-8`)
+
+Fynn: «mach über nacht alles fertig», danach «weiter». Damit sind alle neun Pakete des Auftrags gebaut, F-01 bis F-24 laufen als Tests, und die Messgrössen stehen auf /admin/technik. Regelnummern hier wie im Repo (Fynns Nummern ab R-69 plus 13).
+
+- **Paket 2, ein Coach in allen Nachrichten (R-141, R-151):** Chat, Morgengruss, Nachricht nach dem Training, Alarm, Geburtstag und Willkommen teilen den Kern-Prompt, die letzten zehn Beiträge und den Faden. Was in den letzten sechs Stunden besprochen wurde, wiederholt keine automatische Nachricht. Dieselbe Frage kommt höchstens einmal am Tag und ruht nach zwei Tagen (`lib/engines/frageTor.ts`).
+- **Paket 3, ein Zahlensystem für die Erholung (R-142):** Startseite, Chat, /status, Morgengruss und Zweitmeinung rechnen denselben Wert über dasselbe Fenster. Werte der Uhr (Bereitschaft, Body Battery, Erholungszeit, Status) nennt der Coach nur auf Frage und gekennzeichnet. Das kehrt Fynns Wunsch vom 03.08.2026 um, die Zahlen direkt von der Uhr zu zeigen.
+- **Paket 7, eine Bitte ändert nur, worum er gebeten hat (R-148 bis R-150):** Tauschen, Tageszeit wechseln und ein einzelnes Feld ändern sind eigene Aktionen. Muss eine Einheit weichen, von der er nicht sprach, fragt der Coach zuerst. Eine Grösse führt, jede weitere Zahl heisst «zur Kontrolle», und eine Kadenz-Zahl steht nur da, wenn die Kadenz bei uns ankommt.
+- **Paket 8, Hinweise und Ton (R-151, R-152):** derselbe Hinweis höchstens einmal pro Woche, die Lastprüfung nur neben einer Planänderung, kein Zweifel an seinem Gefühl. Eine reine Frage ändert nichts am Plan.
+- **Messgrössen:** neun je Kalenderwoche, gezählt an den gesendeten Nachrichten und mit denselben Regeln, die vor dem Senden prüfen (`lib/messgroessen.ts`). An Fynns Ausgangswert geeicht: «Athlet muss nachfassen» ergibt für November und Dezember genau die sieben aus dem Auftrag. Eine Woche am Ziel zeigt sich frühestens eine Woche nach dem Livegang.
+
+**Was schon live war und jetzt behoben ist**
+
+- «Schieb X auf Samstag» löschte dort still, was schon stand, auch ein Vereinstraining. Eine neue Abendeinheit ersetzte still die ganztägige des Tages.
+- Fehlende Erholung zählte in der Belastbarkeit als 0.
+- Startseite und Chat rechneten die Erholung mit 7 und mit 60 Tagen: an 49 von 232 echten Tagen eine andere Stufe.
+- Lag eine Einheit aus zwei Quellen vor, zählten ihre Minuten im Kontext doppelt.
+- Antwortete der Wetterdienst nicht, standen erfundene 20 Grad im Kontext, für einen unbekannten Ort das Wetter von Zürich. In drei Monaten kam das bei niemandem an.
+- «Trainingshintergrund» galt als Schienbein und «Brustgurt» als Brust.
+- Die Schlaf-Korrektur riet nach einer Stunde mehr Schlaf, das Training «eine Stufe ambitionierter» anzugehen: ein fest geschriebener Text ohne Blick auf die Erholung, in drei Monaten zweimal gesendet. Jetzt steht dort die gerechnete Erholung mit dem neuen Wert, oder nichts.
+- Der Essensplan kannte das Gespräch nicht und prüfte seinen Text nicht. In einem von 62 Plänen stand «今天» mitten im Satz, sechs Tagesfokusse rieten zum Schlafen. Jetzt bekommt er die letzten Nachrichten, und fremde Schriftzeichen heissen neuer Entwurf.
+
+Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang durch den Auftrag, Satz für Satz gegen das Gebaute: Beide Stellen schreiben an den Athleten, laufen aber nicht über die gemeinsamen Schreiber.
+
+**Probe mit dem echten Modell** (erfundene Athletin, 49 Chat-Antworten, 13 automatische Nachrichten und 2 Essenspläne, alle gelesen). Nach rund 8000 grünen Tests zeigte sie zwölf Dinge, die kein Test gesehen hatte:
+
+- Der Coach tauschte zwei Einheiten, ohne zu fragen: über einen zweiten Werkzeugaufruf an der Regel vorbei. Verglichen wird jetzt der Plan vor und nach dem ganzen Aufruf (`verdraengt`, `lib/planTausch.ts`), nicht mehr die einzelne Aktion.
+- Zum Wochenumfang standen zwei verschiedene Zahlen im selben Kontext.
+- Die Kennzeichnung eines Uhrwerts stand doppelt da, wenn der Coach sie mit eigenen Worten schon gesagt hatte.
+- Auf die Frage nach dem Modell antwortete er schnippisch. Er sagt jetzt freundlich, dass er eine KI ist, und nennt keinen Anbieter.
+- Das erfundene Wetter (oben).
+- Späte Morgenberichte entschuldigten sich, oft mit einem erfundenen Grund, in echten Nachrichten rund 40-mal seit Ende Oktober. Im Prompt stand das Verbot direkt neben der Aufforderung, notfalls kurz darauf einzugehen. Gestrichen ist die Aufforderung.
+- «Form -8, steigend, heute wird nichts gekürzt» ist auch eine Begründung für «bleibt wie geplant».
+- Bei einer Beschwerde stellte er bis zu drei Fragen auf einmal, gegen R-140. Unsere eigenen Texte zählten sie ihm auf (`lib/beschwerden.ts`, `lib/injuryTool.ts`, `lib/coach.ts`). Jetzt nennt ihm der Code genau die nächste, und stehen doch zwei da, schreibt er einmal neu (`mehrereZustandsfragen`). In echten Chat-Antworten betraf es 20 von 2120.
+- «Rund 10 Laufkilometer pro Woche» bei jemandem, der 32 läuft: Der Schnitt der Wettkampfprognose geht über 70 Tage, aufgezeichnet waren erst drei Wochen. Das galt für jede neue Athletin in den ersten zehn Wochen. Die Rechnung ist unverändert, der Satz nennt jetzt den Beginn der Aufzeichnung statt des Schnitts.
+- Der Essensplan erfuhr die Uhrzeit der Einheit nie und gab einer Schwelle um 17:30 das Frühstück «1–2 h vor dem Lauf».
+- «Morgen Schwelle: …» stand am Tag der Schwelle, auch in 5 von 62 echten Plänen (`fokusAmRichtigenTag`).
+- Das Wort «Nussallergie» zählte als Nuss und verwarf den Entwurf.
+
+**Zahlen aus echten Nachrichten** (3553 vom Coach, 2184 von Athleten, nur gelesen, ohne Strava)
+
+- «Früh ins Bett» 167-mal, davon 134-mal keine sieben Tage nach dem letzten Mal.
+- Gerätewerte ohne Frage: 85 Nachrichten.
+- 453 geplante Einheiten: 173 nannten eine Kadenz, angekommen war sie seit Ende Oktober in einer Aufzeichnung. 50 hatten zwei Zielgrössen ohne Kennzeichnung.
+- Ein Tausch ist selten: 41 Wünsche, etwas zu verschieben, 3 sprechen von einem Tausch.
+
+**Fund, nicht geändert:** Der Ruhepuls am Morgen ist vorläufig. Bei 41 von 216 Morgenberichten lag er mindestens drei Schläge über dem Endwert des Tages, und von 70 Berichten mit «Ruhepuls über der Norm» war es bei 25 am Abend weg. Sauber wäre, Morgenwert mit Morgenwert zu vergleichen. Das braucht eine Spalte und Fynns Ja.
+
+- **Geänderte bestehende Tests:** R-142 `garminBodyBattery`, `garminAktuell`, `garminTag`, `planGleichheit`, `sportReihenfolge`, `blockRegeln`, `morgenberichtNacht`, `datenquelleHinweis`; R-143 `essenUndLaenge` (eine späte Nachricht erwähnt er nicht mehr); R-148 `planSchreibwege`, `planAenderung`, `standardplanSaat`; R-149 `zielBaender`; R-150 `sessionVarianten`; dazu Ergänzungen in `liveAbruf`, `planProtokoll`, `planBefundeKontext`, `weatherTool`. Jeder prüfte die alte Regel oder ihren Wortlaut. Bei den Paketen 1 und 5 fehlten in der Liste: `uhrTraining` (bestätigt wird erst nach dem Zurücklesen), `massnahmeHorizont` (eine Aktion mehr), `merkPruefung` und `testOhneZiel` (je ein Beispiel mehr), `essAbsicht` und `phasenBehauptung` (Muster nicht mehr an der Reihenfolge der Gründe, jetzt auch `ausgabeFilter`).
+- **Geprüft:** volle Suite auf dem Endstand (697 Dateien, 8846 Tests; einer war rot, weil sein Muster an der Reihenfolge der Nachfass-Gründe hing, berichtigt und einzeln nachgeprüft), Website gebaut und alle 242 Tests grün, `tsc` und ESLint ohne Fehler. 337 absichtlich eingebaute Fehler, alle von einem Test bemerkt. Zufallsprobe: 420-mal dieselbe Änderung einmal durchgerechnet und einmal vom Werkzeug ausgeführt, jedes Mal gleich. Karte der Messgrössen im Browser angesehen (Laptop hell, Handy dunkel).
+- **Nicht verifiziert:** Das Zurücklesen des Trainings von der Uhr ist nur gegen Garmins Dokumentation gebaut. Und ob der Coach im Alltag so antwortet wie in der Probe, zeigen erst die Messgrössen.
+- **Bewusst so:** Die Nachricht nach dem Training bleibt auf MiniMax (#56), Fotos auf dem Bildmodell; «ein Modell je Gespräch» (R-141) gilt dort nicht. Bei Krankheit und Warnzeichen ruht die tägliche Frage nie, weil R-122 sie verlangt. Automatische Runden und KI-Apps fragen beim Tausch nicht nach.
+- **Widerspruch im Trainingsdokument:** Abschnitt 2.1 verlangt die Kadenz in jeder Einheit, R-150 schränkt das ein. Das Dokument ist nicht geändert.
+- **Offen:** Umschreibungen wie «gleichmaessig» in 58 von 685 geplanten Einheiten seit Oktober; Fynns Entscheid, ob die Rückfall-Regel (R-123) auch für Stellen gilt, die der Coach vor dem 24.12. freigegeben hat.
+
+## 24.12.2026 — Nachbesserung nach der ersten echten Antwort (Zweig `nachbesserung`)
+
+**Der Anlass:** Fynn fragte den Coach um 19:15, eine Stunde nach dem Livegang, nach den Schrittfrequenzen in den schnellen Runden. Die Antwort war an fünf Stellen falsch: Zehntel der ganzen Einheit als schnelle Runden, Schnitte der ganzen Einheit als Werte «dort», nur das obere Ende der Kadenz-Spanne als Ziel, Wiederholungen am falschen Tag und ein erfundener Grund für die fehlenden Werte.
+
+**Warum die Werte je Runde fehlten:** Die Einheit kam an, bevor «alle Messwerte der Uhr» live war (höchstens 60 Runden, ohne Frequenz). In Produktion betrifft es genau eine Einheit, darum kein eigener Code, der sie aus der Messreihe nachrechnet.
+
+**Gebaut:** siehe REGELN.md bei R-145 und bei «Der Coach sieht alles, was die Uhr gemessen hat». Dazu die Satztrennung («am Samstag, 20. März» ist ein Satz) und die letzten festen Zahlen aus beiden Aufträgen in `lib/startwerte.ts`.
+
+**Gemessen an 3588 echten Coach-Nachrichten seit dem 20.09.:** Die neue Plan-Prüfung schlägt 33-mal an, bisher einmal. Zwei davon sind die Fehler von 19:15. Bei den übrigen wurde der Plan meist nach der Nachricht geändert; der damalige Stand ist nicht mehr da, das Änderungsprotokoll beginnt erst am 23.12. Seither gab es ausser den zweien keinen Befund (85 Nachrichten). Wie oft sie im Alltag zu Unrecht anschlägt, ist damit nicht belegt. Die Prüfung auf erfundene Normen schlägt in echten Nachrichten nie an.
+
+**Probe mit dem echten Modell** (erfundene Athletin, 24 schnelle Runden, je Runde keine Frequenz): Vor den letzten beiden Änderungen gab es in 1 von 2 Antworten die Zehntel weiter als schnelle Runden aus, trotz Hinweis in der Überschrift, und zählte in 2 von 6 die Pausen als schnelle Runden mit. Danach in 20 Antworten keins von beidem. Drei hatten andere Fehler: eine erfundene Faustregel zum Bodenkontakt (daher `ohneSoll`), «die 170–180 aus dem Plan», wo 172–182 steht (seither erkannt), und eine vermutete Kadenz «deutlich über 180» als Ziel der lockeren Läufe (erkennt niemand).
+
+**Lehre:** Ein Hinweis neben einer missverständlichen Zahl genügt nicht. Was nicht dasteht, kann das Modell nicht verwechseln.
+
+**Geänderte bestehende Tests** (nur Wortlaut): `einheitWerte`, `auswertungReifAblauf`, `nachsehen`, `garminLesen`, `rundenPrompt`. Drei Tests liessen das nachgestellte Modell etwas sagen, das im Plan des Testkontos nicht stand: `gespraechsStand` («Heute ist Ruhetag», Satz ersetzt), `planBehauptung` («Morgen steht der Schwellenlauf») und `webChat` («Morgen ist Ruhetag»), beide haben jetzt die passende Planzeile. Ohne eigene Zeilen gilt die Vorlage, und die hängt am Wochentag.
+
+**Fund, nicht geändert:** `loadAthleteState` (`lib/engines/state.ts`) nimmt als «heute» das Zürcher Datum, auch bei einem Athleten in einer anderen Zeitzone. Sein Morgenbericht kann dann die Nacht von gestern lesen. Alle 19 Athleten sind in der Schweizer Zeitzone, darum betrifft es heute niemanden. Aufgefallen ist es an zwei Tests in `gespraechsStand`, die zwischen 20 und 24 Uhr rot waren: Ihr Testkonto bekam dann eine Zone, in der schon morgen ist. Sie nehmen jetzt immer eine Zone mit dem Zürcher Datum.
+
+**Geprüft:** volle Suite (699 Dateien, 8859 Tests; einer war rot, siehe `planBehauptung` oben, berichtigt und nachgeprüft), danach die 101 Dateien nochmals, die vor der letzten Änderung an `planAussage.ts` gelaufen waren. Website 242 Tests, `tsc` und ESLint ohne Fehler, Vorschauen READY, nach dem Livegang (20:53) keine Laufzeitfehler. 57 absichtlich eingebaute Fehler: 53 bemerkte ein Test sofort, für drei kamen Tests dazu, einer zeigte eine überflüssige Zeile, die jetzt weg ist. 80 Testdateien mit einer Plan-Prüfung, die immer anschlägt: Fünf hängen an ihr, alle fünf haben eine eigene Planzeile.
+**Nicht verifiziert:** Ob neue Einheiten die Frequenz je Runde mitbringen, hat in Produktion noch keine gezeigt.
+
+## 25.12.2026 — Echte Umlaute in Titel und Beschreibung (Zweig `claude/suspicious-haibt-9c6a55`)
+
+**Der Anlass:** Offener Punkt aus «Gespräch und Glaubwürdigkeit». Die Prompts stehen im Code in Umschreibung («ueber»), das Modell ahmt sie manchmal nach, und der Athlet las «gleichmaessig», «Huefte» oder «Bloecke».
+
+**Gemessen (nur gelesen):** 91 von 685 Einheiten seit dem 01.10. sind betroffen, 32 im Titel, 85 in der Beschreibung, mit 89 verschiedenen Wörtern. Von heute an sind es 19 von 113. Im Eintrag vom 24.12. stehen 58 Einheiten; so viele Wörter hatte die Liste im Auftrag, vermutlich wurden diese gezählt.
+
+**Gebaut:** `mitUmlauten` (lib/umlaute.ts) mit einer festen Liste von 1608 ganzen Wörtern, aufgerufen an der einen Stelle, durch die alle Schreibwege gehen (`planTexteIntern` in lib/repo.ts). Regeln: REGELN.md, bei der Beschreibung einer Planeinheit.
+
+**Was dabei auffiel:** Der Code liest Titel und Beschreibung selbst wieder, und etliche Muster hielten ä, ö und ü nicht für Buchstaben. Das war schon vorher falsch, sobald das Modell Umlaute schrieb. Die Reparatur hätte es häufiger gemacht, darum ist es mitbehoben:
+- «8 Hügelsprints» waren acht Stunden (`dauerAusText`), «Hügellauf» war kein Lauf (`sportFamilie`), «Start 19:30 Hügellauf» hatte keine Uhrzeit, «Puls 140 mässig» keinen Puls und «Kadenz 90 mässig» keine Kadenz.
+- Das «Rudergerät» wich in einer Laufpause, obwohl Rudern bleiben soll, und «spätest» galt als Test (`beschwerden`). Eine feste Regel «ohne Liegestuetze» griff bei «Liegestütze» nicht (`festeRegelnPruefung`).
+- Schreibt das Modell einen gespeicherten Titel ab, aber in Umschreibung, hätte das nach der Reparatur als Änderung gezählt. Tausch, Protokoll, Meldung an den Athleten und Termine vergleichen darum gefaltet (`falte`). Dasselbe gilt für ein vergessenes Training im Uhr-Kalender: Dort steht der Titel noch, wie er beim Senden hiess (`garminKalender`).
+
+**Bewusst so:** Alte Zeilen behalten ihren Text, bis sie neu geplant werden. Ändert jemand nur die Dauer einer alten Einheit, bleibt die Beschreibung Wort für Wort (R-148). Wörter, die nicht in der Liste stehen, bleiben ebenfalls, wie das Modell sie schreibt.
+
+**Geprüft:** volle Suite (700 Dateien, 8877 Tests). Rot war nur `kontoExport`: In der gemeinsamen lokalen Datenbank liegt die Tabelle `messwerte` eines anderen Zweigs. Gegen eine Datenbank nur mit den Migrationen dieses Zweigs ist auch er grün. Übersprungen ist `bestaetigungE2E` (ohne Supabase-Zugang). Die Änderung an `garminKalender` kam während des Laufs dazu, ihre sieben Testdateien liefen danach nochmals. `tsc` und ESLint auf den geänderten Dateien ohne Fehler, Vorschauen READY. 26 absichtlich eingebaute Fehler: 23 bemerkte ein Test sofort, für drei kamen Tests dazu. 39 Funktionen, die Plantext auswerten, lesen die 91 echten Texte vor und nach der Reparatur gleich.
+**Nicht verifiziert:** Welche Wörter der Liste noch fehlen, zeigt erst die nächste Wochenplanung (Sonntag, 27.12., 18 Uhr).
+
+**Offen:** Alles, was das Modell sonst schreibt, geht nicht durch diese Stelle: der Name der Phase, der Chat (beides nicht gemessen) und die Schritte auf der Uhr (`watch_plan`, 12 von 685 Einheiten, keine der kommenden). Die Ursache, die Prompts in Umschreibung, ist nicht behoben.
+
+
+## 26.12.2026 — Die volle Testsuite läuft in 17 statt 69 Minuten (Zweig `claude/adoring-clarke-1e9916`)
+
+**Der Anlass:** Die volle Suite ist Pflicht bei Schema, Planungslogik, Prompts und grösseren Merges, und sie läuft nur auf Fynns Rechner. Am 23.12. dauerte sie rund 55 Minuten.
+
+**Woran es lag, gemessen:**
+
+- Der Testlader lief in einem eigenen Thread (`module.register`). Jede Datei ging als Nachricht hin und her.
+- `web/package.json` nennt kein `"type"`. Node strich darum die Typen jeder `.ts`-Datei zweimal, einmal nur, um ihr Format zu erraten.
+- Der Datenbank-Pool hielt den Testprozess nach dem letzten Test 30 Sekunden offen (`idleTimeoutMillis`), bei rund 245 von 699 Dateien.
+- Neu gefunden, mit einem CPU-Profil: Node liest bei jedem Import innerhalb eines Pakets dessen ganze `exports`-Liste neu ein. Bei `drizzle-orm` sind das 126 KB, 437-mal je Prozess, zusammen 1,5 Sekunden. Eine Merkliste je Pfad und ein Format je Ordner nehmen das weg.
+- Neu gefunden, im vollen Lauf: `marketingArbeiterPaket` hielt die Sperre der Marketing-Tests auch, während es minutenlang Bilder rendert. Fünf Prozesse standen solange still.
+
+**Gebaut:** `tests/register.mjs` nimmt synchrone Hooks (`module.registerHooks`), alle Regeln und Ersätze stehen weiter nur in `tests/hook.mjs`. Der Pool wartet im Test nicht mehr, auch wenn die Datenbank zuerst über `@/db` geladen wird; `db/index.ts` ist unverändert. `npm test` startet jetzt `tests/lauf.mjs`. Die Marketing-Sperre halten in `marketingArbeiterPaket` nur noch die beiden Tests, die sie brauchen. Regeln: REGELN.md, «Wie die Tests starten».
+
+**Fund dabei:** `npm test -- --test-concurrency=3` hat nie gewirkt. npm hängt die Option hinter das Dateimuster, und dort liest Node sie als Dateinamen. Gemessen mit vier Tests, die je 1,5 Sekunden schlafen: 4,5 Sekunden mit `=1` dahinter, 7,3 Sekunden mit `=1` davor. Wer in den Einträgen oben so gestartet hat, hatte sieben Prozesse, nicht drei. `npm test -- tests/abo.test.mjs` liess aus demselben Grund die ganze Suite laufen.
+
+**Gemessen** (Fynns Rechner, 8 Kerne, 8 GB):
+
+| | vorher | nachher |
+|---|---|---|
+| Volle Suite | 69 Minuten, 4 Prozesse | 17 Minuten, 7 Prozesse |
+| Dieselben 35 Dateien (484 Tests), 7 Prozesse, direkt nacheinander | 117 s | 38 s |
+| Laden und Enden, alle Dateien zusammen | 13'182 s | 3'157 s |
+| Speicher je Testprozess, Mitte | 243 MB | 107 MB |
+
+Beide vollen Läufe hatten Gesellschaft: vorher rechnete eine andere Sitzung mit, nachher löschte eine dritte alte Paketordner. Sauber vergleichbar ist die Zeile mit den 35 Dateien. Sieben Prozesse gehen jetzt, weil jeder weniger als halb so viel Speicher braucht.
+
+**Geprüft:**
+
+- Volle Suite auf demselben Commit mit altem und neuem Lader, Test für Test verglichen: alle 8859 Tests sind wieder da, jeder mit demselben Ergebnis. Dazu kommen die sieben aus `testlader`.
+- 11'011 Importe lösen alt und neu gleich auf.
+- Sechs absichtlich eingebaute Fehler, je mit altem und neuem Lader: Beide melden dieselben Tests rot, auch bei einer Abfrage, die erst nach dem letzten Test scheitert.
+- Zehn Eingriffe in den Lader und den Start: `testlader` bemerkt alle.
+- Volle Suite auf dem Endstand: 701 Dateien, 8884 Tests, drei rot. Sie hängen an Uhrzeit und Wochentag und sind mit dem alten Lader genauso rot (nächster Absatz). `tsc` und ESLint ohne Fehler.
+
+**Verworfen:** Nodes Compile-Cache (spart nach der Merkliste noch 0,1 Sekunden je Prozess, kostet Platz auf der Platte), `--test-isolation=none` (alle Dateien in einem Prozess, sie teilen sich dann `globalThis` und die Umgebung) und `--test-force-exit` (verschluckt Fehler nach dem letzten Test). `site/tests` bleibt, wie es ist: 242 Tests in 11 Sekunden, der Umbau brächte 0 bis 4 davon.
+
+**Fund, nicht geändert:** In der gemeinsamen lokalen Datenbank `aicoach` liegt die Tabelle `messwerte` aus dem Zweig `phase2`. Solange er nicht auf main ist, ist `kontoExport` dort auf jedem anderen Zweig rot («im Export fehlen: messwerte»). Gegen eine Datenbank nur mit den Migrationen von main ist er grün.
+
+**Zwei weitere Funde, nicht geändert:**
+
+- `gespraechsStand` (zweimal der Nährstoff-Hinweis) ist zwischen 00:00 und 01:30 rot. Das Testkonto hat «vor 90 Minuten» gegessen, und das ist dann gestern.
+- `webChat` («steht auf der Uhr» ohne nachzusehen) ist samstags rot, und dahinter steht eine Lücke im Code. Ist der genannte Tag ein Ruhetag, prüft `uhrBefund` (`lib/engines/planAussage.ts`) nichts. «Der Lauf von morgen steht auf deiner Uhr» käme so beim Athleten an.
+
+## 24./26.12.2026 — Stabilisierung nach dem Audit, Phase 2 (Zweig `phase2`, live seit 26.12.2026)
+
+Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118, R-122 und die Prüfpunkte 27 bis 32 (im Repo R-127 bis R-131, R-135; Zuordnung in Abschnitt 0.8 des Trainingsdokuments). Live sollte das erst nach dem 4. Januar 2027, weil bis dahin die Messwoche der Gespräch-Pakete lief. Fynn hat es am 26.12. vorgezogen: «Mach es jetzt». Wer die Messgrössen auf /admin/technik liest, trennt deshalb die Zeit vor und nach dem 26.12. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
+
+- **R-128, Last je Sportart (seine R-115):** Die Lastprüfung bat das Modell jeden Tag neu um 10 bis 20 % weniger, aus einem Anlass wurden so mehrere Kürzungen. Jetzt nimmt der Code einmal für sieben Tage Last heraus, zuerst Umfang, nie «locker statt hart». Von 43 geplanten Wochen lägen 14 über der neuen Grenze. Die Belege dafür sind schwach (Trainingsdokument 5.4.1), das ist Fynn gemeldet.
+- **R-127, vorgegebener Plan (seine R-114):** Was vom Athleten oder seinem Trainer kommt, steht über der Lastbegrenzung. Zahlen aus einem Dokument gelten erst nach seinem Ja.
+- **R-129, Langzeitwert (seine R-116):** Der eigene Basiswert wanderte mit, ein langsames Schlechterwerden fiel deshalb nie auf. **Dabei gefunden:** Wer rückblickend von einer Krankheit erzählte, bekam den heutigen Plan gesperrt.
+- **R-130, Eingaben (seine R-117):** Bei keiner einzigen Einheit war bisher ein Brustgurt erkennbar. Zwei von sieben Ökonomie-Trends waren grob falsch, einer davon aus Motocross, Wandern und Padel gemischt. Eine Stress-Angabe wirkte bis zu 37 Tage nach. Die Regel aus dem Auftrag (Stress «extrem» bei guter Nacht) hätte in 200 Tagen nie gefragt; die verkehrt herum gelesene Motivationsskala kam 13-mal vor und ist darum dazugekommen.
+- **R-131, Gedächtnis (seine R-118):** 18'817 → 7'305 Zeichen beim grössten Konto, alle anderen unter 5'000. 18'306 Zeichen sind nur rund 5'000 Token: Das Ziel für den ganzen Chat-Kontext (61'000 → 25'000 Token) erreicht das Gedächtnis allein nicht. **Dabei gefunden:** Verbundene fremde KI-Apps bekamen Gewicht und Körperfett auch dann, wenn die App beides wegen des Energie-Verdachts ausblendet.
+- **R-135, Uhr-Schritte ohne Modell (seine R-122):** 284 von 301 Einheiten seit dem 26.11. baut der Code. An 484 echten Texten sah alles gut aus, rund vierzig Lesefehler zeigten erst rund 350 erfundene.
+- **Prüfpunkt 30, verschoben statt gestrichen:** In Produktion hat noch kein Netz eine harte Einheit gestrichen (Protokoll erst seit dem 23.12.). Wie oft das Verschieben greift, zeigt der Betrieb.
+
+**Nachgesehen und nachgebessert (25./26.12.2026)**
+
+- **Modellprobe zum Gedächtnis** (echtes Modell, erfundene Athletin, 62 Aufrufe, rund 0.1 $): Elf Fälle, einer davon ging schief. Von zwei Messungen in einer Nachricht trug das Modell nur eine ein und sagte trotzdem «Eingetragen». Jetzt nennt ihm das Werkzeug die fehlende Zahl.
+- **Kontext:** Die Chat-Anfrage einer Athletin mit fast leerem Gedächtnis hat rund 56'500 Token. 84'738 von 178'042 Zeichen sind Beschreibungen der Werkzeuge, 72'085 der Systemtext, 18'077 der Kontext der Athletin. Für die 25'000 Token aus dem Auftrag müssen Werkzeuge und Systemtext schrumpfen.
+- **Die ersten echten Gespräche seit dem 24.12.** (33 Nachrichten des Coachs, nur gelesen): Am 24.12. um 12:08 schrieb er «Ist korrigiert: Samstag Krafttraining, Sonntag die lange Rad-Ausfahrt». Im Plan stand an beiden Tagen nur noch das Dehnen, der Athlet fragte am Abend des 25.12. danach. Der Aufruf hatte die neuen Einheiten gleich wieder überschrieben. Dieser Weg ist seit R-148 (live am 24.12. um 18:14) zu, nachgespielt in sechs Reihenfolgen. Neu dazu: Was er nach einer Änderung aufzählt, prüft der Code, und eine sechste Reihenfolge verliert das Dehnen nicht mehr. Von fünf Planänderungen im Chat seit dem 23.12. war das die einzige falsch bestätigte.
+- **Motocross auf der Uhr:** Der Text des Coachs kam nie in der Beschreibung an, weil `bildeAb` die Kennzeichnung `nurRahmen` fallen liess. Gefunden, weil ein absichtlich eingebauter Fehler an dieser Stelle keinem Test auffiel.
+- **Sichtprüfung im Browser** (erfundenes Konto, lokal, Handy hell und dunkel, dazu 1440 px): Heute, Plan, Coach, Analyse, Ernährung, Profil und /admin/technik ohne Fehler und ohne seitliches Rollen. Behoben, was dabei auffiel: «virtual_ride» statt «Rad» im Tagesablauf, «1 Tage», «1 Einheiten», «So 03.01..» und rohe Daten («ab 2026-12-28») in Hinweisen auf /plan. Der Kurzsatz zum langen Lauf sagte «in der zweiten Hälfte etwas zügiger», auch wenn es nur die letzten zehn Minuten sind.
+- **Volle Suite am 26.12.** (Samstag, 13:50 Min): 9'607 von 9'610 grün. Zwei rote kamen vom Hereinholen der Umlaute: Eine Hilfsfunktion hiess wie ein Baustein des Plan-Renderers. Der dritte war der bekannte Samstags-Fehler in `webChat`, und dahinter steckte eine echte Lücke: Steht morgen ein Ruhetag im Plan, ging «Der Lauf von morgen steht auf deiner Uhr» durch. Beides behoben, der Test hängt nicht mehr am Wochentag. Dazu nennt die Nachricht über Planänderungen eine Frist jetzt als «31.01.» statt «2027-01-31».
+- **Übergabe aus der Umlaute-Sitzung nachgeholt (26.12.):** Es fehlten Wörter in `lib/umlaute.ts`, und der Filter für Trinkmengen las «gefaehrlich» nicht als Warnung. Dabei zeigte sich mehr: Auch richtig geschrieben machte er aus «Trink höchstens 1 Liter pro Stunde» ein «Trink genug» und aus «nie 5 Liter auf einmal» ein «nie genug». Obergrenzen behalten jetzt ihre Zahl. In 547 echten Sätzen mit einer Menge kam keine vor, erst erfundene Sätze zeigten es. Jeder Testsatz läuft neu in beiden Schreibweisen; so fiel auf, dass «gleichmaessig» als Essig galt, also als Zutat. Beim Gegenlesen fielen weitere Formen auf: «weniger als 1 Liter» wurde «weniger als genug», «zwischen 500 und 800 ml» zu «zwischen 500 und etwas trinken», «2×500 ml» zu «2×etwas». In einer echten Nachricht ging neben der Menge ein Satz zum Training verloren, weil «am unteren Ende der Zone» als Ende der Trinkspanne galt. Dazu blieben halbe Nebensätze stehen («Das sind 2 Liter, die du über den Tag trinken solltest» wurde «Die du über den Tag trinken solltest»). Alles behoben: 213 eingebaute Fehler erkannt, 16 von 516 echten Sätzen lesen sich anders als vorher, alle besser. Gefunden hat das die Frage, was neben der Menge noch verschwindet, nicht die Zahl der grünen Tests.
+
+**Lehren**
+
+- Eine Messung an echten Texten allein genügt nicht: Sie zeigt nur, was heute schon vorkommt.
+- Schaltet man jede einzelne Bedingung ab und kein Test merkt es, fehlt ein Test, oder die Bedingung ist überflüssig. Beides kam vor, und einmal war es ein echter Fehler: Der Hinweis «der Woche fehlt jetzt eine harte Einheit» wäre auch gekommen, wenn die Änderung gar nicht geschrieben wurde. Für die Uhr-Schritte ging das zu weit (1302 Fassungen, mehrere Stunden): Für jede Leseregel ein eigenes Beispiel lohnt sich nicht.
+- Die Uhr der Datenbank läuft der App lokal 3 bis 8 ms voraus. Ein Vergleich von `created_at` mit `new Date()` ging dadurch in einem Teil der Läufe schief.
+- Längere Läufe in einer eingefrorenen Kopie (zweiter Ordner, eigene Verknüpfung auf `node_modules`), dann lässt sich daneben weiterarbeiten.
+- Tests, die an der nächsten Kalenderwoche rechnen, einmal mit gestellter Uhr über acht Wochentage laufen lassen.
+
+**Migrationen:** 0131 (`last_massnahme`), 0132 (`langzeit_basis`), 0133 (sechs Spalten an `memory_entries`, `text_vorlieben`, Tabelle `messwerte`). Sie fügen nur hinzu. In Produktion seit dem 26.12.2026, 10:07 Uhr, mit Fynns Ja und vor dem Code.
+
+**Vor dem Livegang trocken durchgespielt:** die echte Route des Planlaufs mit dem neuen Code gegen die Produktion, jede Abfrage in `BEGIN READ ONLY`, Schreibbefehle nur aufgezeichnet, das Netz gesperrt. Drei Läufe (mittags, abends, nachts), 16 Konten: keine Kürzung, kein Neuaufbau, kein Fehler, eine neue Meldung (Langzeitwert). Der Schalter der Probezeit (`COACH_PROBEZEIT_AKTIV`) muss dabei gesetzt sein, sonst gelten abgelaufene Konten als aktiv und der Lauf zeigt Nachrichten, die es nie gäbe.
+
+## 26.12.2026 — Die Beschreibung in Garmin Connect ist kurz (Zweig `uhr-beschreibung`)
+
+Fynn: «es ist jetzt doppelt die beschreibung», mit Bild aus Garmin Connect. Der Ablauf stand unter dem Titel und nochmals bei «Notizen».
+
+- **Ursache:** Wir schicken den Text einmal, Garmin Connect zeigt dasselbe Feld an zwei Stellen. Der Abschnitt «Abschnitte» bleibt bei Trainings aus anderen Apps leer, das berichten auch die Entwicklerforen von Garmin und Intervals.icu. Zur Wahl standen eine kurze Fassung oder gar kein Text. Fynn: «kurzfassung».
+- **Gebaut:** eine Zeile je Abschnitt mit Menge, Name und Zielwert (`ablaufKurz`). Eine Krafteinheit hat so 8 statt 21 Zeilen, ein lockerer Lauf 2. Die lange Kennung am Schluss ist auf acht Stellen gekürzt, die alte Form bleibt lesbar.
+- **Gelesen, nicht nur getestet:** 170 echte Strukturen und 429 echte Plantexte. Die Strukturen sahen nach einer Runde gut aus. Erst die Plantexte durch den neuen Regel-Bauplan (R-135, seit demselben Tag live) zeigten vier Fehler: «Negative Split» wurde «2 × 21 Min Locker», Kadenz-Blöcke verloren ihre Frequenz, das Gehen sein Tempo in km/h, und «Plyometrie Stufe 3 50 Bodenkontakte» las sich wie eine falsche Zahl.
+- **Gegenproben:** 42 absichtlich eingebaute Fehler. Zwei fielen zuerst nicht auf (andere Zahlen im Namen, der Motocross-Text auf dem offiziellen Weg), dafür gibt es jetzt Fälle.
+- **Schon gesendete Trainings behalten den alten Text,** bis sie sich ändern oder jemand «Erneut pushen» tippt. Neu gesendet wird deswegen nichts.
+
+**Lehre:** Ändert sich die Quelle eines Textes, sagen die Daten von gestern nichts über die Texte von morgen. Vor dem Lesen nachsehen, wer den Text heute schreibt.
+
+## 26.12.2026 — Fünf falsche Nachrichten am ersten Tag von Phase 2
+
+Nach dem Livegang von Phase 2 alle Nachrichten des Tages in der Produktion gelesen (nur lesend). Fünf waren falsch, kein Test hatte sie gezeigt. Sie hängen weder an einer Migration noch an Phase 3 und gingen deshalb für sich live.
+
+- **Knopf mit erfundenen Körperdaten:** Der Coach schlug einem neuen Konto Jahrgang, Grösse und Gewicht als fertige Antwort vor, und im Messenger schickt ein Tipp das ab. Solche Vorschläge wirft der Code weg (`vorschlaegeAus`, lib/chatMarker.ts).
+- **Fahrtag-Frage, obwohl schon erzählt:** Die Pflege liest zuerst, ob der Athlet in den Tagen davor selbst über diesen Fahrtag geschrieben hat (`fahrtagBesprochen`).
+- **Entwarnung zum Ruhepuls** nach der Langzeit-Meldung: Der Satz im Kontext verbietet sie jetzt ausdrücklich. Gemessen an 4'516 Antworten sind Entwarnungen zu einem Körperwert selten, darum keine neue Prüfung.
+- **Lob für die Höhenmeter des Lifts:** Nach einem Skitag legte der Code sie als Hauptteil der Nachricht vor. Auf der Piste steht jetzt überall die Abfahrt (`lib/pistentag.ts`, `hoehenText`), dazu der Satz, was in der Dauer steckt.
+- **«Ich plane derweil ohne deinen Schlaf»** bei stummer Sync-App, obwohl die Uhr jeden Tag alles lieferte. Die Meldung nennt nur, was wirklich fehlt (`lieferungJeQuelle`), und die App mit Namen.
+- **Offen bei Fynn:** ob Pistenstunden zum Trainingsumfang zählen. Heute zählen sie voll, die Trainingsgrundlagen sagen dazu nichts.
+
+**Lehre:** Nach einem Livegang zuerst die echten Nachrichten lesen. Und was der Code dem Modell als Hauptteil vorlegt, das lobt es.
+
+## 26.12.2026 — Stabilisierung nach dem Audit, Phase 3 (Zweig `phase3`)
+
+Fynn, nach dem Livegang von Phase 2: «Und nachher weiter mit der nächsten phase», dazu «du hast auch die erlaubnis mehrere untersessions zu machen». Gebaut sind seine R-120, R-121 und R-124 (im Repo R-133, R-134, R-137), die Aufnahme neuer Athleten, die Sportprofile, die Kostengrenze und die Messgrössen dazu. Die Prognose mit Spanne und die Zielleiter entstanden hier, die drei anderen Pakete in je einer eigenen Sitzung mit eigenem Zweig und eigener Datenbank. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
+
+- **Ziel und Prognose (seine R-120, R-121):** Der Coach hatte aus dem Puls eines einzigen Laufs geschlossen, ein Ziel sei in neun Tagen nicht erreichbar. Jetzt rechnet der Code Standort, Abstand, Stufen und die Prognose für den Renntag, immer mit Spanne, und Chat, Bericht, Plan und /analytics («Dein Ziel») lesen dasselbe Ergebnis. **Dabei gefunden:** Fortschrittspfad, Limiter-Gespräch, Wettkampftempo und die Rad-Bestwerte vom 17.11. standen hinter `if (compact) return ""` und kamen im Chat nie an. Alle Tests waren grün, weil sie nur die Bausteine prüften.
+- **Aufnahme (S-26):** Neun Pflichtfelder für neue Konten, ein Tor vor dem ersten Plan, Nachfragen im Planlauf und eine Kalibrierphase von vierzehn Tagen. Die neuen Angaben stehen in den bestehenden Schritten der Einrichtung. Die Wächter fanden dabei zwei echte Fehler (Feldname im Ausgabefilter, Reihenfolge im Auftrag an die Planung). Bei zwei Zielsportarten nahm der zuerst gesetzte Test dem zweiten den Platz, seither wählt `testReihenfolge` die Tage so, dass beide passen.
+- **Sportprofile (Abschnitt 7):** Acht Felder für neun Sportarten und zwei allgemeine Profile. Rund siebzehn Module lesen daraus, das Verhalten der neun ist gegen eine Aufnahme von vor dem Umbau geprüft. Der Coach darf Zweitsportarten ohne Profil jetzt speichern (vorher fielen sie still weg), das Team erfährt jede einmal.
+- **Kosten (S-29, seine R-124):** Ab 80 % des Monatsbudgets würde der Chat auf DeepSeek V4.1 Flash 1214 wechseln. Der Wechsel ist gebaut und seit Fynns Nachricht vom 26.12. («bevor du das ki modell änderst oder so etwas. frage mich zuerst») ausgeschaltet, S-29 gilt damit erst nach Fynns Ja. Was Phase 3 an den Kosten ändert, ist gegen den Live-Stand gemessen (echte Konten, nur gelesen, Modell abgefangen): kein Modell ist anders, gleich viele Aufrufe, und die Anfrage ist kleiner, im Chat rund 5 %, bei Morgennachricht und Nachricht nach dem Training 6 %, bei der Planung 1 %. Im November und Dezember kam kein Konto über 2.89 $, es hätte also nie gegriffen. Kein Aufruf geht mehr über 100'000 Token Eingabe. 64 Stellen in Werkzeug-Beschreibungen und Morgenbericht sind gestrichen (13'087 Zeichen), vier davon waren falsch. Das Ziel von 25'000 Token im Chat ist so nicht erreichbar, es bleiben rund 70'000. Der Modelltest aus dem Auftrag geht heute nicht: Anthropic zählt denselben Plan als 130'000 bis 147'000 Token, und die neue Grenze weist ihn ab.
+
+**Nach dem Zusammenführen**
+
+- Der Kontext von vier erfundenen neuen Konten, ganz gelesen, enthielt vier Widersprüche, die kein Test eines Pakets sehen konnte: «KEINE Pace» neben einer Pace, eine geschätzte Schwelle in der Checkliste als getestet, ein Test in der Nebensportart und Rudern als Tempo der Hauptsportart.
+- **Modellprobe** (26 erfundene Gespräche, echtes Modell, rund 0.07 $): S-25 und S-27 halten, die Zielleiter kommt mit Spanne und Stufen an, das neue Konto bekommt weder Formurteil noch Plan vor der Antwort. Drei Lücken: «Rudern zweimal pro Woche» wurde nur notiert und nirgends gezählt, eine getippte Schwelle nannte der Coach trotz Verbot als Tempo, und «(Seite noch nicht genannt)» stand im Titel einer Beschwerde. Alle drei behoben.
+- **Sichtprüfung** (sechs erfundene Konten, Handy und Laptop, hell und dunkel): Alle Seiten laden ohne Fehler und ohne seitliches Rollen. Drei Dinge fielen erst auf dem Bildschirm auf: In der Rennwoche zählte die Wochenzeile Einheiten nach dem Rennen mit, eine Rudereinheit galt als gemachter Schwellenlauf (schon vorher so), und dasselbe Ziel stand mit allen Stufen zweimal da, wenn ein Wettkampf es teilt.
+- **Zwei Zahlen auf derselben Seite:** Auf einem Bild für den Bericht stand «Am Renntag 36:20 bis 39:50» (in vier Monaten) neben «36:45 (7 Monate bis über ein Jahr)». Ein Raster über 1'760 erfundene Fälle fand 549 solche Widersprüche. Am Renntag zählten die Enden des Standorts mit, bei den Fristen nur seine Mitte, und bei grossem Abstand galt am Renntag die schnelle Rate für die ganze Zeit. Dazu dauerte dieselbe Stufe je nach Ziel dahinter verschieden lang. Seither eine Rechnung und ein Test über das ganze Raster.
+- **Vier echte Planungen für erfundene Konten** (0.05 $), dazu Planlauf und Morgennachricht trocken gegen die Produktion (17 Konten, nur gelesen): keine Fehler. Tempo, Puls und Watt einer vergangenen Einheit prüft der Code nicht: 119 Durchschnittswerte aus 95 Tagen Coach-Nachrichten, keiner klar falsch.
+- Beim Bau der Wochenzahl für freie Sportarten zeigte eine Tabelle mit 25 Wörtern, 21 Titeln und 16 Uhr-Kennungen weitere Fehler: «Inline Skating» galt als Langlauf, «Skitouren» hiess in der Wochenzahl «Langlauf», und Triathlon, Hyrox und Fitness nahm das Werkzeug als Wochenzahl an, worauf das Skelett sie still wegwarf.
+
+- **Die echten Nachrichten seit dem Livegang von Phase 2** zeigten fünf Fehler, die kein Test gefunden hatte. Sie gingen am selben Tag für sich live (Abschnitt darüber).
+
+**Lehren**
+
+- Was der Coach im Gespräch wissen muss, wird am echten Kontext geprüft, nicht am Baustein.
+- Was der Code dem Modell als Hauptteil vorlegt, das lobt es. Nach einem Livegang zuerst die echten Nachrichten lesen: Fünf Fehler standen dort, kein Test hatte sie gezeigt.
+- Pakete einzeln grün heisst nicht zusammen richtig: nach dem Zusammenführen den ganzen Kontext erfundener Konten lesen, danach eine Modellprobe.
+- Nimmt ein Werkzeug etwas an, das der Speicher verwirft, behauptet der Coach etwas Falsches. Ablehnen mit Grund.
+- Ein Block im Kontext, der «einmal» etwas fordert, fordert es in jeder Nachricht.
+- Testdaten mit erfundenen Kennungen (`20min` statt `20min_lauf`) erfinden Fehler.
+- Stehen zwei gerechnete Zahlen nebeneinander, gehört ein Test dazu, der sie über ein Raster gegeneinander hält. Jede für sich war geprüft und richtig.
+- Mehrere Sitzungen auf einem Rechner mit 8 GB: ein gemeinsamer Wartezettel für schwere Läufe und je Sitzung eine eigene Datenbank.
+
+**Migration:** 0134 (`athlete_profiles.aufnahme`, jsonb, fügt nur hinzu). In Produktion seit dem 26.12.2026, 16:40 Uhr, vor dem Code: Ohne die Spalte scheitert jedes Laden eines Profils.
+
+**Live seit dem 26.12.2026** mit Fynns Ja («ja machen, ki modell wird nicht geändert oder?»), App und Website zusammen, das Ausweichmodell ausgeschaltet. Volle Suite auf diesem Stand: 9'876 von 9'876, Website 242 von 242. Vorher derselbe Code trocken gegen die Produktion, mit der echten Spalte: Planlauf von heute Abend und morgen Mittag, Morgennachricht vom Montag.
+
+## 26.12.2026 — Der Renntag: nur das Einlaufen auf die Uhr (Zweig `renntag`)
+
+Fynn: «für einen renntag soll es eigentlich zwei einheiten geben, oder nur eine "einlauf einheit". oder nicht?» Dazu der Wunsch, dem Coach je Rennen zu sagen, was auf die Uhr soll, und die Frage nach allen Sportarten. Zuerst Recherche und ein Vorschlag, dann: «Mach alles.» Die Regeln stehen in REGELN.md («Renntag») und im Trainingsdokument (7.4, R-155).
+
+- **Der Anlass:** Für Fynns Stauseelauf vom 31.12. lag ein falsches Training bereit: 12 Min Einlaufen, 35 Min «Locker», 2 Steigerungen. Der Generator füllt immer die ganze Dauer, und an einem Renntag ist ein Teil davon das Rennen.
+- **Aus der Recherche:** Ein Rennen als Distanzschritt endet vor dem Ziel, weil das GPS mehr misst als die Strecke. Zwei Trainings am selben Tag startet nicht jede Uhr. Garmins PacePro läuft laut Nutzern nicht neben einem Training. Andere Apps geben das Einlaufen nur als Text mit.
+- **Fast übersehen:** Die Rückmeldung nach dem Training hätte nach dem Einlaufen geschrieben und gefragt, wie hart es war, während das Rennen noch läuft. Sie wartet jetzt.
+- **Der Typ `wettkampf` statt `fix`:** An mehreren Stellen war nur `fix` geschützt. Das Rennen wäre im Chat einer anderen Einheit gewichen.
+- **An der Produktion geprüft, nur gelesen:** Die Zuordnung erkennt alle vier vergangenen Rennen, zu denen es eine Aufzeichnung gibt. Einen Tag mit Einlaufen und Rennen als zwei Aufzeichnungen gibt es dort noch nicht.
+- **Gelesen, nicht nur getestet:** Die Aufträge ans Modell für einen erfundenen Renntag zeigten zwei Fehler, die kein Test gemeldet hatte. Nach dem Rennen hiess es «heute steht noch ein Wettkampf an», und das Einlaufen stand zugleich als Teil des Rennens und als «keiner geplanten Einheit zugeordnet» da.
+- **Nebenbei behoben:** «15 Min einlaufen, 3 Steigerungen, dann 3×12 Min» wurde auf der Uhr zu einem einzigen Block namens «Steigerung», weil beide Zahlen gleich sind. Von 503 echten Plantexten seit September war einer betroffen, die anderen 502 ergeben dieselben Schritte wie vorher.
+- **Nach dem Zusammenführen mit Phase 3:** Die Zielpace auf der Uhr und die Renneinteilung im Gespräch lasen das Ziel zuerst verschieden. Jetzt gibt es eine Rechnung (lib/zielleiter.ts), und eine neue Zielzeit am Rennen zieht die Uhr mit. Dabei gefunden: «Ziel unter 1:45, Vorjahr 5:10/km» las sie als 5:10/km, also das Tempo vom Vorjahr.
+- **Die Frage nach der Startzeit** stand zuerst im Kontext («frag ihn einmal danach»), genau der Fehler aus der Lehre von Phase 3. Jetzt fragt der Planlauf, einmal je Rennen, mit festem Text.
+- **Gesprächsprobe mit dem echten Chat-Modell** (24 Gespräche einer erfundenen Athletin, zusammen rund 7 US-Cent, am Modell ändert sich nichts): Alle Wege führten zum richtigen Eintrag. Beim Lesen fielen aber Schwächen auf, die kein Test gemeldet hatte. Für das Einlaufen nannte der Coach mal 15, mal 20 Minuten, obwohl im Plan 12 stehen, denn im Kontext stand nur «ab 10:50». Auf «auch das Rennen» nahm er das Einlaufen von der Uhr. Zur Hyrox-Liste sagte er, das Rennen laufe daneben als eigene Aktivität.
+- **Sichtprüfung der Karten und alle Sätze nebeneinander:** Beim Marathon gibt es kein eigenes Einlaufen, die Frage nach der Startzeit und der Coach boten trotzdem eines an. Und stand im Plan doch eines, kam es nicht auf die Uhr.
+- **Beim letzten Durchlesen vor dem Livegang:** «Die ersten 10 Min ruhig anlaufen» galt als Einlaufen, am Renntag beginnt damit das Rennen. Und stand die Distanz nur im Titel der Planzeile, rechneten drei Stellen ohne sie.
+- **Tests:** volle Suite 10'006 von 10'006 grün, nach diesen beiden Korrekturen noch einmal alle betroffenen Dateien.
+- **Mein Fehler, nur lokal:** Ein neuer Test löschte in der gemeinsamen Entwicklungsdatenbank `aicoach` alle Chatnachrichten statt nur die seines Testkontos. 47 Nachrichten von 15 Testkonten waren weg und sind aus der Kopie einer anderen Sitzung identisch zurückgeholt. Die Produktion war nie betroffen. Seither fängt `tests/nurEigeneZeilen.test.mjs` so etwas.
+- **Noch nie auf einer echten Uhr gelaufen:** die Zielpace bis zum Stopp und «alles in einem».
+
+**Lehre:** Kommt an einem Tag eine zweite Aufzeichnung dazu, die zur ersten gehört, betrifft das jeden, der Aufzeichnungen einzeln betrachtet: Rückmeldung, Soll-Ist, Tagesstand, Energiebedarf und den Hinweis zum Essen. Diese Leser zuerst suchen, dann bauen.
+
+
+## 26.12.2026 — Fynns sechs Entscheide nach Phase 3 (Zweig `entscheide-26-12`)
+
+Fynn: «alle 6 entscheide mach so wie dein vorschlag.» Drei davon sind Regeln im Code, ohne Migration und ohne Änderung am KI-Modell.
+
+- **Fahrtag-Frage nur vor dem ersten Tag eines Blocks (R-111):** Im Trainingslager stand zwei Tage vor jedem der vier Fahrtage derselbe Text. Jetzt sind Fahrtage mit höchstens einem Tag dazwischen ein Block, und die eine Frage nennt die weiteren Tage. Gegen den echten Plan gerechnet: Ein Konto mit sieben Fahrtagen über Weihnachten bekommt zwei Fragen statt sieben. Dabei fiel auf, dass jemand, der die ganze Saison ohne längere Pause fährt, nie mehr gefragt würde. Für ihn zählt der erste Fahrtag der Kalenderwoche.
+- **Tage auf der Piste zählen nicht zum Umfang (R-156):** Es gibt keine eine Stelle, die den Umfang rechnet. Die Suche fand rund zwanzig, von der Trainingsrealität bis zum Wochenband auf /plan. Ein Wächter sucht jetzt jede Datei, die Dauern summiert, und verlangt die Frage nach dem Skitag oder einen Grund. Apple Health, Google Health, COROS und Wahoo meldeten die Abfahrt bisher als «Ski»; das liess offen, ob jemand Langlauf macht. Auch der Umfang eines neuen Kontos und seine ersten vierzehn Tage rechnen ohne Skitag.
+- **Fitness mit mindestens zwei Krafteinheiten je Woche (R-157):** Netz, Hinweise und Prüfung waren auf «eine oder keine» gebaut. Sie füllen jetzt bis zur Untergrenze auf und halten Abstand zwischen den zwei Einheiten.
+
+**Geänderte Abnahmen** (Regeländerung auf Fynns Entscheid): `planPruefKontext` und `wochenvertragNetz` hielten fest, dass Fitness keine Kraft-Untergrenze hat, `wochenvertragKpi` zählte ein Fitness-Konto als «ohne Untergrenze».
+
+**Beim Prüfen gefunden und behoben**
+
+- **Aus den echten Nachrichten des Abends:** Die Kraft stand am Morgen im Plan, das Stretching am Abend, trainiert wurde um 13:10 Uhr. Die Aufzeichnung galt als Stretching und die Kraft als offen, weil Dehnen zu jeder Sportart passt. Und eine Nacht, die erst um 18 Uhr von der Uhr kam, schloss mit «Dein Training für heute bleibt, wie es ist», als das Training schon gemacht und besprochen war.
+- **Aus dem Trockenlauf mit dem neuen Konto:** Nahm der Code Sprünge aus einer Einheit, blieb in rund der Hälfte der Fälle ein Rest stehen («Stufe 1. 20 cm), weich und ruhig landen»). «Wood Chops» galten als Sprünge, vertippte Steigerungsläufe nicht als Antritte. Und im Protokoll stand «wegen gemeldeter Beschwerde», obwohl nur die Antwort zu Sprüngen fehlte. Die Kürzung liegt jetzt in `lib/bausteinText.ts`, geprüft an 92 echten Zeilen mit Sprüngen oder Antritten: In keiner ist noch etwas davon übrig.
+- **Aus dem Trockenlauf mit den aufgeräumten Profilen:** «Kraft — Maximalkraft abends» rückte auf den Vormittag und hiess weiter so. Der Titel verliert beim Verschieben jetzt die falsche Tageszeit (`lib/planTitel.ts`), und der Vergleich alt gegen neu erkennt die Einheit trotzdem wieder.
+- **Der Umfang des neuen Kontos:** Mit der ruhigen Startphase gilt ohne Angabe das untere Ende der Stufe, zwei Stunden statt der gut sechs im bisherigen Plan. Das verlangt der Auftrag so. Die Frage nach dem Umfang, die es erklärt, wäre aber erst als dritte gekommen, frühestens drei Tage nach der Kürzung. Steht der Plan schon, kommt sie jetzt zuerst.
+- **Ein Wettlauf in den Website-Tests:** Ein Test liess `scripts/ohne-js.mjs` alle Seiten des Exports neu schreiben, während andere sie lasen. Das Skript schreibt jetzt nur, was sich ändert.
+
+**Mein Fehler:** Vor dem Umbau des Kraft-Netzes nicht nach Tests gesucht, die eine Codezeile daraus wörtlich nennen. Der Wächter `kraftAbstandNetz` fiel erst in der vollen Suite. Seine Regel gilt unverändert, nur die Zeile heisst anders.
+
+**Geprüft:** volle Suite 10'044 von 10'044 grün, Website 242 von 242, `tsc` und eslint ohne Fehler. 78 Gegenproben, alle rot, acht davon erst nach ergänzten Tests. Der Planlauf vom Sonntagmittag und die Wochenplanung vom Sonntagabend liefen trocken gegen den echten Stand, alt gegen neu: Anders ist nur, was die Entscheide ändern.
+
+**Offen:** «Ski» ohne Zusatz in alten Einträgen bleibt ungeklärt und zählt weiter zum Umfang.
+
+## 27.12.2026 — Die Nachricht über Planänderungen, nachgebessert (Zweig `nachlese-27-12`)
+
+**Anlass:** Der Planlauf vom Sonntagmittag lief vorab trocken gegen den echten Stand. Eine der Nachrichten, die er verschickt hätte, war falsch zusammengesetzt: «… Sa, So ganztags Schwere Kraft lag zu nah vor einer harten Einheit.» Zwei Gründe standen ohne Punkt hintereinander, derselbe Grund zweimal, und dass die Kraft beim Tausch vom Abend auf den Morgen rückte, stand nirgends.
+
+**Gemacht**
+
+- **Die Nachricht** (`lib/planMeldung.ts`): Jeder Grund ist ein Satz und steht einmal. Wechselt eine Einheit die Tageshälfte, steht «am Morgen» oder «am Abend» auch dann dabei, wenn sich zugleich der Titel oder die Dauer ändert.
+- **«(Ankereinheit)» gehört nicht zum Titel** (`lib/planTitel.ts`): Fiel die Markierung beim Neuaufbau weg, meldete die Nachricht dieselbe Einheit als neue. Sie zählt beim Vergleich nicht mehr.
+- **Eine Frage wartet nur, wenn vorher wirklich etwas hinausging** (`lib/gingHinaus.ts`): Der Planlauf hielt Startzeit-Frage, Langzeitwert und Nachfragen der Aufnahme schon zurück, wenn ein früherer Schritt nur ins Protokoll schrieb, dass er nichts sendet. Bei einem neuen Konto, dessen Langzeitwert jeden Mittag «nicht gemeldet: der Grund ist bekannt» sagt, wäre die Frage nach dem Umfang nie gekommen.
+- **Zwei Texte:** Eine feste Regel nennt ein Wort mit zwei Schreibweisen einmal, der Abgleich sucht weiter beide. Und die Frage nach dem Umfang sagt «plane ich vorsichtig» statt «beginne ich mit wenig», denn sie kommt, wenn der erste Plan schon steht.
+- **Drei Tests hingen am Wochentag** und waren am Sonntag rot, ohne dass am Code etwas falsch war (`morgenberichtNacht` zweimal, `planVerschieben` einmal): Ohne eigenen Plan hat der Standardplan am Sonntag einen Ruhetag, und wer die einzige Kraft vom Sonntag auf den Montag schiebt, lässt die alte Woche ohne Kraft. Beide Testdateien hängen nicht mehr am Wochentag.
+
+**Geprüft:** volle Suite 10'047 Tests, davon vier rot: die drei Sonntagstests und `startzeitFrage`, das die umgeschriebene Zeile im Planlauf wörtlich suchte. Danach alle vier grün, die zwei Dateien mit den Sonntagstests auch mit vorgestellter Uhr an jedem Wochentag. 23 Gegenproben, alle rot, `tsc` und eslint ohne Fehler. Der Planlauf vom Sonntagmittag lief zum Schluss nochmals trocken gegen den echten Stand, und jede Nachricht daraus ist gelesen.
+
+
+## 27.12.2026 — Umplanung unter der Woche als eigener, kleiner Aufruf (live, Migration 0135)
+
+**Anlass:** Abschnitt 8.2 des Stabilisierungs-Auftrags verlangt unter der Woche einen kleinen Aufruf mit der betroffenen Woche. Bisher ging dieselbe Anfrage hinaus wie für die Wochenplanung, und der ganze Plan entstand neu. Fynn: «Ja, ausprobieren», und nach dem Vergleich mit erfundenen Athleten «es hat mich bereits überzeugt. mach das.» Zuerst kam die Migration 0135 in die Produktion (eine leere Spalte), dann der Code. Am KI-Modell und an der Denktiefe ändert sich nichts.
+
+**Gemacht**
+
+- **Die Umplanung einer Woche (R-158, `lib/umplanung.ts`, Ablauf in `lib/umplanungAblauf.ts`):** Das Modell sieht die betroffene Woche und was passiert ist, und es nennt nur die Tage, die sich ändern. Alles andere bleibt mit id, Notiz und Uhr-Eintrag stehen. Laden, Prüfen und Schreiben sind dieselben Funktionen wie beim Neuaufbau (`baueLage`, `wendePlanAn`).
+- **Vier Anlässe:** Ausfall oder Abbruch, abgesagter Fahrtag, Verabredung, Beschwerde. Betrifft es mehr als eine Woche, steht noch etwas anderes an oder ist der letzte Versuch gescheitert, plant der Neuaufbau.
+- **Eigener Zeitpunkt `plan_umgeplant_am`:** An `plan_last_regenerated_at` hängen die Grenze zwischen genau und Vorschau, die Wochenplanung und die Zusage, dass kein Anstoss verloren geht. Ein erster Entwurf ohne eigene Spalte hätte alle drei verschoben.
+
+**Verglichen:** beide Wege aus derselben Lage, sieben Zwischenfälle, 37 Läufe, rund 0.33 $. Die Seite dazu liegt nur lokal (`.local/umplanung-2026-12-27/vergleich.html`).
+
+| im Schnitt je Umplanung | kleiner Weg (25 Läufe) | Neuaufbau (12 Läufe) |
+|---|---|---|
+| Tage mit einer anderen Einheit | 0.7 | 4.0 |
+| Tage, an denen nur der Text neu ist | 0.2 | 6.5 |
+| Eingabe je Aufruf | 20'400 Token | 75'400 Token |
+| Dauer | 32 s | 123 s |
+| Kosten | 0.003 $ | 0.015 $ |
+
+An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell geschickt: im Schnitt 27'900 Token, von 17'800 bis 40'900.
+
+**Wie oft es zum Zug kommt:** selten. Vom 27.11. bis 27.12. gab es 61 Neuplanungen unter der Woche. Für dieselbe Zeit am Bestand nachgerechnet (nur gelesen, je Konto und Tag um 06:01 Uhr) hätte es etwa 13 Anlässe für den kleinen Weg gegeben, acht davon wegen einer Beschwerde. Abmachungen, Einstellungen und das Einrichten planen weiter alles neu. An den Kosten ändert das also fast nichts (rund 0.15 $ im Monat), der Gewinn sind die Tage, die stehen bleiben.
+
+**Beim Prüfen gefunden und behoben**
+
+- **Eine harte Einheit wurde hineingequetscht:** Der Code zählte die Untergrenze harter Einheiten immer mit. Nach einer neuen Verabredung am Samstag legte das Modell VO2max mit acht statt vierzehn Minuten Einlaufen auf den Sonntag. Jetzt zählt die Untergrenze nur, wenn eine harte Einheit ausfiel, und ohne Platz verfällt sie.
+- **Die zweite Einheit am Tag fehlte in der Nachricht über Planänderungen.** Das betrifft auch den laufenden Stand, dort aber nur Änderungen im Gespräch. Das Protokoll kennt sie jetzt als eigene Art (`dazu`).
+- **Am Doppeltag gehört zuerst dieselbe Einheit zusammen, dann derselbe Platz.** Sonst stand in der Nachricht «Rad statt Kraft» und darunter «Kraft kommt am Abend dazu».
+- **Zwei Werkzeuge sagten dem Coach, der ganze Plan werde neu gebaut,** auch wenn nur die Woche dran ist (`settingsTool`, `injuryTool`).
+
+**Angepasste Tests:** `zeitfenster` und `reizVerfall` legten in ihrer Vorbereitung selbst eine zweite Einheit an, die jetzt im Protokoll steht. Geändert ist nur die Vorbereitung.
+
+- **Zwei Testdateien störten sich, wenn sie gleichzeitig liefen:** `aboPause` und `aboKuendigung` lassen denselben Durchgang über alle Konten laufen, und wer zuerst kam, verschickte auch die Erinnerung des anderen. Neben einem laufenden Durchgang nachgestellt (rot) und mit einer Sperre behoben (`tests/aboDurchgangSperre.mjs`).
+
+**Geprüft**
+
+- Volle Suite mit 10'088 Tests. Rot war nur der eine Test aus dem letzten Punkt, seither ist er grün. 41 Gegenproben, alle rot, eine davon erst nach einem ergänzten Test. `tsc` und eslint ohne Fehler.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend und den Planlauf von 18:01 Uhr im selben Moment gerechnet. Bei jedem Konto war die Anfrage Zeichen für Zeichen dieselbe, geschrieben hätten beide dasselbe.
+- Der kleine Weg lief mit einer gestellten Beschwerde bei allen neun Konten durch, die an diesem Tag einen laufenden Zugang haben. Bei acht hätte er genau den einen genannten Tag geschrieben, bei einem nichts; was die Beschwerde sperrt, ersetzt wie bisher der Code. Der echte Planlauf hat den kleinen Weg ebenfalls genommen.
+
+**Nachgezogen am selben Nachmittag:** Meldete der kleine Weg einen Fehler, übernahm beim nächsten Mal der Neuaufbau. Brach er aber ab, zum Beispiel an einer lesbaren Antwort ohne Einheiten, blieb der Fehler ohne Vermerk, und jeder Planlauf hätte denselben Versuch wiederholt. Jetzt übernimmt der Neuaufbau noch im selben Lauf. Volle Suite danach 10'089 von 10'089 grün.
+
+**Offen:** die ersten echten Umplanungen lesen, und wie oft jemand eine zweite in derselben Woche bekommt.
+
+## 27.12.2026 — Kein Rad da, und eine Pause, die keine war (R-159, live)
+
+**Anlass:** Nach der Wochenplanung vom Sonntagabend alle neuen Wochen gelesen. Zwei Personen hatten dem Coach vorher geschrieben, dass sie kein Rad da haben oder verreist sind, und in beiden neuen Wochen standen Radeinheiten. Dazu kamen drei Fehlalarme in den Prüfungen und eine Nachricht mit «… sonst stelle ich morgen auf einen Lauf um». Am selben Abend widersprach eine dritte Person der Aussage «15 Wochen Pause», und eine Dreiviertelstunde später kürzte der Planlauf ihren Plan mit genau dieser Pause. Keine Migration. Am KI-Modell und an der Denktiefe ändert sich nichts.
+
+**Ursache:** «Kein Rad da» stand als Notiz im Gedächtnis, und die vereinbarte Wochenzahl («Rad mindestens 1») verlangte weiter eines. Eine feste Regel hätte das verhindert, aber niemand setzte sie. Mit der Regel hätten sich zudem zwei Prüfungen widersprochen: Die eine verbot das Rad, die andere verlangte es.
+
+**Gemacht**
+
+- **Aus dem Satz wird eine feste Regel (R-159, `lib/engines/geraetFehlt.ts`):** Schreibt jemand, dass ein Gerät fehlt, oder dass er verreist ist, und der Plan enthält in den nächsten 14 Tagen solche Einheiten, fasst der Code in der bestehenden Runde nach. Der Coach sperrt dann die Sportart und fragt nach dem Ende.
+- **Was gesperrt ist, verlangt niemand mehr:** Wochenvertrag, Auftrag an den Planer und Mehrsport-Block lassen eine Sportart weg, solange eine Regel sie an jedem verbleibenden Tag der Woche sperrt. Die Wochenzahl bleibt stehen und gilt danach wieder.
+- **Die Sportart der Uhr geht in jede Prüfung mit:** 129 von 417 Trainingszeilen seit dem 1. September (31 %) nennen im Titel keine Sportart. Eine Regel fürs Rad sah sie bis dahin nicht.
+- **«Sonst stelle ich das um» verspricht der Coach nicht mehr:** Niemand ändert den Plan, weil eine Antwort ausbleibt. Der Satz wird einmal neu geschrieben, danach fällt weg, was ab «sonst» steht.
+- **Sein Wort geht vor den Aufzeichnungen (`fundament.ohnePauseBis`):** Sagt jemand, es sei in der angeblichen Pause trainiert worden, nur ohne Uhr, hält der Coach es fest (`keinePause`). Kurzer Wiedereinstieg, Fundamentphase und «eine Woche ohne Training» rechnen dann nicht mehr mit der Lücke. Bisher ging das nicht: «beenden» lehnte das Werkzeug ab, solange keine Phase lief. Die Nachrichten sagen jetzt «ohne aufgezeichnetes Training» statt «Pause» und laden zum Widerspruch ein.
+- **Der fehlende Umfang bei neuen Konten:** Nannte jemand nur, wie oft trainiert wird, versprach der Coach einen Plan auf diesem Umfang, und der Code plante am unteren Ende. Das Werkzeug sagt ihm jetzt, mit wie vielen Minuten der Plan beginnt, und er fragt nach den Stunden. Die Sätze der Aufnahme stimmen auch für Konten, die schon einen Plan haben.
+- **Drei Fehlalarme weniger:** Das Tempo in der Klammer hinter dem Einlaufen galt als Schwellentempo, ein Leistungstest als zu kurze harte Einheit, und am Sonntagabend zählten noch die Lücken der endenden Woche. Der letzte Punkt löste jedes Mal einen unnötigen zweiten Versuch aus.
+
+**Beim Prüfen gefunden und behoben**
+
+- **Vier Einheiten «auf dem Peloton» blieben im Trockenlauf stehen,** obwohl die Regel gesetzt war. Dem Vorschlag fehlte die Sportart der Uhr, siehe oben.
+- **Die Sperre endete zu früh:** Aus «mein Velo ist in der Werkstatt» machte der Coach in der Gesprächsprobe eine Sperre bis zum nächsten Tag, und einmal hob er die Wochenzahl gleich mit auf. Das Werkzeug antwortet jetzt mit einem Hinweis auf beides (`sperrHinweis`).
+- **Acht Gegenproben blieben zuerst grün,** also prüfte dort kein Test. Beim Ergänzen zeigte sich, dass «VO2max.» am Ende eines Titels als Abkürzung «max.» galt und der Titel mit dem Text danach verschmolz. An den 721 echten Planzeilen ab dem 15. Oktober ändert die Korrektur nichts.
+- **Der Ausblick trug die falsche Pause weiter:** Die Rücknahme trocken durchgespielt, stand «Umfang hält an der Grenze von rund 180 Min» weiter in der Anfrage. Der Satz kam aus der Planung, die gerade ersetzt werden sollte. Nennt die gespeicherte Phase oder der Ausblick einen Wiedereinstieg, den es gerechnet nicht gibt, geht er nicht mehr in den Kontext (`ausblickOhneWiedereinstieg`).
+- **Ein Grund, der nicht stimmte:** Beginnt der Planlauf selbst eine Fundamentphase, stand in der Nachricht zum neuen Plan «Du hast deine Einstellungen geändert». Der Satz heisst jetzt «Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.» Bis dahin stand er in neun Zeilen bei einem Konto und war noch nicht hinausgegangen.
+- **Nach der Sperre blieb ein einziger Tag, und das war der Ruhetag** (gefunden nach dem Livegang, um 21:55): Wer am Sonntag schreibt, es sei kein Rad da, bekommt eine Sperre bis Samstag in einer Woche. Frei blieb der Sonntag danach, und der Wochenvertrag verlangte dort das Rad, auch wenn der Sonntag fester Ruhetag oder Tag des langen Laufs ist. Solche Tage zählen jetzt nicht mehr als frei.
+- **`morgenberichtNacht` war ab 20 Uhr rot,** auch ohne diese Änderung: Die Testzone lag dann schon im nächsten Tag. Der Fehler lag im Test, nicht im Code.
+
+**Eigener Fehler bei einem echten Konto**
+
+- Die Startphase eines Kontos (Entscheid Nr. 4 vom 26.12.) war Fynn für den Montag kurz vor 12 Uhr angekündigt, mit der Zusage, die Woche bleibe bei rund 6.5 Stunden. Eingetragen wurde sie am Sonntag um 20:18, ohne Rückfrage. Um 20:30 begann der Planlauf wegen der vermeintlichen Pause die Fundamentphase und baute neu, mit der Obergrenze aus diesem Eintrag: 255 statt 395 Minuten, die Folgewoche 180 statt 355.
+- Der Trockenlauf davor hatte «kein Neuaufbau» gemeldet. Er unterdrückt Schreibzugriffe, und was der Lauf selbst schreibt (hier den Beginn der Phase), sieht er danach nicht. Wer damit eine Änderung am Profil prüft, setzt den Folgezustand als Überlage ein.
+- Fynn weiss es seit 20:42, sein Ja zur Rücknahme kam um 21:41. Sie ging erst mit dieser Fassung: Der alte Code kannte `ohnePauseBis` nicht und hätte beim nächsten Planlauf gleich wieder gekürzt. Live war sie um 21:44, zurückgenommen ist der Eintrag seit 21:44:29 (Startphase weg, Fundamentphase beendet, der falsche Grund in elf noch nicht verschickten Zeilen berichtigt). Neu gebaut wird der Plan im Planlauf vom 28.12., 00:01.
+
+**Geprüft**
+
+- Volle Suite: 10'116 Tests, alle grün. 118 Gegenproben, alle rot. `tsc` und eslint ohne Fehler. Der erste Durchgang fand zwei Fehler, die keiner der zugehörigen Tests gezeigt hatte: `keinePause` fehlte in der Liste des Ausgabefilters, und ein Wächter der Rennserie las die Phase unter ihrem alten Namen.
+- Die Erkennung an echten Nachrichten der letzten 150 Tage: 9 von 2'892 schlagen an.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend für alle 17 Konten im selben Moment gerechnet. Die ersten Anfragen waren Zeichen für Zeichen gleich, die geschriebenen Pläne auch; bei zwei Konten entfällt der zweite Versuch. Mit der Regel «kein Rad» beanstandet die Prüfung bei zwei Konten genau die vier Radeinheiten, und ein Vorschlag mit Läufen an ihrer Stelle bekommt kein Rad zurück. Auch den Planlauf vom Montagmittag rechnen beide für alle Konten gleich.
+- Gesprächsprobe mit erfundenen Konten und dem heutigen Chat-Modell: 22 Gespräche, 63 Aufrufe, 0.08 $. In den letzten acht setzte der Coach jedes Mal die Sperre, fragte nach dem Ende und liess die Wochenzahl stehen.
+- Gesprächsprobe zur Pause und zum Umfang: 18 Gespräche, 31 Aufrufe, 0.03 $. Alle sechs Widersprüche hält der Coach fest; eine bestätigte Verletzungspause und ein einzelner Lauf ohne Uhr lösen nichts aus. Auf «zweimal pro Woche Rad» fragt er jedes Mal nach den Stunden (vorher nie).
+
+**Kosten:** höchstens eine zusätzliche Runde bei den wenigen Nachrichten, auf die das zutrifft. Dafür entfallen unnötige zweite Versuche am Sonntagabend (je rund 0.015 $).
+
+**Bekannte Grenzen**
+
+- Watt in der Klammer hinter einer Pause («Pause 3 Min (120–140 W)») werden weiter am Band der Arbeit gemessen, wie vorher. Unter den echten Zeilen gibt es keine solche.
+- Der Wochenvertrag zählt Sportarten und den langen Lauf weiter am Titel allein.
+- Wer schon vor dieser Änderung geschrieben hat, dass etwas fehlt, bekommt die Regel erst, wenn es im Gespräch wieder vorkommt.
+
+## 27.12.2026 — Derselbe Anlass plante zweimal
+
+Gefunden beim trockenen Durchspielen der Nacht auf den 28.12. Der Planlauf um 00:01 Uhr liegt nach der Weltzeit noch am Vortag, und drei Stellen hielten den Zeitpunkt der letzten Planung gegen deren Mitternacht (zwei in `planRefreshNeed`, eine in `umplanungsAnlaesse`). Der Plan von 00:01 Uhr galt damit als der von gestern:
+
+- Eine Woche ohne Aufzeichnung plante um 00:01 Uhr und um 04:30 Uhr noch einmal. In der Produktion wurde in den letzten 40 Tagen in fünf Nächten zweimal geplant, bei vier Konten, jedes Mal genau am siebten Tag.
+- Ein Ausfall plante in der nächsten Nacht noch einmal, auch über die neue kleine Umplanung.
+
+Jetzt entscheidet der Zürcher Kalendertag, an einer einzigen Stelle (`geplantAbTag`, `lib/planFenster.ts`). Je Fall entfällt ein Planaufruf (rund 0.02 $) und eine zweite Änderung am Plan. Am Modell ändert sich nichts. Wächter: `tests/umplanung`, `tests/wiedereinstieg`.
+
+## 28.12.2026 — Vier Marketing-Videos herausgeschrieben
+
+Auftrag Fynn: ein YouTube-Video «ganz schauen» und fast alles in ein PDF schreiben, danach dasselbe für drei weitere. Daraus entsteht später gemeinsam Content für Kampagnen und Instagram. Ergebnis: `marketing-wissen/` mit fünf PDFs, ihren Texten und dem Bauskript (`LIESMICH.md` dort).
+
+- **Vier Videos:** Caleb Ralston (6 Std. 22 Min.), Oren John (36 Min.), Briar Cochran bei Tristan Workman (3 Std. 8 Min.), Harry Dry bei David Perell (76 Min.). In eigenen Worten, mit Zeitmarken zum Anklicken und kurzen Zitaten. Das fünfte Dokument ist unsere Einordnung und stammt nicht aus den Videos.
+- **Grenze:** Gelesen wurde der gesprochene Text, das Bild nicht. Die beiden Podcasts liefen durch eine Spracherkennung, Namen und Zeitmarken können leicht abweichen.
+- **Zahlen der Sprecher sind Aussagen, keine Belege.** Geprüftes steht je Dokument unter «Faktencheck» oder in einem Hinweis. Beispiel: Die «480'000 $ im Monat» aus der Beschreibung der Podcast-Folge sind im Gespräch nur ein Rechenbeispiel.
+- **Bewusst nicht unter `marketing-arbeiter/`:** Der Ordner wird in die Repos der Routinen kopiert, und die Videos raten zu Dingen, die bei uns nicht gelten (Kommentar-Köder, Kaltakquise, Seitenhiebe auf andere Marken). Unsere Vorgaben gehen vor.
+- **Offen:** Die acht Fragen in `5-was-heisst-das-fuer-uns.pdf` kann nur Fynn beantworten. Erst danach entstehen Beiträge und Anzeigen.
+
+An App, Website, Prompts und Routinen wurde nichts geändert.
+
+## 28.12.2026 — Das Marketing-Team ist aus der App
+
+Fynn: «Ich habe ja ein marketing team gebaut. Nimm das raus. Ich trenne es von der app um mehr freiheiten zu habwn. Finanzen drin lassen. Stoppe auch die geplanten aifrufen meiner agenten».
+
+**Weg:** die zehn Rollen mit Prompts, Werkzeugen, Leitplanken, Freigaben und Wissen (`web/lib/marketing/`), die Seiten unter `/admin/marketing`, die Schnittstelle der Routinen (`/api/marketing/arbeiter`, `/api/marketing/bild`), der Takt, dazu Anweisung, Rollen und Skills in `marketing-arbeiter/`. Google und Meta können nur noch lesen und Conversions melden, nichts schalten oder veröffentlichen. Der letzte Stand mit allem ist Commit `0bc188a`.
+
+**Geblieben:** Finanzen (`/admin/finanzen`), Kurse und Verbindungen (`/admin/einstellungen`), Bewertungen, Instagram-Markierungen, die Herkunft der Konten, Werbekosten und Rückmeldungen (stündlich in `/api/cron/stimmen`), der Marketing-Bot für die Freigaben, der Folien-Renderer, das Foto-Register und `pruefeText` für `video/`. Alte Adressen leiten um.
+
+**Entscheide**
+
+- Die sechs Tabellen des Teams bleiben mit Inhalt stehen, ebenso seine Felder in der Einstellungen-Zeile. Ein Drop braucht Fynns Auftrag.
+- Vergangene Agentenkosten bleiben in den Finanzen, sonst stimmten die alten Monate nicht mehr.
+- Kosten und Rückmeldungen hingen am Schalter «aktiv» des Teams. Jetzt laufen sie, sobald ein Konto verbunden ist.
+- «Kosten von Hand» auf der Marketing-Seite entfällt, dafür gibt es die eigenen Buchungen.
+
+**Offen**
+
+- **Die Routinen laufen noch.** Sechs waren aktiv (CMO, Analyst, SEO, Community, Lebenszyklus, Marke & Recht). Abschalten lassen sie sich aus einer Sitzung nicht: Sie wurden über die Schnittstelle angelegt, und das Werkzeug ändert nur Routinen, die ein Agent angelegt hat. Fynn schaltet sie selbst aus (Links in ANLEITUNG-MARKETING.md, Schritt 1).
+- Ob in der Produktion Anzeigen des Teams laufen, ist nicht nachgesehen. Die Notbremse, die sie pausieren konnte, gibt es nicht mehr.
+
+**Geprüft:** volle Suite unter Node 24 (9946 Tests, keiner rot, einer übersprungen, weil hier der Supabase-Zugang fehlt), Website 242 Tests grün, beide Builds, `tsc` und eslint ohne Fehler. Beide Seiten im Browser angesehen (breit und Handy, erfundene Daten, Anmeldung in einer Kopie überbrückt), gespeichert und die Umleitungen am gebauten Stand abgefragt. Nicht geprüft: echte Google-, Meta- und Telegram-Konten.
+
+**Nebenbei**
+
+- In der Cloud-Umgebung startet `npm test` mit Node 22, das Projekt verlangt 24. Unter 22 brechen `garminFit`, `sprachAufnahme` und `streckenSuche` ab («Promise resolution is still pending»). Mit `PATH=/opt/node24/bin:$PATH` sind sie grün, die volle Suite dauert dort rund fünf Minuten.
+- `tests/aufnahmeLauf.mjs` beendete sich, bevor seine Ausgabe (über 140 KB) geschrieben war, und der Test wurde unter Last rot. Jetzt wartet er auf das Schreiben.
+## 28.12.2026 — Zwei Reels aus echten Clips
+
+Auftrag Fynn, nach den acht Antworten zur Marke: «finde deine antworten gut. schiess mal los mit einem oder zwei beiträgen/reels.» Ergebnis: zwei fertige Reels samt Titelbild, Beschriftung und Hashtags für Instagram und TikTok. **Veröffentlicht oder eingeplant ist nichts,** das braucht Fynns Ja.
+
+- **«1. Januar»** (13.4 s): Das Datum steht gross auf der Strasse. Am 1. läuft jemand mit Schwung, am 2. ist die Strasse leer, das Datum zählt bis zum 15. Dann im Wald «Fang langsamer an.» und «15. Januar». Gedacht für den 1. Januar 2027.
+- **«Laufen oder Velo?»** (9.8 s): schneller Schnitt zwischen Laufschuh und Velo, «Ja.», beide Bilder verschmelzen, «Mein Plan zählt beides.»
+
+**Entscheide**
+
+- Nur Fynns eigene Handy-Clips, kein KI-Video. In Buffer liegt der Median der bisherigen Videos bei 836 Aufrufen, der Bilder bei 107, und die besten vier Beiträge sind echte Laufvideos. KI-Aussehen hatte Fynn schon einmal abgelehnt.
+- Das Tempo der Musik ist die Schrittzahl aus dem Clip, damit Schnitt, Musik und Schritte aufeinander liegen.
+- Die Schrift liegt auf dem Asphalt statt über dem Bild, der Läufer läuft davor durch.
+- Die Bauweise liegt in `video/clips/` (Anleitung: `video/CLIPS.md`), die Musik in `video/ton/clips-*.js`. Rohclips und fertige Filme sind nicht im Git, sie sind zu gross. `video/ton/synth.js` nimmt neu `ducken`; ohne Angabe bleibt alles wie bisher.
+- Die acht Antworten (von Claude entworfen, von Fynn gutgeheissen) stehen jetzt in `marketing-wissen/5-was-heisst-das-fuer-uns.pdf`. Der Satz, die Antwort stehe in keinem Dokument, war falsch: Die Entstehung steht in `site/content/geschichte.md`.
+
+**Geprüft:** jeder Text im Bild und jede Beschriftung durch `pruefeText` (kein Befund), Lautheit −14.1 und −14.2 LUFS, beide Filme Bild für Bild auf Sprünge und Flackern gemessen und an Standbildern angesehen. Beide aus der Fassung im Repo neu gebaut und mit den gelieferten Filmen verglichen.
+
+**Nicht geprüft:** Der Ton ist nur gemessen, nicht gehört. Clips über 10 MB lassen sich aus der Cloud-Sitzung nicht aus Drive laden, gesichtet sind darum nur die kleineren (rund ein Drittel).
+
+**Offen:** Fynns Ja zum Einplanen. Am 15. Januar einen echten Folge-Clip auf derselben Strasse drehen.
+
+## 28.12.2026 — Zwei Pläne neu gebaut, und zwei unbegründete Hinweise als Folge
+
+Fynn: «Ja, beides machen» (27.12., 22:07). Beide Einträge zuerst trocken durchgespielt, dann geschrieben und nachgelesen.
+
+- **«Kein Rad» für die Person, die es vor R-159 geschrieben hatte:** als feste Regel bis zum 10. Januar eingetragen (00:16), der Planlauf um 04:30 hat neu gebaut. Kein Rad mehr, Feldtest und zwei harte Läufe pro Woche bleiben, 239 statt 288 Minuten.
+- **Der zu Unrecht gekürzte Plan** (siehe «Eigener Fehler» vom 27.12.) ist seit 04:37 ersetzt: 390 und 365 Minuten in den beiden Wochen, vor dem Fehler 395 und 355. In der Planmeldung von 12:01 steht statt des allgemeinen Grundes ein Satz, den Fynn freigegeben hat, denn der Widerspruch der Person war berechtigt.
+- **Um 00:01 kam das Konto noch nicht dran:** Ein einzelner Planaufruf eines anderen Kontos dauerte 529 Sekunden, danach war das Zeitbudget des Laufs (480 Sekunden) aufgebraucht. In 14 Tagen ist das einer von 42 Aufrufen über fünf Minuten. Der nächste Lauf holt es nach, geändert ist nichts.
+
+**Eigener Fehler: zwei unbegründete Hinweise um 12:01**
+
+In derselben Minute wie die Planmeldung bekam das Motocross-Konto «Seit über zwölf Wochen war keine Einheit an oder über der Schwelle dabei» und «Seit 28 Tagen …». Die Aufzeichnung deckte drei Tage. Ursache war die eigene Korrektur vom Vorabend: `keinePause` hob die gerechnete Trainingspause auf, und auf genau diese Pause hatten sich beide Wächter verlassen, um zu schweigen. Die Sätze standen schon in der Plananfrage vom Vorabend, gelesen wurden dort nur die Zeilen zur Pause.
+
+- **Beide Wächter kennen jetzt die Lücke** (`ohnePauseBis` ist Pflicht in `reizVerlauf`): Sie nehmen die Meldung zurück und zählen erst ab dem Tag danach. Zum Selben geht nie mehr ein zweiter Hinweis hinaus.
+- **Der Anstieg der Fitness je Woche trägt erst mit sechs Wochen Daten** (`rampeTraegt`). Vorher las der Coach bei neuen Konten mit viel Training (ab rund 320 TSS in der ersten Woche) «NICHT weiter steigern, nächste Woche als Entlastungswoche», nur weil die Fitness bei null beginnt.
+- **«Harte Intervalle – MX-Ersatz» galt als Fahrtag:** ohne Prüfung der Zielwerte, nach dem Training wie Motos ausgewertet. Jetzt ist es, was die Uhr sagt, und bleibt ein harter Tag (`istMxErsatzTitel`).
+- **Der Mehrsport-Block widersprach bei Motocross dem Wochenvertrag** («Kontingent 1», «kein harter Reiz im Rad» gegen zwei bis drei harte Radeinheiten ohne Fahrtag). Er liest jetzt dieselbe Funktion. Und er zählte sieben Planzeilen statt sieben Tage: Mit zwei Einheiten an einem Tag fehlte der Sonntag.
+- **Aerobe Drift nur noch aus lockeren Einheiten ab 90 Minuten,** geteilt nach Zeit statt nach Anzahl Runden. Seit Oktober stand der Satz «meist Hitze, Flüssigkeit oder Ermüdung» bei 23 Einheiten, bei keiner davon gehörte er hin.
+
+**Geprüft:** volle Suite 9976 von 9976, `tsc` und eslint ohne Fehler, 50 Gegenproben (eine blieb zuerst grün: Die Farbe der Kachel «Rampe» prüfte niemand). Planlauf und Chat-Anfrage trocken an den echten Konten, nur gelesen. Zwei erfundene Motocross-Konten mit altem und neuem Stand echt geplant, gleich viele harte Einheiten, 0.04 $.
+
+**Lehren**
+
+- Wer eine Sperre aufhebt, sucht alle Leser, die sich auf sie verlassen haben, und liest danach den ganzen Kontext des Kontos, nicht nur die Zeilen zum Thema.
+- Eine Zahl, die bei null beginnt, sieht am Anfang immer nach einem Anstieg aus.
+
+**Bekannte Grenzen, gesehen und gelassen**
+
+- Die Fahrtag-Frage geht genau zwei Tage vorher hinaus. Kommt ein Fahrtag erst am Vortag in den Plan, fragt niemand; die Planmeldung nennt ihn und lädt zum Widerspruch ein.
+- Wer vor R-159 geschrieben hat, dass er verreist ist, bekommt weiter Einheiten auf dem Rad angekündigt, bis es im Gespräch wieder vorkommt. Am 28.12. an allen Konten nachgesehen, siehe unten.
+- Sagt jemand im Chat einen Fahrtag ab und der Coach ersetzt ihn direkt, steht die Absage nicht in `verfuegbarkeit`. Die kleine Umplanung (R-158) hat dann keinen Anlass.
+- Kommen zwei Motos im selben Abgleich, schreibt der Coach zwei Auswertungen in derselben Minute. Am 28.12. nannte eine davon 30 TSS für beide zusammen, richtig waren rund 67.
+- Auf die Frage nach den harten Einheiten der Woche zählt das Modell selbst und lag um eine daneben. Kein Werkzeug gibt ihm die Zahl.
+
+**Ernährungsplan: Texte brachen mitten im Wort ab**
+
+- **Gefunden beim Lesen der Nachrichten vom 28.12., 08:00:** Der Tagesfokus und das Vorkochen endeten in einem halben Wort. Ursache war ein Schnitt beim Zeichen (`text` in lib/essplan.ts). 27 von 69 Plänen hatten mindestens einen solchen Rest, zusammen 51 Felder, am häufigsten das Gericht und der Zeitpunkt.
+- **Korrektur:** `sauberGekuerzt` (lib/textKuerzen.ts) endet am Satz, sonst am Teilsatz, sonst am Wort. An allen echten Texten durchgerechnet, auch mit künstlich kurzen Feldern; die 51 Fälle enden alle sauber.
+- **Dabei gesehen:** Die Allergie-Prüfung las nur den gekürzten Text. Eine Zutat im weggelassenen Teil wäre unbemerkt geblieben. Jetzt liest sie den ganzen, aber nur, was auch im Plan steht (ein gestrichener Rat zum Schlaf hält keinen Plan auf).
+- **Offen:** Der Ernährungsplan kennt keine Reisen. Wer dem Coach schrieb, dass er im Ausland ist, bekam trotzdem Rezepte für die eigene Küche samt Einkaufsliste.
+
+**Verreist, und trotzdem wieder Einheiten auf dem Peloton**
+
+Fynn fragte, warum eine Person im Ausland weiter Intervalle auf dem Peloton bekam.
+
+- **Ablauf:** Am 27.12., 07:42, schrieb sie, dass sie verreist ist und dort trainiert. Der Coach legte eine Notiz an und fragte nach Dauer und Rad. Die Antwort galt etwas anderem, nachgefragt hat er nicht. Eine Notiz hält den Plan nicht auf, und weil hartes Laufen gesperrt war, legte die Wochenplanung um 18:00 beide harten Einheiten aufs Rad. R-159 ging um 21:44 live und liest nur die neueste Nachricht. Am echten Satz nachgerechnet, greift sie heute. Morgennachricht und Chat lasen am 28.12. nur vor, was im Plan stand.
+- **Eingetragen** auf Fynns Ja um 15:51, als feste Regel bis zum 3. Januar.
+- **Alle Konten auf dieselbe Lücke geprüft,** nur gelesen: 752 Nachrichten aus 28 Tagen, fünf Treffer. Drei sind erledigt oder ohne Folge, einer ist die Person selbst. Bei einem Trainingslager weiss niemand, ob dort ein Rad steht.
+- **Die Planmeldung nennt jetzt die Regel** (`grundMitRegel`, lib/planAusloeser.ts): Am Morgen las die erste Person ohne Rad als Grund «etwa Ziel, Wochenstunden oder Trainingsphase». Der Satz mit der Regel steht nur da, wenn sie seit der letzten Planung dazukam und der alte Plan gegen sie verstösst. Sonst war es etwas anderes, zum Beispiel der Beginn einer Fundamentphase.
+- **Ergebnis:** Der Planlauf um 18:01 baute den Plan ohne Rad, die Meldung um 18:04 nannte die Regel als Grund. Vier Minuten später schrieb die Person, dass dort Indoor-Bikes stehen. Der Coach hob die Regel auf, rechnete den Umfang nach und fragte, ob die Intervalle an die Stelle der leichten Kraft sollen. Die Nachfrage vom 27.12. blieb ohne Antwort, die Meldung mit dem Grund bekam sofort eine.
+
+**Lehre:** Eine Erkennung, die nur neue Nachrichten liest, braucht beim Livegang einen Durchgang über die alten aller Konten.
+
+**Am letzten Tag ohne Rad fragt der Coach von sich aus**
+
+Das Ende einer Sperre ist oft geschätzt. Danach stand wieder Rad im Plan, ob eines da war oder nicht, und gefragt hatte niemand.
+
+- **Gebaut** auf Fynns Ja vom 28.12.: Frage und beide Knöpfe ohne Modell (`lib/radFrage.ts`, `radFragePflege.ts`, `radAntwort.ts`). Die Regeln stehen in REGELN.md bei R-159. Eine Antwort in eigenen Worten liest der Coach, und vergisst er dabei die Regel, fasst der Code nach.
+- **Trockenlauf** mit der Uhr auf den letzten Tagen der beiden Sperren, die am Nachmittag eingetragen waren, nur gelesen: Je genau eine Person bekommt die Frage.
+- **Gesprächsprobe** mit dem heutigen Chat-Modell und sieben erfundenen Antworten: alle richtig, von «erst am 7. wieder» (gesperrt bis am 6.) bis zum gemieteten Rad. Bei «weiss noch nicht, wann ich heimkomme» kam die Verlängerung erst durch das Nachfassen.
+- **Beim Durchlesen gefunden, vor dem Livegang korrigiert:** Fehlte nur die Rolle, hätte das Nachfassen das ganze Rad gesperrt. Schrieb der Coach zwischen Frage und Antwort etwas anderes, zählte «hab noch kein Velo» nicht mehr als Antwort. Und die Frage merkt sich jetzt die Sperre selbst, nicht nur ihr Ende, denn am selben Tag können zwei enden.
+- **Geprüft:** volle Suite mit 10'012 Tests. Drei waren zuerst rot: Zwei Listen kannten die neue Datei nicht, und unter `lib/` stand eine Regelnummer, die das Register nicht führt. Korrigiert, alle grün. `tsc` und eslint ohne Fehler, 58 Gegenproben. Vier davon blieben zuerst grün und bekamen einen schärferen Testfall oder einfacheren Code.
+- **Damals noch offen:** Beim Vorschlag um 18:08 nannte das Modell 178 Minuten für die Woche, richtig wären 196. Es zog die leichte Krafteinheit zweimal ab. Behoben am selben Abend, nächster Abschnitt.
+
+## 28.12.2026 — Normale Wochen statt der letzten vier, und Wochenminuten vom Code (R-160)
+
+**Wochenminuten bei einem Vorschlag rechnet der Code**
+
+Auf Fynns Ja vom Abend. Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag».
+
+- **Gemessen, nur gelesen:** In 75 Tagen nannte der Coach in 1'872 Nachrichten mit Zeitangaben 63 Wochensummen. Was ein Werkzeug gerechnet hatte, stimmte. Falsch waren nur selbst gerechnete Vorschläge.
+- **Gebaut:** `edit_planned_workouts` rechnet mit `nurPruefen` durch, ohne zu schreiben, und nennt bei zu viel einen Ausweg, der durchgeht (`lib/umfangVarianten.ts`). Den fertigen Text vergleicht `lib/engines/wochenMinuten.ts` mit `lib/wochenStand.ts`.
+- **Gesprächsprobe** mit einer erfundenen Person: Zuerst nannte der Coach 180 Minuten als Höchstes und bot 190 an, weil zehn Minuten Spielraum durchgehen. Jetzt steht in der Antwort des Werkzeugs, um wie viel kürzer es genau passt (`hebtDarueber`).
+- **Dabei gefunden und behoben:** Zweimal kam bei einer Person die Antwort auf einen internen Nachfass-Hinweis an («Ich muss mich korrigieren»), zu einem Satz, den sie nie gesehen hatte. Und ein Vorschlag über zwei Tage scheiterte, obwohl die Person den Knopf dazu gewählt hatte.
+
+**Normale Wochen statt der letzten vier (R-160)**
+
+Fynns Ergänzung zur 10-%-Regel vom selben Abend. Der Anlass kam aus dem Chat: Wer eine Woche nicht kann, startet danach vom tiefsten Punkt. Der Coach sagte dort zu, die Steigerung setze an der letzten vollen Woche an. So rechnete der Code nicht.
+
+- **Eigene Wahl, wo der Auftrag Platz liess:** drei bis vier Wochen statt bis fünf; Ausfall heisst unter 60 % des Üblichen; die zwei Stufen nach einer Krankheit gelten auf den Tag genau ab der Freigabe; nach mehr als zwei schwachen Wochen am Stück geht es in Schritten von 30 % des Schnitts zurück. Der Kalender mit Entlastungs- und Testwochen verschiebt sich nicht. «50 % Steigerung» steht im Abstract der genannten Studie nicht (Europe PMC), die Zahl ist nicht übernommen.
+- **Beim Prüfen gefunden:** Der Neuaufbau kürzte zuerst und sperrte danach die kranken Tage, darum wurden die Tage nach der Freigabe doppelt kürzer. Ein Schnitt aus nur zwei Wochen sprang nach mehreren schwachen. Wer ohne Uhr trainiert hatte, galt als ausgefallen.
+- **Echte Konten, nur gelesen:** Bei zwei steigt die Grenze dieser Woche, weil eine Krankheits- oder Ausfallwoche nicht mehr zählt, eines beginnt ohne Steigerung beim Schnitt. Bei den übrigen bleibt sie gleich, auch bei der Person, von der die Rückmeldung kam: Ihre letzten Wochen waren alle tief. Die Sonntagsplanung aller Konten lief trocken mit altem und neuem Code durch, anders waren nur die Umfangszeilen und zwei lange Läufe.
+- **Gesprächsprobe:** vier Fragen einer erfundenen Person nach Krankheit oder Ausfall, alle richtig erklärt und mit gerechneten Minuten. Dazu ein Gespräch über zwei Runden: Der Wunsch passt nicht in die Woche, der Coach nennt zwei Auswege, und der gewählte Knopf trägt genau die genannten Minuten ein.
+- **Angepasste Tests:** Der Wortlaut «letzte vier Wochen» in sechs Testdateien, der Hinweis im Wiedereinstieg und zwei Annahmen darüber, was zum Schnitt zählt. Fynns Ergänzung ändert genau das.
+- **Geprüft (beides zusammen):** volle Suite mit 10'069 Tests, elf davon rot:
+  - Neun verglichen den Regeltext je Sportart mit der Aufnahme vom 26.12. Der Satz zur Steigerung ist gewollt anders, die Aufnahme ist erneuert. Nachgerechnet: An allen 36 Stellen hat sich nur dieser Satz geändert.
+  - Einer fand einen Fehler dieser Änderung. Bei jeder kürzeren Dauer schrieb das Werkzeug auch die Beschreibung um, und das verstösst gegen «nur, worum er gebeten hat» (R-148). Nötig war es auch nicht: In der Produktion beginnen 53 von 296 lockeren Einheiten mit einer Dauer, und keine davon ist länger als geplant. Das Modell schickt den Text beim Kürzen mit. Jetzt steht der passende Text nur im Ausweg, den der Code selbst vorrechnet.
+  - Einer war nur zwischen 23 und 24 Uhr rot, eine vergessene Zeile vom 27.12. im Test der Morgennachricht.
+  - Danach 874 betroffene Tests grün, Website 242 von 242, `tsc` und eslint ohne Fehler, 83 Gegenproben rot. Zwölf davon blieben zuerst grün und bekamen einen schärferen Test.
+- **Bekannte Grenzen:** Planzeilen sind nach 35 Tagen gelöscht, ältere Wochen zählen nur nach Aufzeichnungen. Der Wochensprung kann in der zweiten Stufe anschlagen, allein kürzt er nichts. Ein kurzes «Ja, 8 h» auf einen Vorschlag über der Grenze belegt den ausdrücklichen Wunsch nicht, das Werkzeug lehnt es ab.
+
+**Lehren**
+
+- Wer eine Grenze an einen Schnitt hängt, muss sagen, welche Wochen nicht zählen, und zwar an einer Stelle für alle Leser.
+- Ein Spielraum, den die Prüfung gewährt, gehört in die Antwort des Werkzeugs. Sonst bietet das Modell ihn als erlaubt an.
+- Wer nebenbei etwas mitkorrigiert, zählt zuerst, ob es überhaupt vorkommt, und liest die Regel dazu.
+
+## 29.12.2026 — Der Coach sagt, worauf die Umfangsgrenze beruht
+
+Beim Nachlesen in der Nacht nach dem Livegang von R-160 gefunden. In einem Gedächtnis steht eine Notiz vom Vorabend: Die Steigerung setze an der letzten Woche mit normalem Training an. Gerechnet wird aber vom Schnitt der letzten normalen Wochen.
+
+- **Belegt:** Vier Probegespräche mit einer erfundenen Person und so einer Notiz. Alle vier nannten die richtige Grenze und begründeten sie falsch, denn das Werkzeug gab nur die Zahl zurück.
+- **Gebaut:** Die Antwort von `edit_planned_workouts` nennt jetzt einmal den Schnitt, die Wochen dahinter und den Weg zur Grenze, je Lage mit eigenem Satz (Krankheit, Pause, Entlastung, schrittweise zurück, neues Konto). Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag». Am Modell ändert sich nichts.
+- **Beim Proben gefunden und behoben:** Auf «wie viel darf ich höchstens?» erfand der Coach eine Änderung, nur damit das Werkzeug rechnet. Und die Prüfung der Wochenminuten schickte vier von sechs richtigen Antworten zurück, weil darin die Grenze stand («142 Minuten sind drin, geplant sind 105»).
+- **Danach:** 32 Gespräche mit der Notiz, alle mit der richtigen Grenze und dem richtigen Schnitt. In einem stand am Ende noch der alte Satz aus der Notiz. Seither sagt das Werkzeug, dass eine andere Rechnung überholt ist, und in den letzten zehn kam er nicht mehr vor. Dazu 18 Gespräche zu Vorschlägen, Krankheit und Ausfall, keine falsche Wochensumme.
+- **Echte Konten, nur gelesen:** der neue Text für alle 16, jede Grenze passt zu dem Schnitt, der danebensteht.
+- **Geprüft:** volle Suite mit 10'079 Tests und Website mit 242, alles grün. `tsc` und eslint ohne Fehler, 39 Gegenproben rot. Eine davon blieb zuerst grün und bekam einen Testfall.
+- **Angepasste Tests, bewusst:** Drei Stellen benutzten eine leere Liste als Platzhalter für eine Änderung. Sie prüfen jetzt mit einer echten Änderung, und die leere Liste hat ihren eigenen Fall.
+- **Nachtrag, zweite Fassung in derselben Nacht:** Alle Proben hatten nach Minuten gefragt. Auf die allgemeine Frage «wie funktioniert das mit den zehn Prozent?» rief der Coach das Werkzeug gar nicht auf und erzählte in drei von drei Gesprächen wieder die alte Notiz, einmal mit rund 150 Minuten als nächster Grenze statt 142. Die Beschreibung des Werkzeugs schickt diese Frage jetzt auch dorthin. Danach 15 Gespräche mit vier Fragen, alle mit Aufruf und der richtigen Grenze, und in vier der neun mit Notiz berichtigte der Coach sie von sich aus. Volle Suite danach noch einmal grün (10'080 Tests), vier weitere Gegenproben rot.
+- **Gesehen, nicht geändert:** Schreibt das Modell seine Antwort in derselben Runde wie einen Werkzeugaufruf, fällt dieser Text weg. Das ist so gewollt, aber einmal in 97 Proben fehlte dadurch der Anfang der Antwort. Unter den 1'321 echten Antworten der letzten 30 Tage fand ich keinen Anfang, der danach aussieht.
+
+**Lehren**
+
+- Wer dem Modell eine gerechnete Zahl gibt, gibt auch mit, woraus sie entsteht. Sonst erklärt es sie aus dem Gedächtnis.
+- Nach einer neuen Regel im Gedächtnis aller Konten nachsehen, ob eine Notiz ihr widerspricht.
+- Eine Prüfung auch an richtigen Antworten messen. An erfundenen falschen Sätzen allein fällt ein Fehlalarm nicht auf.
+- Dieselbe Frage auch so proben, dass das Modell das Werkzeug nicht braucht, um antworten zu können. Was in der Antwort eines Werkzeugs steht, hilft nur, wenn es aufgerufen wird.
+
+## 29.12.2026 — Beide Reels nach der Checkliste umgebaut
+
+Fynn liess die zwei Reels vom 28.12. am Abend mit dem Skill `virality` prüfen. Keiner erfüllte alle acht Punkte. Darauf Fynn: «Ja umbauen so das alles erfüllt wird». Ergebnis: zwei neue Fassungen, die alle acht erfüllen, gemessen am fertigen Film. **Veröffentlicht oder eingeplant ist nichts,** das braucht Fynns Ja.
+
+- **«15. Januar: du fehlst»** (10.0 s, vorher 13.4 s): Ein Schuh wird gebunden, am Boden steht «1. Januar», dazu «Dein Vorsatz: Laufen.» Das Datum rast bis zum 15. und rastet ein, die Strasse ist leer: «Du fehlst.», und das «Du» verweht. Im Wald: «Fang langsamer an. So, dass du noch reden kannst.» Am Schluss ist wieder der 15., und diesmal läuft jemand mit, in Zeitlupe, während die Wolken rasen: «Noch da.»
+- **«Velo oder Laufen?»** (8.9 s, vorher 9.8 s): Zwei Bilder prallen zusammen, und das ganze Bild zerspringt samt der Frage: «Mach beides.» Dazu schieben sich zwei Tage aus dem Plan der App zusammen (Demo-Konto), Lauf und Rennrad. Ihre Zeiten lösen sich gross heraus und rücken zur Summe zusammen: 1 Std 55 Min.
+
+| Punkt der Checkliste | «15. Januar: du fehlst» | «Velo oder Laufen?» |
+|---|---|---|
+| 1. Das erste Bild bewegt sich | bis Bild 1 ändern sich 39 % der Fläche | 68 % |
+| 2. Sofort erkennbar | Laufschuh, «1. Januar» | Rennvelo-Rad, «Velo» |
+| 3. Grösstes Element mindestens 40 % | Schuh 42 bis 46 % | Rad 58 bis 76 % |
+| 4. Etwas Aussergewöhnliches vor 3 s | Datum rast und rastet ein, «Du» verweht | das ganze Bild zerspringt bei 0.87 s |
+| 5. Aussage bei 1.2 bis 1.6 s | «Du» 1.27 s, «fehlst.» 1.47 s | «Mach» 1.23 s, «beides.» 1.53 s |
+| 6. Erstes Wort vor 0.5 s | 0.03 s, «Dein Vorsatz» | 0.1 s, «Velo» |
+| 7. Ohne Ton verständlich | jeder Satz steht im Bild | jeder Satz steht im Bild |
+| 8. Handelt vom Zuschauer | «Dein Vorsatz», «Du» | «Mach beides», «Dein Plan» |
+
+**Entscheide**
+
+- **Der erste Satz nennt das Thema.** Vorher begann die Stimme mit dem Datum. Jetzt mit «Dein Vorsatz: Laufen!» und «Velo oder Laufen?».
+- **Eine Stimme kam dazu,** vom Computer («Max», Eleven v4 über Higgsfield). Damit brauchen beide Beiträge auf Instagram und TikTok das KI-Zeichen, die Regel steht in REGELN.md. Mit Fynns eigener Stimme fällt es weg, die Sätze stehen in `video/clips/texte.json`.
+- **«Trainingsplan-App» auf der Schlusskarte,** mit Fynns Ja. Vorher war ohne Ton nicht zu verstehen, was Sniixx ist.
+- **Nicht übernommen** ist der Kommentar-Köder aus dem Skill («Kommentiere X …»). Er verstösst gegen REGELN.md. An seiner Stelle steht eine echte Frage.
+
+**Lehren**
+
+- **Am fertigen Film messen, nicht am Plan.** Der Schuh im ersten Bild war auf dem Papier gross genug, gemessen waren es zu wenig.
+- **Prüfen lassen, von einem Agenten, der die Absicht nicht kennt.** So kamen abgeschnittene Umlautpunkte, verdeckte Wörter und ein zu kleiner Schuh heraus. Beim Bauen war das nicht aufgefallen.
+- **Ein Einwand trotz erfüllter Punkte zählt.** Beide Fassungen bestanden, trotzdem sind danach mehrere Stellen neu gebaut: Der Plan rollte zu schnell durch, die Zahlen darin waren zu klein zum Mitrechnen, die Rechnung darunter stand nur 0.27 Sekunden, mitten in «Heute hart» wechselte der Fuss, die «15.» kam nach dem gesprochenen Wort, das Datum raste, während man noch den ersten Satz las, und bei «Noch da.» lief die Person zuerst hinaus, in der nächsten Fassung stand sie still.
+- **Schnelle Füsse verschmieren in gerechneten Zwischenbildern.** Es helfen echte Bilder, die Rechnung in halber Grösse, und die Person im fertigen Bild freizustellen, statt die Maske hochzurechnen. Ein Schuh, der sich nur schiebt und dreht, kommt am besten mitgedreht aus den zwei echten Bildern.
+- **Drei Tiefen, drei Ausrichtungen.** Aus einem Schwenk wird eine feste Kamera, wenn Strasse, Feld und Bäume je für sich ausgerichtet sind (`clips/baum.py`). Eine Korrektur, die nur auf einer Seite der Person gemessen ist, läuft auf der anderen davon: Dort sprang der Wald noch um 34 Pixel. Jetzt gibt die Drehung der Kamera die grobe Lage vor, und der Rest ist auf beiden Seiten gemessen.
+- **Was bei den eigenen Videos zieht:** Vier der fünf mit den meisten Aufrufen sind echte Handy-Clips, der beste kam auf 3'409. Die Vergleiche mit Chatbots lagen bei 173 bis 177.
+
+**Geprüft**
+
+- **Am fertigen Film gemessen:** Zwei Bilder im Abstand einer Sekunde sind nie gleich, sie unterscheiden sich auf mindestens 27 % der Fläche («15. Januar») und 25 % («Velo oder Laufen?»). Lautheit −14.0 und −13.8 LUFS, Spitzen −1.4 und −1.2 dBFS. Die Spracherkennung verstand jedes Wort.
+- **Film gleich Code:** 38 Stichproben aus «15. Januar» und 29 aus «Velo oder Laufen?» gegen den Code gehalten, der Unterschied ist überall nur die Kompression.
+- **Unabhängige Prüfungen:** Agenten ohne Kenntnis des Plans fanden schon an den Fassungen vom Abend alle acht Punkte erfüllt. Ihre wichtigen Einwände sind umgesetzt. Danach gingen zwei weitere die fertigen Filme durch: alle acht erfüllt, kein Bildfehler, der beim Anschauen auffällt.
+- **Was sie noch sehen:** Bei «15. Januar» sind die Schuhe im Standbild weicher, wo Zwischenbilder gerechnet sind, und bei «Noch da.» wirkt die Person fast wie angehalten (3 bis 4 Pixel je Bild), aber gewollt. Bei «Velo oder Laufen?» sind die kleine Schrift im Plan und die 14 Wörter der Schlusskarte beim ersten Mal kaum zu lesen.
+- **Repo:** alle Texte frei (`clips/pruefen.mjs`), `folienRenderer`, `marketingPruefung` und `fotoSperre` 39 von 39, `tsc` ohne Fehler. Die volle Suite lief nicht, weil sich an `web/` und `site/` nichts ändert.
+
+**Nicht geprüft:** Der Ton ist gemessen und von einer Spracherkennung Wort für Wort verstanden, gehört hat ihn niemand.
+
+**Offen:** Fynns Ja zum Einplanen. Fynns eigene Stimme statt der vom Computer. Wer im Wald läuft: Ist es jemand anderes als Fynn, braucht es das Ja der Person.
+
+## 29.12.2026 — Nach der Rückfrage genügt ein kurzes Ja
+
+Ein Athlet wollte für eine Woche deutlich mehr, als sie nach der Umfangsgrenze trägt. Der Coach bot Knöpfe an, auch einen mit einer höheren Zahl, und der Athlet tippte ihn an. Das Werkzeug lehnte ab, denn als Beleg galt nur ein Zitat aus einem ganzen Satz. Am nächsten Morgen kam dieselbe Bitte noch einmal und wurde wieder abgelehnt. Fynns Entscheid dazu: Nach der Rückfrage reicht auch ein kurzes Ja oder ein Knopf.
+
+- **Vorher gemessen:** Zwölf Probegespräche mit einer erfundenen Person. Auf «ja» und auf den Knopf trug der Coach in keinem von vier Fällen ein.
+- **Gebaut:** `umfangZustimmung` (`web/lib/engines/umfangZustimmung.ts`) liest, ob die Frage die Grenze und die Minuten dieser Woche nannte und ob seine kurze Antwort genau diesen Weg meint. Das Werkzeug gibt dem Coach dafür beide Zahlen und einen Knopf («Trotzdem 220 Min») mit. Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag». Am Modell ändert sich nichts.
+- **Beim Proben gefunden und behoben:**
+  - Auf «ich will diese Woche sicher fünf Stunden» sagte der Coach zweimal nur Nein. Jetzt darf er abraten, aber nicht ablehnen.
+  - Nach dem Ja stand im Ergebnis des Werkzeugs weiter, er solle lockere Einheiten kürzen.
+  - Der Knopf scheiterte danach an einer zweiten Prüfung, weil «Ausfahrt» dort nicht als Rad galt.
+  - Ein «ja» auf «Sag mir, welchen Weg du willst» bekam ein 👍, denn es stand kein Fragezeichen da.
+  - Nach drei Runden Durchrechnen schrieb das Modell den vierten Aufruf als Text hin, und der Athlet sollte seine Nachricht noch einmal schicken. Das Netz dafür gibt es seit Oktober (`textZwang`, ein zweiter Anlauf mit demselben Modell), es kannte nur diese Schreibweise nicht.
+- **Danach:** In den letzten 16 Gesprächen stimmte alles. Achtmal «sicher fünf Stunden»: jedes Mal beide Zahlen, ein Knopf, und nach dem Tipp stand die Woche im Plan. Dazu der Knopf allein, der kleinere Weg, ein Ja auf eine Frage ohne Zahlen (der Coach fragt noch einmal, mit Zahlen) und ein Ja auf zwei Wege (er fragt, welchen).
+- **An echten Nachrichten gemessen, nur gelesen:** Von 2'459 Nachrichten des Coachs aus 60 Tagen gelten 20 mehr als Frage, und 18 davon warteten wirklich auf eine Antwort. Ein Werkzeugaufruf als Text kam in 90 Tagen einmal vor.
+- **Geprüft:** volle Suite mit 10'103 Tests und Website mit 242, alles grün. `tsc` und eslint ohne Fehler, 69 Gegenproben rot, sieben davon erst nach einem zusätzlichen Testfall. 68 Probegespräche insgesamt, 0.26 $.
+- **Angepasster Test, bewusst:** `wochenumfangKontext` verlangte nach dem Ja des Athleten noch «ACHTUNG … Kuerze lockere Einheiten». Jetzt steht dort, was es kostet. Die Warnung bleibt für eine volle Woche, zu der er bei dieser Änderung nichts gesagt hat.
+
+**Lehren**
+
+- Vor einem neuen Netz nachsehen, ob es für denselben Fehler schon eines gibt.
+- Wer dem Modell nur sagt, was nicht geht, bekommt ein Nein an den Athleten. Dazu gehört, was es ihm anbieten darf.
+- Wer eine Prüfung lockert, probiert den ganzen Weg bis zum Speichern. Hier lagen drei hintereinander.
+
+## 29.12.2026 — Auf der Uhr steht der Ablauf aus dem Plan, nicht die geplante Dauer (R-135)
+
+Ein Athlet hatte kurze Intervalle auf dem Rad geplant, auf der Uhr lag nur ein einziger Block. Fynn dazu: «das soll nie mehr vorkommen dass eine einheit falsch auf der uhr ist.»
+
+- **Ursache:** Der Coach hatte die Einheit im Chat eingetragen und dabei eine zu kurze Dauer in die Planzeile geschrieben. Der Ablauf im Text dauert rund zwanzig Minuten länger. Die Prüfung verglich nur die Summe der Schritte mit der geplanten Dauer. Damit galt jeder richtige Entwurf als zu lang, und nach drei Versuchen kam der Ersatz: ein Block über die geplante Zeit. Umgekehrt ging eine falsche Schrittfolge durch, solange die Summe ungefähr stimmte. So lagen bei derselben Person noch vier Läufe auf der Uhr, die nach Watt steuerten, obwohl der Text das Tempo vorgibt.
+- **Gebaut:**
+  - Die Gegenprobe (`web/lib/uhr/gegenprobe.ts`) liest den Text ein zweites Mal, unabhängig vom Erbauer. Jede Wiederholung, Pause und Dauer muss in den Schritten stehen, egal ob sie vom Code, vom Modell oder aus dem Speicher kommen.
+  - Widersprechen sich Text und geplante Dauer, gilt der Text, sobald er jeden Schritt mit seiner Zahl nennt.
+  - Was schon auf der Uhr liegt und dem Text widerspricht, ersetzt der Sammel-Push ab dem nächsten Tag einmal (`neuerAblauf`, `stehtFalschAufDerUhr`). Danach ist Ruhe.
+  - Der Erbauer liest mehr Schreibweisen: Pausen, die erst nach dem Auslaufen stehen, Rückwege bergab, Bedingungen, Werte «zur Kontrolle».
+  - Die Regeln stehen in REGELN.md bei «Auf der Uhr steht jede Zahl aus dem Plan». Am Modell ändert sich nichts.
+- **An echten Einheiten gemessen, nur gelesen:** Von 361 Ausdauer-Einheiten baut der Code 335 selbst, seit Mitte Dezember 157 von 163. Gegenüber vorher ist keine davon anders. Von den 28 gespeicherten Schrittfolgen ab morgen würden fünf ersetzt, alle zu Recht, und beim zweiten Durchgang keine mehr.
+- **Geprüft:** volle Suite mit 10'167 Tests, dazu 421 erfundene Einheiten und 61 Gegenproben, alle rot. Zwei Tests der Suite waren rot, und beide zeigten einen echten Fehler:
+  - Ein Muster in `watchStepGen.ts` stand in `String.raw`. Der verkleinerte Code in Produktion liest das unter Umständen anders als der Quelltext.
+  - Bei einer Einheit ohne geplante Dauer wurde eine richtige Schrittfolge ersetzt, weil das Einlaufen im Text fehlte. Ohne geplante Dauer zählt die Länge jetzt nur, wenn der Text alles ausschreibt.
+- **Offen:** Die falsche Dauer in der Planzeile bleibt stehen. Sie wird in einem zweiten Schritt schon beim Eintragen an den Text angeglichen.
+
+**Lehren**
+
+- Eine Prüfung gegen eine Zahl ist nur so gut wie diese Zahl. Hier war die Vorgabe falsch und nicht der Entwurf.
+- Ein ehrlicher Ersatz ist auch falsch, wenn der richtige Ablauf im Text steht.
+- Zwei Leser für denselben Text: Der zweite fand einen Lesefehler des ersten, den kein Test kannte.
+
+## 29.12.2026 — Eine bestätigte Woche bleibt auch nachts bestätigt (R-128, R-158)
+
+Am Nachmittag wurde das kurze Ja zum ersten Mal echt benutzt: Der Coach fragte, der Athlet tippte auf den Knopf mit der höheren Zahl, und die Woche stand so im Plan. Beim Nachlesen am Abend zeigte sich, dass die App das Ja in derselben Nacht selbst wieder aufgehoben hätte.
+
+- **Zuerst nachgemessen, nur gelesen:** zwei Trockenläufe mit dem alten Code, die Uhr auf kurz nach Mitternacht und auf den nächsten Mittag gestellt. Die Umplanung hätte dem Modell für den Rest der Woche keine Minute mehr gelassen, weil am selben Tag etwas Ungeplantes dazugekommen war. Am Mittag hätte die Lastprüfung gekürzt. Keiner der beiden Wege wusste von dem Ja, und der Coach hatte auf die Frage danach gesagt, das laufe automatisch.
+- **Gebaut:** `web/lib/bestaetigteWoche.ts` liest das Ja aus dem Änderungsprotokoll, wo es seit dem Mittag steht. In so einer Woche ist ihr Stand die Grenze. Umplanung, Neuaufbau, Netz, Lastprüfung, `/plan` und Chat rechnen damit, je Sportart ebenso. Krankheit und Vorgabe gehen vor. Die Lastprüfung lässt den Coach fragen, und er verspricht keine Kürzung mehr, die nicht kommt. Die Regeln stehen in REGELN.md bei «Eine bestätigte Woche bleibt bestätigt». Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Danach:** dieselben Trockenläufe mit dem neuen Code. Die Umplanung lässt der Woche ihren ganzen Rest, und die Lastprüfung ändert keine Zeile.
+- **Geprüft:** volle Suite und Website grün, `tsc` und eslint ohne Fehler, 40 Gegenproben rot, eine davon erst nach einem zusätzlichen Testfall.
+- **Angepasster Test, bewusst:** `wochenumfangKontext` verlangte bei der nächsten Änderung nach dem Ja noch «ACHTUNG … Kuerze lockere Einheiten». Das kommt nicht mehr. Für eine volle Woche, zu der er nie Ja sagte, bleibt die Meldung.
+- **Offen:** Ob eine lange Aktivität ohne Puls, etwa Golf, als Training zählen soll, entscheidet Fynn. Heute zählt sie nach ihrer Dauer.
+
+**Lehre**
+
+- Wer eine Zusage möglich macht, sieht im selben Zug nach, welcher Lauf ohne Mensch sie später wieder aufhebt.
+
+## 29.12.2026 — Garmin umstellen klappt auf dem Handy beim ersten Versuch
+
+Auslöser war der Auftrag, die Nachricht zum Umstellen zu schicken. Sie war schon am 28.12. draussen, und beim Nachsehen zeigte sich: Seither hat es niemand geschafft. Ein Athlet hatte es versucht, «Gemacht» geschrieben und vom Coach eine Bestätigung bekommen, umgestellt war nichts.
+
+- **Ursache, aus den Protokollen:** Vom 24. bis 28.12. scheiterte bei allen vier Konten, die verbinden wollten, der erste Versuch. Auf dem Handy kommt Garmin in einem anderen Browser zurück als dem, in dem jemand getippt hat. Dort fehlten die beiden Cookies mit `state` und PKCE-Geheimnis, oft auch die Sitzung. Nach der Anmeldung landete man auf der Startseite, ohne ein Wort dazu.
+- **Gebaut:** `web/lib/garminAnmeldung.ts` rechnet beides aus dem Konto nach, ohne Cookie und ohne Datenbank. Wer sich im zweiten Browser anmelden muss, liest «Fast verbunden» und kommt danach direkt ans Ziel. Jeder Abbruch steht mit seinem Grund im Protokoll. Der Coach sieht in der Datenbank, ob jemand umgestellt hat, und bestätigt nur noch das. Die Regeln stehen in REGELN.md bei «Garmin hat … zwei Wege». Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Geprüft:** die beiden echten Routen mit zwei Browsern gegen die Datenbank (`tests/garminAnmeldung.test.mjs`), derselbe Weg in Chromium auf Handybreite mit nachgestelltem Garmin, 28 Gespräche mit dem echten Modell, 25 Gegenproben (alle rot) und die volle Suite mit 10'197 Tests.
+- **Erst im Browser gesehen:** Zwei Fehlertexte sagten «ist noch nicht verbunden», obwohl der alte Weg weiterlief. Jetzt heisst es «die Verbindung kam nicht zustande», das stimmt in jedem Fall.
+- **Nicht geprüft:** ein echtes Handy mit echtem Garmin. Die nächste Umstellung zeigt es, das Protokoll nennt sonst den Grund. Die Anmeldungen bei anderen Geräten benutzen weiter Cookies.
+- **Offen:** Wer sich im zweiten Browser mit Google anmeldet, verliert das Ziel weiterhin und braucht einen zweiten Versuch. Ein Cookie dafür müsste in die Datenschutzerklärung. Alle heutigen Garmin-Konten melden sich mit E-Mail an.
+
+**Lehren**
+
+- Ein «Gemacht» ist kein Beweis. Nach jeder Nachricht, die jemanden etwas tun lässt, am nächsten Tag in der Datenbank nachsehen, ob es ankam.
+- Ein Weg, der über eine fremde App führt, braucht einen Test mit zwei Browsern. In einem einzigen fehlt nie ein Cookie.
+- Eine Route, die still abbricht, lässt sich hinterher nur erraten.
+
+## 30.12.2026 — Drei Lücken nach der ersten Nacht (R-159, Wochenminuten)
+
+Um 00:01 Uhr lief die erste echte Umplanung, seit eine bestätigte Woche bestätigt bleibt. Sie liess der Woche jede Minute, wie im Trockenlauf. Beim Nachlesen der Gespräche davor fielen drei kleine Lücken auf.
+
+- **Zuerst gezählt, nur gelesen:** knapp 3'000 Nachrichten von Athleten aus 180 Tagen und rund 3'200 Antworten aus 120 Tagen, mit dem alten und dem neuen Code. Neu gemeldet werden genau die zwei Stellen, um die es ging. Sonst ändert sich nichts.
+- **Gebaut:**
+  - Der Code erkennt ein fehlendes Rad auch dann, wenn nur der Ort dabeisteht («kein Velo im Fitnessraum»). Bisher brauchte es ein «hier», «habe» oder «Hotel». Darum wurde aus so einem Satz nur eine Notiz. Ein «heute» daneben ändert nichts daran, denn dort steht auch morgen keines.
+  - Die Prüfung der Wochenminuten liest «236 statt 212 Minuten». Nennt der Satz die Woche selbst, zählt die Ausnahme «kürzer als der längste Tag» nicht mehr: Mit einem Tag von über vier Stunden im Plan war sonst fast jede falsche Summe entschuldigt.
+  - Der Coach weiss jetzt, dass die App bei einer Einheit keine Kurven zeigt. Er hatte jemanden dorthin geschickt, wo keine sind.
+  - Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Geprüft:** volle Suite und Website grün, `tsc` und eslint ohne Fehler, 24 Gegenproben rot, eine davon erst nach einem zusätzlichen Testfall. Dazu 12 Gespräche mit einer erfundenen Person am echten Chat-Modell: Alle sechs Fragen nach Kurven beantwortete es richtig, und alle drei fehlenden Velos wurden zur festen Regel.
+
+**Lehre**
+
+- Eine Ausnahme beruht auf einer Annahme, hier: «Kein Tag dauert so lange wie eine Woche.» Wer eine Ausnahme schreibt, sucht den echten Fall, in dem die Annahme nicht stimmt.
+
+## 30.12.2026 — Beide Reels sind eingeplant, ohne KI-Zeichen
+
+Fynn: «Einplanen ohne ki zeichen».
+
+- **In Buffer geplant,** je um 19:00 auf Instagram und TikTok von sniixx_coach, mit den Texten aus `video/clips/texte.json`:
+  - «15. Januar. Du fehlst.» am Freitag, 01.01.2027 (Instagram `6b34e08183506ddadd37a0ce`, TikTok `6b34e086f4fbbd13cc426a11`)
+  - «Velo oder Laufen?» am Montag, 04.01.2027 (Instagram `6b34e089ea7c68aecb144e27`, TikTok `6b34e08eea7c68aecb145120`)
+- **Zurückgelesen:** Film, Text, Titelbild, Zeit und kein Zeichen stimmen bei allen vier. Unter den 42 früheren Beiträgen ist keiner der beiden Filme.
+- **Was das Weglassen kosten kann:** Instagram verlangt das Zeichen für jede echt klingende Computerstimme. Fehlt es, wird das Reel nicht mehr empfohlen, bei Wiederholung trifft es das ganze Profil. TikTok darf solche Beiträge entfernen oder einschränken. Mit Fynns eigener Stimme fällt das alles weg.
+- **Offen, bei Fynn:**
+  - Wer in «15. Januar» läuft. Im Wald ist das Gesicht klein, aber erkennbar. Ist es nicht Fynn, braucht es das Ja der Person, bevor das Reel am 01.01. von selbst hinausgeht.
+  - TikTok verlangt bei Werbung für die eigene Firma die Angabe «Promotional content» (Buffer: `metadata.tiktok.isBrandOrganic`). Sie ist nicht gesetzt und lässt sich nach dem Posten nicht mehr ändern.
+- **Dazu am 29.12.:** 52 der 221 Sessions von Fynn haben mit Marketing zu tun und tragen jetzt das Schlagwort «Content». Ob die App sie als Gruppe zeigt, ist von hier aus nicht zu sehen.

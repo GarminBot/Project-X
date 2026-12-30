@@ -141,8 +141,8 @@ test("Doppeltag ueber das Werkzeug", async (t) => {
     );
     assert.equal((await lies(am.id)).watchStatus, "pushed");
     assert.equal((await lies(pm.id)).watchStatus, "pushed");
-    assert.match(antwort, /"Easy Run Z1\/Z2" \(.*, morgens\) wurde auf die Uhr gepusht/);
-    assert.match(antwort, /"Krafttraining Maximalkraft" \(.*, abends\) wurde auf die Uhr gepusht/);
+    assert.match(antwort, /"Easy Run Z1\/Z2" \(.*, morgens\) wurde an Garmin gesendet/);
+    assert.match(antwort, /"Krafttraining Maximalkraft" \(.*, abends\) wurde an Garmin gesendet/);
     assert.doesNotMatch(antwort, /Sag "slot" mit/, "die alte Bitte um einen Slot, den es nicht gab");
   });
 
@@ -188,7 +188,8 @@ test("Doppeltag ueber das Werkzeug", async (t) => {
     const tag = shiftIsoDate(datum, 2);
     await zeile(userId, { date: tag, slot: "ganztags", title: "Lockere Grundlage", watchPlan: LAUF });
     const antwort = await executeWatchPushTool(userId, { action: "push", date: tag });
-    assert.equal(antwort, `"Lockere Grundlage" (${tag}) wurde auf die Uhr gepusht.`);
+    // Der alte Weg liest nicht zurueck, also behauptet er es auch nicht (R-135).
+    assert.equal(antwort, `"Lockere Grundlage" (${tag}) wurde an Garmin gesendet. Zurücklesen war nicht möglich, also sag «gesendet» und nicht «liegt auf der Uhr».`);
   });
 
   await t.test("remove ohne slot nimmt beide von der Uhr", async () => {

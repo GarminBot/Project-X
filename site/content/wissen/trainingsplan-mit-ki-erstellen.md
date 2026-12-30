@@ -3,6 +3,7 @@ titel: "Trainingsplan mit KI erstellen: ChatGPT, Claude oder Coach?"
 beschreibung: "Trainingsplan mit KI erstellen: was in den Prompt gehört, wo ein Chatbot an Grenzen kommt, wann ein Mensch besser ist und was eine Coach-App anders macht."
 suchbegriff: "Trainingsplan mit KI erstellen"
 datum: "2026-11-12"
+geaendert: "2026-12-23"
 bild: "problem"
 appBild: "coach-chat"
 ---
@@ -78,7 +79,7 @@ Ein Mensch ist deshalb die bessere Wahl, wenn Technik dein Engpass ist, wenn du 
 
 Auch hinter Sniixx steht ein Sprachmodell. Der Coach arbeitet aber anders als ein Chatbot, dem du schreibst:
 
-- **Er liest deine Daten selbst.** Trainings kommen von der Uhr oder über Strava, Schlaf, Ruhepuls und HRV etwa von Garmin oder über Apple Health. Du musst nichts abtippen.
+- **Er liest deine Daten selbst.** Trainings, Schlaf, Ruhepuls und HRV kommen etwa von Garmin oder über Apple Health. Du musst nichts abtippen.
 - **Die Regeln stehen im Code.** Trainingslast, Überlastung und ob eine harte Einheit heute vertretbar ist, rechnet Code. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, nicht erfinden.
 - **Der Plan rechnet täglich nach.** Kippen Schlaf und Erholung über mehrere Tage, wird die harte Einheit zurückgestuft, bevor du sie machst.
 - **Der Plan kommt auf die Uhr.** Auf eine Garmin-Uhr geht jede Einheit als strukturiertes Training mit Schritten und Zielen, für andere Geräte gibt es Intervals.icu und die .fit-Datei.

@@ -20,14 +20,19 @@ import {
   SCHMERZ_GRENZE,
   TEST_NACH_ABSCHLUSS_TAGE,
   beinSperre,
+  beschwerdenHinweise,
   kraftSatz,
+  rueckfallText,
+  rueckkehrSaetze,
   sperreAus,
   tagKurz,
+  wannHart,
   wendeMeldungAn,
   type BeschwerdeEingabe,
   type MeldeErgebnis,
 } from "./beschwerden";
-import { setzeSperreDurch } from "./beschwerdenAblauf";
+import { abklaerungTage } from "./beschwerdeRueckkehr";
+import { laengsterLaufVor, setzeSperreDurch } from "./beschwerdenAblauf";
 import { shiftIsoDate, todayIsoZurich, zonenTeile } from "./time";
 
 export type InjuryToolInput = BeschwerdeEingabe;
@@ -36,7 +41,7 @@ export const INJURY_TOOL: Anthropic.Tool = {
   name: "manage_injury",
   description:
     "Schmerz, Verletzung, Beschwerde oder Warnzeichen (Atemnot, Brustschmerz, Herzstolpern, Schwindel) melden, nachfuehren und abschliessen — " +
-    "der Plan folgt NUR diesem Eintrag: gesperrte Einheiten werden sofort ersetzt und der Plan neu aufgebaut. " +
+    "der Plan folgt NUR diesem Eintrag: gesperrte Einheiten werden sofort ersetzt und der Plan angepasst. " +
     "Auch fuer 'Wade zwickt', 'Knie tut weh', 'Zerrung', 'kann nicht laufen', 'wieder schmerzfrei'.",
   input_schema: {
     type: "object",
@@ -45,9 +50,9 @@ export const INJURY_TOOL: Anthropic.Tool = {
         type: "string",
         enum: ["report", "update", "close"],
         description:
-          "report: neue Beschwerde. update: neuer Stand zu einer offenen (besser, schlechter, Alltag wieder schmerzfrei). close: vorbei — bei Schmerz erst nach der Stufe 'locker' und einer schmerzfreien Woche.",
+          "report: neue Beschwerde. update: neuer Stand zu einer offenen (besser, schlechter, Alltag wieder schmerzfrei), oder abgeklaert zu einer, die auf die Abklaerung wartet. close: vorbei — bei Schmerz erst nach der Stufe 'locker' und einer schmerzfreien Woche.",
       },
-      id: { type: "string", description: "Kennung der offenen Beschwerde aus '## Beschwerden' (bei update/close; weglassen, wenn nur eine offen ist)." },
+      id: { type: "string", description: "Kennung der Beschwerde aus '## Beschwerden' (bei update/close; weglassen, wenn nur eine offen ist)." },
       art: {
         type: "string",
         enum: ["schmerz", "warnzeichen"],
@@ -88,7 +93,12 @@ export const INJURY_TOOL: Anthropic.Tool = {
       grund: {
         type: "string",
         description:
-          "Ein Satz in seinen Worten. Bei close: warum vorbei ('seit einer Woche schmerzfrei gelaufen'). Pflicht bei einem Warnzeichen, das du schliesst oder lockerst (aerztlich abgeklaert — mit welchem Ergebnis, oder seit wann keine Zeichen mehr), und bei sportartenFrei.",
+          "Ein Satz in seinen Worten. Bei close: warum vorbei ('seit einer Woche schmerzfrei gelaufen'). Pflicht bei einem Warnzeichen, das du schliesst oder lockerst (aerztlich abgeklaert — mit welchem Ergebnis, oder seit wann keine Zeichen mehr), bei sportartenFrei und bei abgeklaert (bei wem, was kam heraus).",
+      },
+      abgeklaert: {
+        type: "boolean",
+        description:
+          "Nur true, wenn ER sagt, dass eine Fachperson (Aerztin, Arzt, Physiotherapie) die Stelle angesehen hat; braucht grund. Gibt nach dem zweiten Rueckfall innert acht Wochen die Intensitaet wieder frei. Ein schmerzfreier Belastungstest ist keine Abklaerung.",
       },
     },
     required: ["action"],
@@ -132,8 +142,10 @@ async function offeneNachrichtenText(userId: string): Promise<string> {
 
 export async function executeInjuryTool(userId: string, input: InjuryToolInput): Promise<string> {
   const heute = todayIsoZurich();
+  // Vor der Transaktion geladen: der Stand, zu dem der Wiederaufbau zurueckfuehrt.
+  const laengster = input?.action === "close" ? undefined : await laengsterLaufVor(userId);
   const ergebnis = await aendereBeschwerden<MeldeErgebnis>(userId, (alt) => {
-    const r = wendeMeldungAn(alt, input ?? {}, heute);
+    const r = wendeMeldungAn(alt, input ?? {}, heute, new Date(), Math.random, { laengsterLaufVor: laengster });
     return { liste: r.ok ? r.liste : null, ergebnis: r };
   });
   if (!ergebnis) return "Kein Profil gefunden — NICHT gespeichert.";
@@ -142,7 +154,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
   const b = ergebnis.eintrag;
   const teile: string[] = [];
 
-  // Der Plan folgt sofort: erst die Zeilen im Code, dann der Neuaufbau im Hintergrund.
+  // Der Plan folgt sofort: erst die Zeilen im Code, dann die Planung im Hintergrund.
   let ersetzt: string[] = [];
   let fest: { date: string; title: string; grund: string }[] = [];
   let heuteGemacht: { date: string; title: string }[] = [];
@@ -153,8 +165,10 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     heuteGemacht = lauf.heuteGemacht;
     try {
       // Dynamisch: lib/plan.ts erreicht ueber den Neuaufbau die Werkzeug-Kette.
-      const { deferPlanRegeneration } = await import("./plan");
-      deferPlanRegeneration(userId, `Beschwerde «${b.ort}»: ${ergebnis.abgeschlossen ? "abgeschlossen" : b.stufe}`);
+      const { deferPlanRegeneration, deferUmplanung } = await import("./plan");
+      // Neu oder strenger: die laufende Woche. Abgeschlossen: die Sportart kommt zurueck, das ist der ganze Plan.
+      if (ergebnis.abgeschlossen) deferPlanRegeneration(userId, `Beschwerde «${b.ort}»: abgeschlossen`);
+      else deferUmplanung(userId, `Beschwerde «${b.ort}»: ${b.stufe}`);
     } catch (err) {
       // Ausserhalb einer Anfrage (Skript, Test) gibt es keinen Anstoss — die
       // Planpflege holt ihn nach (planRefreshNeed, "Beschwerde geändert").
@@ -168,10 +182,19 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     }
   }
 
-  if (ergebnis.abgeschlossen) {
+  // Was nach der Beschwerde noch gilt: Wiederaufbau, offene Abklaerung, Sperrliste.
+  const danach = rueckkehrSaetze(ergebnis.liste, b.id, heute);
+  if (ergebnis.abgeklaert) {
+    teile.push(`Abklärung bestätigt: «${b.ort}» (${b.id}) — ${b.abgeklaertText}. Die Intensität wartet nicht mehr auf eine Fachperson.`);
+    if (danach.length > 0) teile.push(`Weiter gilt:\n${danach.join("\n")}`);
+    teile.push(
+      "Hat die Fachperson etwas verboten oder empfohlen, geht das vor: halte es fest. Der Plan wird im Hintergrund angepasst und steht in ein paar Minuten unter «Plan» — nenn keine Einheiten, die es noch nicht gibt.",
+    );
+  } else if (ergebnis.abgeschlossen) {
     teile.push(`Beschwerde abgeschlossen: «${b.ort}» (${b.id})${b.endeGrund ? ` — ${b.endeGrund}` : ""}.`);
-    if (b.testAb) teile.push(`Intensität ist in den betroffenen Sportarten wieder planbar; ein Test frühestens ab ${b.testAb} (${TEST_NACH_ABSCHLUSS_TAGE} Tage mit Intensität zuerst).`);
-    teile.push("Der Plan wird im Hintergrund neu aufgebaut. Sag ihm, dass die Sperre aufgehoben ist und der neue Plan in ein paar Minuten unter «Plan» steht — nenn keine Einheiten, die es noch nicht gibt.");
+    if (danach.length > 0) teile.push(`Das gilt noch weiter, sag es ihm einmal klar, mit dem Datum oder der Bedingung, die es beendet:\n${danach.join("\n")}`);
+    else if (b.testAb) teile.push(`Intensität ist in den betroffenen Sportarten wieder planbar; ein Test frühestens ab ${b.testAb} (${TEST_NACH_ABSCHLUSS_TAGE} Tage mit Intensität zuerst).`);
+    teile.push("Der Plan wird im Hintergrund neu aufgebaut. Sag ihm, dass die Beschwerde abgeschlossen ist und der neue Plan in ein paar Minuten unter «Plan» steht — nenn keine Einheiten, die es noch nicht gibt.");
   } else {
     const sport = b.art === "warnzeichen" ? "alle Sportarten" : b.sportarten.join(", ") || "noch keine Sportart";
     teile.push(`Beschwerde gespeichert: «${b.ort}» (${b.id}), ${STUFE_TEXT[b.stufe]} für ${sport}${ergebnis.vorher && ergebnis.vorher.stufe !== b.stufe ? ` (vorher ${STUFE_TEXT[ergebnis.vorher.stufe]})` : ""}.`);
@@ -183,7 +206,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     } else if (b.stufe === "pause") {
       teile.push(
         "Sag ihm klar: keine Belastung in dieser Sportart, auch nicht locker und kein Probelauf, bis Gehen UND ein einfacher Belastungstest (zehnmal einbeinig hüpfen) schmerzfrei sind. " +
-          `Dann meldest du es (action update) und es gilt «nur locker»; Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach. Keine Diagnose, keine Heilungsdauer. ${kraftSatz(b)}`,
+          `Dann meldest du es (action update) und es gilt «nur locker»: ${wannHart(b)}, Tests danach. Keine Diagnose, keine Heilungsdauer. ${kraftSatz(b)}`,
       );
       // Was der Code ersetzt, sind harte Einheiten (nicht Kraft, nicht der Text einer
       // lockeren Zeile): der Rest ist ein Auftrag an den Coach, kein Versprechen (Pruefer, 16.11.2026).
@@ -198,23 +221,29 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
         teile.push(
           beineNoch
             ? `Gehen ist für «${b.ort}» als schmerzfrei gemeldet. Wegen «${beineNoch.ort}» schmerzt das Gehen aber noch: harte Einheiten bleiben auch in den anderen Sportarten locker.`
-            : "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird neu aufgebaut. " +
+            : "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird angepasst. " +
                 "Die pausierte Sportart bleibt in der Pause, bis auch der Belastungstest schmerzfrei ist.",
         );
       }
     } else if (b.stufe === "locker") {
-      const ab = shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       teile.push(
-        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden. ${kraftSatz(b)}`,
+        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. ${beschwerdenHinweise(ergebnis.liste.filter((x) => x.id === b.id), heute).join(" ")} ` +
+          `Abschliessen kannst du ab ${tagKurz(shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden. ${kraftSatz(b)}`,
       );
     } else {
-      teile.push(`Nichts gesperrt. Frag nach der nächsten Belastung nach: Schmerz 0–10 dabei, und am Morgen danach besser, gleich oder schlechter. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);
+      teile.push(`${b.abklaerungOffenSeit ? "Die Sportart bleibt locker erlaubt." : "Nichts gesperrt."} Frag nach der nächsten Belastung nach dem Schmerz dabei (0–10), und erst am Morgen danach, ob es besser, gleich oder schlechter ist. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);
+    }
+    if (b.abklaerungOffenSeit) {
+      teile.push(
+        `«${b.ort}» kam innert acht Wochen zum zweiten Mal zurück${rueckfallText(abklaerungTage(b, ergebnis.liste))}. Empfiehl in DIESER Antwort klar, die Stelle von einer Fachperson ansehen zu lassen. ` +
+          "Bis er das bestätigt (action update, abgeklaert mit grund), gibt es in dieser Sportart keine Intensität, auch wenn der Belastungstest schmerzfrei ist.",
+      );
     }
     if (ergebnis.sperreGeaendert) {
       teile.push(
         ersetzt.length > 0
-          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund neu aufgebaut — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
-          : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund neu aufgebaut.",
+          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund angepasst — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
+          : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund angepasst.",
       );
       // Der heutige Tag: was er schon gemacht hat, ist kein Auftrag mehr — und eine
       // Ersatzeinheit fuer heute ist keiner, wenn es heute beim Training passiert ist.

@@ -12,3 +12,5 @@ public/gleiche-frage/
 public/mx/
 # Reel «Selbstversuch» (SELBSTVERSUCH.md): echte Chats und ein Video von Fynn, bleiben lokal
 public/selbstversuch/
+# Die Filmszenen der Anzeige «Irgendwas ist immer» (IMMER.md): rund 320 MB, neu mit werkzeug/immer-szenen.py. Stimme und Geräusche sind versioniert
+public/immer/*.mp4

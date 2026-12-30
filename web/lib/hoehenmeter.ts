@@ -19,8 +19,9 @@
 // Garmin laedt dieselbe Einheit zu Strava hoch; roh gezaehlt kaeme jeder Berg
 // doppelt in die Wochensumme.
 
-import type { Sport } from "./framework";
+import { istPistentag } from "./pistentag";
 import { classifySport } from "./trainingLoad";
+import { sportartenMit } from "./sportProfil";
 
 /** Wohin die Hoehenmeter einer Einheit zaehlen. */
 export type HmBereich = "fuss" | "rad";
@@ -31,7 +32,7 @@ export type HmBereich = "fuss" | "rad";
  * mit Uhr waeren 85 Hm pro Woche Rauschen. Phase 2 braucht dieselbe Liste
  * (Streckensuche nur fuer diese Sportarten).
  */
-export const STRECKEN_SPORTARTEN: ReadonlySet<Sport> = new Set<Sport>(["laufsport", "radsport", "mtb", "triathlon", "ski"]);
+export const STRECKEN_SPORTARTEN: ReadonlySet<string> = sportartenMit("strecke");
 
 /**
  * Motor hilft bergauf: E-Bike-Hoehenmeter sind kein Training der Beine.
@@ -42,8 +43,8 @@ const MOTOR = /e-?bike|e_bike|e-?mtb|e_mountain/;
 /**
  * Zu Fuss unterwegs, ohne dass classifySport es als Lauf erkennt.
  *
- * VOR der Rad-Pruefung: classifySport kennt "mountain" fuer Mountainbike, und
- * Garmins "mountaineering" (Bergsteigen) landete dort beim Rad.
+ * Fuer classifySport ist Wandern, Gehen und Bergsteigen "other". Fuer die
+ * Hoehenmeter zaehlen die Beine mit.
  */
 const ZU_FUSS = /wander|hik|walk|trek|bergsteig|mountaineer|spazier|gehen/;
 
@@ -86,6 +87,17 @@ export function hoehenmeterAuf(a: Pick<HmEinheit, "elevationGainM" | "garminDeta
  */
 export function hoehenmeterAb(a: Pick<HmEinheit, "elevationLossM" | "garminDetail">): number | null {
   return plausibleHm(a.elevationLossM ?? a.garminDetail?.hoehenmeterAb ?? null);
+}
+
+/**
+ * Die Hoehe einer Einheit in Worten: «450 Hm», nach einem Tag auf der Piste «4600 m Abfahrt» (dort macht
+ * der Lift den Aufstieg, lib/pistentag.ts). Unter `ab` Metern nichts.
+ */
+export function hoehenText(a: Pick<HmEinheit, "type" | "elevationGainM" | "elevationLossM" | "garminDetail"> & { title?: string | null }, ab = 50): string | null {
+  const piste = istPistentag(a);
+  const m = piste ? hoehenmeterAb(a) : hoehenmeterAuf(a);
+  if (m == null || m < ab) return null;
+  return piste ? `${m} m Abfahrt` : `${m} Hm`;
 }
 
 export type HmLage = {

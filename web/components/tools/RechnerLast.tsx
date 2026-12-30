@@ -195,7 +195,7 @@ export function EinRmRechner() {
               ]}
             />
             <Fussnote>
-              Maximalkraft nach 8.1 (3–6 Wdh, volle Pausen), Basis/Technik nach 16.5.4 (6–8 Wdh). Alle Zahlen sind Planwerte: geht der letzte Satz nicht mit sauberer Technik durch, bleibt das Gewicht eine Woche stehen.
+              Maximalkraft: 3–6 Wdh, volle Pausen. Basis und Technik: 6–8 Wdh. Alle Zahlen sind Planwerte: geht der letzte Satz nicht mit sauberer Technik durch, bleibt das Gewicht eine Woche stehen.
             </Fussnote>
           </>
         ) : (

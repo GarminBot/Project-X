@@ -26,6 +26,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_TOOLS, dispatchCoachTool } from "../coachTools";
+import { GARMIN } from "../garminNennung";
 import { ohneDokumentVerweise } from "../internesWissen";
 import { LIVE_PROVIDER } from "../live";
 import { CALENDAR_PROVIDERS } from "../repo";
@@ -122,6 +123,12 @@ function ausDemCoach(
     idempotent: boolean;
     openWorld: boolean;
     brauchtApp?: readonly string[];
+    /**
+     * Steht als erste Zeile ueber der Antwort. Der Coach sagt bei Garmin "deine
+     * Uhr"; eine fremde KI braucht die Quelle beim Namen, denn die Werte
+     * verlassen hier die App (lib/garminNennung.ts).
+     */
+    quelle?: string;
   },
 ): McpWerkzeug {
   const def = COACH_TOOLS.find((t) => t.name === name);
@@ -141,10 +148,12 @@ function ausDemCoach(
       openWorldHint: opts.openWorld,
     },
     brauchtApp: opts.brauchtApp,
-    ausfuehren: (userId, args) =>
+    ausfuehren: async (userId, args) => {
       // Ohne Nachricht des Athleten (athletenText): die Sicherungen, die eine
       // ausdrueckliche Bitte verlangen (Mahlzeit loeschen), bleiben damit zu.
-      dispatchCoachTool(userId, { type: "tool_use", id: "mcp", name, input: args } as unknown as Anthropic.ToolUseBlock),
+      const text = await dispatchCoachTool(userId, { type: "tool_use", id: "mcp", name, input: args } as unknown as Anthropic.ToolUseBlock);
+      return opts.quelle ? `Quelle: ${opts.quelle}\n${text}` : text;
+    },
   };
 }
 
@@ -254,7 +263,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     lesend(
       "get_health_metrics",
       "Gesundheitswerte",
-      "Schlaf, Ruhepuls, HRV, Body Battery, Stress, Gewicht, Körperfett, VO2max, Schritte und Morgen-Check je Tag, feldweise aus der Quelle, die der Athlet in Sniixx vorn hat. Ohne Angabe die letzten 14 Tage, höchstens ein Jahr.",
+      "Schlaf, Ruhepuls, HRV, Body Battery, Stress, Gewicht, Körperfett, VO2max, Schritte und Morgen-Check je Tag, feldweise aus der Quelle, die der Athlet in Sniixx vorn hat, dazu die Messreihen, die er selbst nennt (Magermasse, Umfänge, Laktat). Ohne Angabe die letzten 14 Tage, höchstens ein Jahr.",
       ZEITRAUM,
       (u, a) => gesundheitText(u, a),
     ),
@@ -295,6 +304,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
       idempotent: true,
       openWorld: true,
       brauchtApp: ["garmin"],
+      quelle: GARMIN,
     }),
     ausDemCoach("get_weather", {
       title: "Wetter",
@@ -319,7 +329,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("edit_planned_workouts", {
       title: "Trainingsplan ändern",
       description:
-        "Einzelne Tage im Sniixx-Trainingsplan ändern, sofort wirksam, beliebig viele in einem Aufruf. move für Uhrzeit, Tagesabschnitt oder anderen Tag (die Einheit bleibt erhalten); set nur, wenn inhaltlich etwas anderes dastehen soll (braucht title und detail, dazu watchEligible und watchSport für die Uhr); clear leert einen Tag; mark bewertet einen vergangenen Tag (erledigt, ausgefallen, teilweise); unpin löst eine Abmachung. set, move und clear nur ab heute, mark nur für Vergangenes. Eine harte Einheit (Schwelle, HIT) braucht arbeitMin. Die Antwort enthält den neuen Stand und die Hinweise der Plan-Prüfung (Abstand harter Tage, Kraft je Woche, Abmachungen) — gib sie dem Athleten weiter.",
+        "Einzelne Tage im Sniixx-Trainingsplan ändern, sofort wirksam, beliebig viele in einem Aufruf. move für Uhrzeit, Tagesabschnitt oder anderen Tag (die Einheit bleibt erhalten); swap tauscht zwei Tage oder zwei Einheiten, Inhalt unverändert; edit ändert nur die mitgegebenen Felder einer Einheit; set nur, wenn eine andere Einheit dastehen soll (braucht title und detail, dazu watchEligible und watchSport für die Uhr); clear leert einen Tag; mark bewertet einen vergangenen Tag (erledigt, ausgefallen, teilweise); pin hält eine Einheit fest, wie sie dasteht; unpin löst eine Abmachung. Ändere nur, was der Athlet verlangt hat; was am Ziel schon steht, wird nicht still gelöscht. set, edit, move, swap und clear nur ab heute, mark nur für Vergangenes. Eine harte Einheit (Schwelle, HIT) braucht arbeitMin. Die Antwort enthält den neuen Stand und die Hinweise der Plan-Prüfung (Abstand harter Tage, Kraft je Woche, Abmachungen) — gib sie dem Athleten weiter.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,
@@ -337,7 +347,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("log_health_metric", {
       title: "Messwert erfassen",
       description:
-        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Krankheitszeichen wirken in Sniixx auf die Planung.",
+        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Messwerte ohne eigenes Feld (Körperanalyse, Körperfett, Umfänge, Laktat) mit werte. Krankheitszeichen wirken in Sniixx auf die Planung und bleiben offen, bis symptomfrei gesetzt wird.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,
@@ -355,7 +365,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("manage_races", {
       title: "Wettkämpfe verwalten",
       description:
-        "Wettkampf, Trainingslager oder MX-Rennserie eintragen, ändern, absagen (cancel: bleibt sichtbar, zählt nicht mehr), wieder aufnehmen (reinstate) oder löschen (nur, wenn er nie hätte dastehen sollen). Priorität A ist der Saisonhöhepunkt, B wichtig, C ein Trainingswettkampf; Sniixx richtet Aufbau und Tapering danach. Dazu Strecke (strecke_suchen, Eckdaten), Resultat mit Splits, Zeitbudget und Renntaktik.",
+        "Wettkampf, Trainingslager oder MX-Rennserie eintragen, ändern, absagen (cancel: bleibt sichtbar, zählt nicht mehr), wieder aufnehmen (reinstate) oder löschen (nur, wenn er nie hätte dastehen sollen). Priorität A ist der Saisonhöhepunkt, B wichtig, C ein Trainingswettkampf; Sniixx richtet Aufbau und Tapering danach. Dazu Strecke (strecke_suchen, strecke_auf_uhr für Garmin, Eckdaten), Resultat mit Splits, Zeitbudget und Renntaktik.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,
@@ -364,7 +374,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("update_performance_settings", {
       title: "Leistungswerte setzen",
       description:
-        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen. Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
+        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen, dazu womit der Puls gemessen wird (Brustgurt oder Handgelenk). Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: true,

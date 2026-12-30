@@ -46,6 +46,9 @@ import { stilFuer, stilSuffix } from "./coachStil";
 import { leseVerbrauch } from "./pricing";
 import { vornameOderNull } from "./vorname";
 import { shiftIsoDate } from "./time";
+import { antwortZuerst } from "./antwortZuerst";
+import { durchsVorliebenTor } from "./gespraechsStand";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 
 /** Laenger wartet der Lauf nicht auf zwei Saetze — danach steht der feste Text. */
 export const GRUSS_FRIST_MS = 20_000;
@@ -92,7 +95,8 @@ export async function pruefeGeburtstagsgruss(p: {
     // EINE Abfrage fuer zwei Fragen: wann hat er zuerst geschrieben, und hat
     // der Coach heute schon gratuliert (weil der Athlet den Tag selbst
     // angesprochen hat)? Dann kein zweiter Glueckwunsch.
-    const verlauf = ausVerlauf(await getCoachMessages(userId, 1, 200), heuteIso, profile.timezone);
+    const beitraege = await getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, 200);
+    const verlauf = ausVerlauf(beitraege, heuteIso, profile.timezone);
     if (verlauf.schonGratuliert) {
       return { status: "entfaellt", grund: "Der Coach hat heute im Chat schon gratuliert — kein zweiter Glückwunsch." };
     }
@@ -149,7 +153,10 @@ export async function pruefeGeburtstagsgruss(p: {
       // anfuehlt" ohne "sich". DeepSeek V4 Flash nichts davon; seine einzigen
       // Ausfaelle waren Umschrift, die repariereUmschrift zurueckschreibt.
       // Die Wahl des Athleten fuer den Chat und der Not-Schalter gelten mit.
-      const routing = await routeFuerAthlet(userId, "chat", entscheid.budget, { fremdErlaubt: true });
+      // OHNE den Budgetstand: der Wechsel aufs Ausweichmodell ab 80 % (R-137)
+      // gilt fuer das Gespraech, nicht fuer eine Nachricht, die der Coach von
+      // sich aus schreibt.
+      const routing = await routeFuerAthlet(userId, "chat", undefined, { fremdErlaubt: true });
       if (!schluesselVorhanden(routing.model)) {
         quelle = `fester Text (kein Schlüssel für ${routing.model})`;
       } else {
@@ -175,7 +182,13 @@ export async function pruefeGeburtstagsgruss(p: {
             system: coachSystemBlocks(
               stilSuffix(stilFuer(profile)) + "\n- Dies ist ein Geburtstagsgruss im Messenger, von dir aus geschrieben.",
             ),
-            inhalt: [{ art: "text", text: grussAnweisung(vorname) }],
+            // Das Gespraech der letzten Tage nur fuer den Ton (R-141): nach einem schweren Tag gratuliert man anders.
+            inhalt: [
+              ...(jungerVerlauf(beitraege).length > 0
+                ? [{ art: "text" as const, text: `${renderProaktivVerlauf(jungerVerlauf(beitraege), profile.timezone)}\n\nDas ist nur für den Ton: ging es der Person eben schlecht, gratulier ruhig. Sprich nichts davon an.` }]
+                : []),
+              { art: "text", text: grussAnweisung(vorname) },
+            ],
             signal: frist.signal,
           });
           merkeTokenSpur(userId, GEBURTSTAG_ART, leseVerbrauch(antwort.usage));
@@ -200,10 +213,11 @@ export async function pruefeGeburtstagsgruss(p: {
       console.error(`Geburtstagsgruss ${userId}: Modellaufruf fehlgeschlagen — fester Text:`, err);
       quelle = "fester Text (Modellaufruf fehlgeschlagen)";
     }
-    if (!text) text = grussRueckfall(vorname);
+    text = await durchsVorliebenTor(userId, text || grussRueckfall(vorname));
 
     // Erst in den Verlauf, dann zustellen: bei "nur Web-Chat" laeuft gar kein
     // Messenger, und der Chat soll wissen, worauf ein "Danke!" antwortet.
+    await antwortZuerst(userId);
     try {
       await addCoachMessage(userId, "assistant", text);
     } catch (err) {

@@ -1,6 +1,7 @@
-// Was nach aussen darf — Marke & Recht im Code (lib/marketing/pruefung.ts),
-// der Aktionskatalog mit seinen Stufen (aktionen.ts), die signierten Bilder
-// (bilder.ts) und die Freigabe-Knoepfe in Telegram (telegramTasten.ts).
+// Was in einem Marketing-Text nach aussen darf (lib/marketing/pruefung.ts).
+// Gebraucht wird die Pruefung von video/ (werkzeug/kampagne-pruefen.mjs) und
+// tests/geraeteStand.test.mjs; das Marketing-Team in der App, fuer das sie
+// entstand, gibt es seit dem 28.12.2026 nicht mehr.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,10 +10,8 @@ process.env.DATABASE_URL ??= "postgresql://x:y@localhost:5432/ungenutzt";
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const P = await import("../lib/marketing/pruefung.ts");
-const A = await import("../lib/marketing/aktionen.ts");
-const B = await import("../lib/marketing/bilder.ts");
 const { leseTastenDaten } = await import("../lib/telegramTasten.ts");
-const { PREISLISTE, preislisteText } = await import("../lib/marketing/preisliste.ts");
+const { PREISLISTE } = await import("../lib/marketing/preisliste.ts");
 const SITE_ZUSAGEN = readFileSync(new URL("../../site/tests/zusagen.test.mjs", import.meta.url), "utf8");
 
 const JETZT = new Date("2026-10-09T10:00:00Z");
@@ -135,140 +134,21 @@ test("Laengen der Plattformen: Google-Titel 30, Beschreibung 90", () => {
   assert.equal(urteil(`${"#lauf ".repeat(31)}`, "instagram"), "sperren");
 });
 
-test("Instagram: hoechstens 5 Hashtags (seit dem 19.12.2025) — 5 gehen durch, 6 sperren, auch im TikTok-Drehbuch", () => {
+test("Instagram: hoechstens 5 Hashtags (seit dem 19.12.2025) — 5 gehen durch, 6 sperren", () => {
   const fuenf = "Dein Plan rechnet nach. #laufenschweiz #hyroxschweiz #triathlonschweiz #trainingsplan #ausdauer";
   assert.equal(urteil(fuenf, "instagram"), "freigeben", regeln(fuenf, "instagram"));
   const sechs = `${fuenf} #velo`;
   assert.equal(urteil(sechs, "instagram"), "sperren");
   assert.match(regeln(sechs, "instagram"), /6 Hashtags — Instagram erlaubt seit dem 19\.12\.2025 höchstens 5/);
   assert.equal(P.INSTAGRAM_HASHTAGS_MAX, 5);
-  // Das TikTok-Drehbuch nimmt dieselbe Art — die Grenze gilt dort mit.
-  const tiktok = A.lesePruefbar("social", "aufgabe.tiktok", { drehbuch: "Szene 1: Uhr am Handgelenk, dann der Plan in der App. Szene 2: der Coach im Chat.", beschriftung: sechs }, { maxAenderung: 0.2 });
-  assert.ok(tiktok.ok, tiktok.fehler);
-  assert.ok(tiktok.p.texte.length && tiktok.p.texte.every((t) => t.art === "instagram"), "die Beschriftung wird als Instagram-Text geprueft");
-});
-
-test("Die Rollen nennen dieselbe Hashtag-Grenze wie die Pruefung — App-Auftrag, Routinen-Anleitung, Handwerk", async () => {
-  const { ROLLE_VON } = await import("../lib/marketing/rollen.ts");
-  const texte = [
-    ["rollen.ts (Social)", ROLLE_VON.social.auftrag],
-    ["marketing-arbeiter/rollen/social.md", readFileSync(new URL("../../marketing-arbeiter/rollen/social.md", import.meta.url), "utf8")],
-    ["marketing-arbeiter/ANWEISUNG.md", readFileSync(new URL("../../marketing-arbeiter/ANWEISUNG.md", import.meta.url), "utf8")],
-  ];
-  for (const [name, text] of texte) {
-    assert.match(text, new RegExp(`3–${P.INSTAGRAM_HASHTAGS_MAX} (passende )?Hashtags|höchstens ${P.INSTAGRAM_HASHTAGS_MAX} Hashtags|Hashtags: 3–${P.INSTAGRAM_HASHTAGS_MAX}`, "iu"), `${name} nennt die Grenze nicht`);
-    assert.doesNotMatch(text, /3–6 (passende )?Hashtags|Hashtags: 3–6/, `${name} nennt noch die alte Spanne`);
-  }
-});
-
-test("Preisliste im Prompt: aus dem Code, mit TWINT und Karte (TWINT seit Oktober 2026 an der Kasse)", () => {
-  const t = preislisteText();
-  assert.ok(t.includes(`${PREISLISTE.monatChf} CHF`) && t.includes(`${PREISLISTE.jahrChf} CHF`));
-  assert.match(t, /TWINT oder Karte/);
-  assert.doesNotMatch(t, /TWINT nicht erwähnen/, "die alte Sperre aus der Zeit vor der Freischaltung");
-  assert.match(t, /Erfinde keine/);
-});
-
-// ── Aktionskatalog ─────────────────────────────────────────────────────────
-
-const K = { maxAenderung: 0.2 };
-
-test("Katalog: unbekannte Aktion, fremde Rolle und falsches Schema werden abgewiesen", () => {
-  assert.equal(A.lesePruefbar("social", "gratis.monat", {}, K).ok, false);
-  assert.equal(A.lesePruefbar("social", "google.budget", { kampagneId: "1", tagesbudgetChf: 5 }, K).ok, false, "Social darf kein Google-Budget");
-  const r = A.lesePruefbar("google", "google.budget", { kampagneId: "1", tagesbudgetChf: -5 }, K);
-  assert.equal(r.ok, false);
-  assert.match(r.fehler, /tagesbudgetChf/);
-});
-
-test("Katalog: Ziel-URLs nur auf sniixx.com", () => {
-  const r = A.lesePruefbar("google", "google.anzeige", { anzeigengruppeId: "1", titel: ["Plan", "Coach", "Probezeit"], beschreibungen: ["Ein Plan, der nachrechnet.", "Mit deiner Uhr verbunden."], url: "https://boese.example" }, K);
-  assert.equal(r.ok, false);
-});
-
-test("Stufen: Budget im Tempo ist Pflegen (2), darueber, ohne heutigen Wert oder ueber dem Kanalbudget dein Ja (4)", () => {
-  const st = (neu, k) => {
-    const r = A.lesePruefbar("google", "google.budget", { kampagneId: "1", tagesbudgetChf: neu }, { ...K, ...k });
-    assert.equal(r.ok, true);
-    return r.p.stufe;
-  };
-  assert.equal(st(12, { tagesbudgetAltRappen: 1000 }), 2);
-  assert.equal(st(12.5, { tagesbudgetAltRappen: 1000 }), 4);
-  assert.equal(st(10, {}), 4, "ohne den heutigen Wert kein Pflegen");
-  assert.equal(st(11, { tagesbudgetAltRappen: 1000, kanalbudgetRappen: 30000 }), 4, "11 CHF × 30 Tage > 300 CHF Kanalbudget");
-  assert.equal(st(9, { tagesbudgetAltRappen: 1000, kanalbudgetRappen: 30000 }), 2);
-});
-
-test("Stufen: Pausieren ist Pflegen, Einschalten und Neues sind mehr, Kampagnen und Nachrichten immer dein Ja", () => {
-  const stufe = (rolle, typ, n) => {
-    const r = A.lesePruefbar(rolle, typ, n, K);
-    assert.equal(r.ok, true, r.fehler);
-    return r.p.stufe;
-  };
-  assert.equal(stufe("google", "google.status", { kampagneId: "1", status: "pausieren" }), 2);
-  assert.equal(stufe("google", "google.status", { kampagneId: "1", status: "einschalten" }), 3);
-  assert.equal(stufe("meta", "meta.kampagne", { name: "Test", tagesbudgetChf: 5 }), 4);
-  assert.equal(stufe("community", "aufgabe.nachricht", { an: "LC Zürich", kanal: "E-Mail", text: "x".repeat(60), warum: "Grosser Verein in Zürich" }), 4);
-});
-
-test("Selbst darf eine Rolle nur bis Stufe 3 und nur bis zu ihrer Autonomie", () => {
-  assert.equal(A.darfSelbst(2, 1), false);
-  assert.equal(A.darfSelbst(2, 2), true);
-  assert.equal(A.darfSelbst(3, 3), true);
-  assert.equal(A.darfSelbst(4, 3), false, "Stufe 4 nie selbst");
-});
-
-test("Jede oeffentliche Aktion bringt ihre Texte zur Pruefung mit", () => {
-  for (const e of A.KATALOG.filter((k) => k.oeffentlich)) {
-    assert.ok(e.texte.length === 1, `${e.typ} ohne texte()`);
-  }
-  const r = A.lesePruefbar("social", "instagram.beitrag", { folien: [{ vorlage: "titel", titel: "Plan", text: "rechnet nach" }], beschriftung: "Ein Plan, der nachrechnet.", geplantFuer: "2026-10-12T18:00:00+02:00" }, K);
-  assert.equal(r.ok, true, r.fehler);
-  assert.deepEqual(r.p.texte.map((t) => t.art), ["instagram", "allgemein"]);
-});
-
-// ── Bilder ─────────────────────────────────────────────────────────────────
-
-test("Bild-Adressen: gueltig nur mit Signatur — jede Aenderung am Text macht sie ungueltig", () => {
-  const f = { vorlage: "titel", titel: "Ein Plan, der nachrechnet", text: "Jeden Tag." };
-  const url = new URL(B.bildUrl("https://app.sniixx.com", f, "hoch"));
-  const g = B.folieAusAdresse(url.searchParams);
-  assert.equal(B.signaturGueltig(g.folie, g.format, url.searchParams.get("s")), true);
-  url.searchParams.set("t", "Ein Plan, der garantiert gewinnt");
-  const h = B.folieAusAdresse(url.searchParams);
-  assert.equal(B.signaturGueltig(h.folie, h.format, url.searchParams.get("s")), false);
-  assert.equal(B.signaturGueltig(g.folie, "quadrat", url.searchParams.get("s")), false, "das Format ist mitsigniert");
-  assert.equal(B.signaturGueltig(g.folie, g.format, null), false);
-});
-
-test("Bibliothek: nur bekannte Screenshots und Fotos, nie eine fremde Adresse", () => {
-  assert.equal(B.bibliothekUrl("screenshot", "plan-woche"), "https://sniixx.com/bilder/plan-woche-hell.webp");
-  assert.equal(B.bibliothekUrl("screenshot", "plan-woche-dunkel"), "https://sniixx.com/bilder/plan-woche-dunkel.webp");
-  assert.equal(B.bibliothekUrl("foto", "sport-hyrox"), "https://sniixx.com/fotos/sport-hyrox-800.webp");
-  assert.equal(B.bibliothekUrl("foto", "../../etc/passwd"), null);
-  assert.equal(B.bibliothekUrl("screenshot", "https://boese.example/x"), null);
-  assert.equal(B.bibliothekUrl("titel", "plan-woche"), null, "die Titel-Vorlage hat kein Bild");
-});
-
-test("Jeder Screenshot und jedes Foto existiert auf der Website", () => {
-  for (const name of Object.keys(B.SCREENSHOTS)) {
-    for (const v of ["hell", "dunkel"]) {
-      assert.doesNotThrow(() => readFileSync(new URL(`../../site/public/bilder/${name}-${v}.webp`, import.meta.url)), `${name}-${v}.webp fehlt`);
-    }
-  }
-  for (const name of Object.keys(B.FOTOS)) {
-    const pfad = new URL(B.bibliothekUrl("foto", name)).pathname;
-    assert.doesNotThrow(() => readFileSync(new URL(`../../site/public${pfad}`, import.meta.url)), `${pfad} fehlt`);
-  }
 });
 
 // ── Telegram ───────────────────────────────────────────────────────────────
 
-test("Freigabe-Knoepfe: nur gueltige Kennungen werden gelesen", () => {
+test("Knoepfe des frueheren Marketing-Teams: noch erkannt, aber ohne Entscheid und ohne Kennung", () => {
+  // Sie stehen unter alten Telegram-Nachrichten. Erkannt werden sie nur, damit
+  // ein Tipp eine Antwort bekommt (ALTE_FREIGABE in telegramBotAblauf.ts).
   const id = "0f5e2b1c-7a3d-4e8f-9b0a-1c2d3e4f5a6b";
-  assert.deepEqual(leseTastenDaten(`mk:j:${id}`), { art: "marketing", entscheid: "ja", aktionId: id });
-  assert.deepEqual(leseTastenDaten(`mk:n:${id}`), { art: "marketing", entscheid: "nein", aktionId: id });
-  assert.equal(leseTastenDaten(`mk:x:${id}`), null);
-  assert.equal(leseTastenDaten("mk:j:drop table"), null);
-  assert.ok(`mk:j:${id}`.length <= 64, "Telegram erlaubt hoechstens 64 Bytes callback_data");
+  assert.deepEqual(leseTastenDaten(`mk:j:${id}`), { art: "marketing" });
+  assert.deepEqual(leseTastenDaten(`mk:n:${id}`), { art: "marketing" });
 });

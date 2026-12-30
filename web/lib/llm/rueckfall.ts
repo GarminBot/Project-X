@@ -170,12 +170,16 @@ export class AnbieterNichtErreichbar extends Error {
  * schlechte Variante: er nennt Modellnamen und Statuscodes, mit denen niemand
  * etwas anfangen kann. Die technische Meldung steht weiterhin im Log und in
  * der Turn-Spur.
+ *
+ * Seit dem 23.12.2026 ohne das Wort «Modell» (R-154): der Athlet schreibt mit
+ * seinem Coach, nicht mit einem Modell (tests/ausfalltexte.test.mjs). Wer hier
+ * einen Satz aendert, traegt ihn in FEHLER_SAETZE nach (lib/gleicheNachricht.ts).
  */
 export function athletenFehlertext(err: unknown): string {
   if (err instanceof AnbieterNichtErreichbar) {
     return err.grund === "timeout"
       ? "Das hat gerade zu lange gedauert. Schick die Frage nochmal — beim zweiten Versuch klappt es meistens."
-      : "Ich komme im Moment nicht an mein Modell ran. Versuch es in ein paar Minuten nochmal.";
+      : "Ich kann dir gerade nicht antworten. Versuch es in ein paar Minuten nochmal.";
   }
   return "Da ist bei mir gerade etwas schiefgelaufen. Versuch es nochmal.";
 }

@@ -33,6 +33,13 @@ export type Faehigkeiten = {
   uhrzeit: boolean;
   /** Laesst sich ein angelegter Eintrag ueber eine externe Kennung wieder aendern oder loeschen? */
   aendernLoeschen: boolean;
+  /**
+   * Nimmt das Ziel ein Training mit zwei Sportarten an (lib/uhr/koppel.ts)?
+   * Fehlt die Angabe, dann nicht. Bei Garmin haengt es an der Uhr des Athleten,
+   * deshalb steht es nicht in GARMIN, sondern kommt vom Zugang dazu
+   * (lib/uhr/garminGeraete.ts).
+   */
+  mehrsport?: boolean;
 };
 
 export const GARMIN: Faehigkeiten = {

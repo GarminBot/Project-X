@@ -5,10 +5,14 @@
 // Dateien überschaubar bleiben.
 
 import { classifySport } from "./trainingLoad";
+import { trainierteMinuten } from "./messfehler";
 import { disziplinDerEinheit, type Disziplin } from "./sportreihe";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, quellenRang } from "./sourcePriority";
 import { hatSpur } from "./route";
 import { paceMinSek } from "./zeitformat";
+import { reicheresDetail } from "./einheitDetail";
+import { zaehltZumUmfang } from "./pistentag";
+import { GARMIN, garminDabeiAus } from "./garminNennung";
 
 export type ShapingActivity = {
   date: string;
@@ -19,6 +23,8 @@ export type ShapingActivity = {
   avgPaceMinPerKm: number | null;
   /** Fuer die Disziplin einer "other"-Einheit (Fussball, Langlauf, Motocross) — lib/sportreihe.ts. */
   title?: string | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts): die Wochenbalken zaehlen dieselben Minuten wie die Lastpruefung. */
+  garminDetail: unknown;
 };
 
 // Die Reihenfolge kommt jetzt vom Athleten (athlete_profiles.source_priority,
@@ -27,6 +33,34 @@ export type ShapingActivity = {
 // steckte mitten in den Geräten, während lib/sync.ts sie gar nicht kannte und
 // lib/repo.ts sie feldweise immer gewinnen liess. Dasselbe Training konnte
 // dadurch im Chat anders aussehen als auf /analytics.
+
+function hatLeistung(a: Leistung): boolean {
+  return (a.avgWatts ?? 0) > 0 || (a.normalizedWatts ?? 0) > 0;
+}
+
+type Leistung = Pick<LoggedActivity, "avgWatts" | "normalizedWatts" | "maxWatts" | "deviceWatts">;
+
+/**
+ * Die Leistung der realen Einheit: gemessen schlaegt geschaetzt oder unbekannt, sonst bleibt die
+ * der fuehrenden Zeile.
+ *
+ * Bis zum 23.12.2026 fehlte sie in der Zusammenfuehrung. Fuehrt eine Quelle ohne Watt (Uhr am
+ * Handgelenk) und steht der Leistungsmesser in der Zweitquelle, galt die Fahrt als «ohne Leistung»,
+ * und nach fuenf solchen Fahrten der Athlet als einer ohne Leistungsmesser (lib/messbar.ts) — er
+ * bekam keine Wattvorgaben mehr.
+ *
+ * Als GANZES, weil die Herkunft (deviceWatts) zu genau dieser Zahl gehoert: eine geschaetzte
+ * Leistung neben dem «gemessen» der anderen Zeile waere eine falsche Aussage.
+ */
+export function ergaenzeLeistung(base: Leistung, other: Leistung): void {
+  if (!hatLeistung(other)) return;
+  const gemessen = (a: Leistung) => a.deviceWatts === true && hatLeistung(a);
+  if (hatLeistung(base) && (gemessen(base) || !gemessen(other))) return;
+  base.avgWatts = other.avgWatts ?? null;
+  base.normalizedWatts = other.normalizedWatts ?? null;
+  base.maxWatts = other.maxWatts ?? null;
+  base.deviceWatts = other.deviceWatts ?? null;
+}
 
 /**
  * Führt dieselbe reale Einheit aus mehreren Quellen zu EINER angereicherten
@@ -80,10 +114,14 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // Dieselbe Begruendung wie beim Puls eine Zeile darueber: Garmins
       // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
       // liegt es an der Zweitquelle derselben Einheit, gehoert es hierher.
-      if (base.garminDetail == null && other.garminDetail != null) base.garminDetail = other.garminDetail;
+      // Und solange unsere Uhr nur die Eckwerte gemeldet hat, geht eine
+      // ausgewertete Aufzeichnung der anderen Quelle vor.
+      const detail = reicheresDetail(base.garminDetail, other.garminDetail);
+      if (detail !== base.garminDetail) base.garminDetail = detail;
       // Hoehenmeter wie der Puls — Begruendung am Typ.
       if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
       if (base.elevationLossM == null && other.elevationLossM != null) base.elevationLossM = other.elevationLossM;
+      ergaenzeLeistung(base, other);
       // Strecke und Segmente ebenso. Begruendung je Feld oben am Typ.
       //
       // DIE GRENZE, die hier gilt wie fuer jedes andere Feld: die Gruppe ist
@@ -99,52 +137,30 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // die Suche NICHT beenden, sonst verdeckt ein Indoor-Befund der einen
       // Quelle die echte Spur der anderen.
       if (!hatSpur(base.route) && hatSpur(other.route)) base.route = other.route;
-      if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
       // Das Empfinden gilt der realen Einheit, nicht einer Quelle: die Skala
       // nach dem Training schreibt es an die Zeile, nach der gefragt wurde
       // (lib/sync.ts), die Uhr an ihre eigene. Fuehrt eine andere Kopie,
       // fehlte es sonst in Belastungsrechnung und Kontext (25.09.2026).
-      if (base.rpe == null && other.rpe != null) base.rpe = other.rpe;
+      if (base.rpe == null && other.rpe != null) {
+        base.rpe = other.rpe;
+        base.rpeSource = other.rpeSource ?? null;
+      }
       if (base.feeling == null && other.feeling != null) base.feeling = other.feeling;
     }
+    // Hat die Uhr zu dieser Einheit etwas beigetragen, ohne sie zu fuehren, geht
+    // ihre Nennung mit: die ergaenzten Werte oben sind dann ihre
+    // (lib/garminNennung.ts). Zwei Garmin-Zeilen einer Einheit ebenso — Uhr und
+    // Radcomputer zugleich.
+    // Wurde das eigene Detail gegen eine Aufzeichnung getauscht, stuende sonst
+    // das eigene Geraet nirgends mehr.
+    const garmin = garminDabeiAus(base.garminDetail === sorted[0].garminDetail ? sorted.slice(1) : sorted);
+    if (garmin && !(base.source === GARMIN && garmin.every((n) => n === GARMIN))) base.garminDabei = garmin;
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
       base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
     }
     return base;
   });
 }
-
-export type WeeklyRollingStats = {
-  sessions: number;
-  prevSessions: number;
-  volumeHours: number;
-  prevVolumeHours: number;
-  distanceKm: number;
-  prevDistanceKm: number;
-  avgPaceMinPerKm: number | null;
-  prevAvgPaceMinPerKm: number | null;
-  avgHr: number | null;
-  prevAvgHr: number | null;
-  // Aufteilung pro Sportart — die Gesamtzeilen oben bleiben für Sessions und
-  // Volumen sinnvoll, Distanz und Pace sind quer über Sportarten dagegen
-  // wertlos (91 km "Distanz" aus 33 km Laufen und 59 km Rad sagen nichts).
-  perSport: SportRollingRow[];
-};
-
-export type SportRollingRow = {
-  bucket: "run" | "ride" | "other";
-  label: string;
-  sessions: number;
-  prevSessions: number;
-  volumeHours: number;
-  prevVolumeHours: number;
-  distanceKm: number;
-  prevDistanceKm: number;
-  avgPaceMinPerKm: number | null;
-  prevAvgPaceMinPerKm: number | null;
-  avgHr: number | null;
-  prevAvgHr: number | null;
-};
 
 // Gemeinsame Pace-Formatierung (min:sek/km) — NICHT einfach toFixed(2) +
 // Punkt-durch-Doppelpunkt-Ersetzen, das würde z.B. 5.98 (5min 58.8s) als
@@ -226,66 +242,6 @@ export function tempoMitLabel(minPerKm: number, type: string, praefix = "Ø"): s
   return `${praefix} ${label} ${wert}`;
 }
 
-function daysAgoIso(days: number, todayIso: string): string {
-  const d = new Date(todayIso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
-}
-
-function avg(values: number[]): number | null {
-  return values.length > 0 ? values.reduce((s, v) => s + v, 0) / values.length : null;
-}
-
-export function computeWeeklyRolling(activities: ShapingActivity[], todayIso: string): WeeklyRollingStats {
-  const sevenAgo = daysAgoIso(7, todayIso);
-  const fourteenAgo = daysAgoIso(14, todayIso);
-  const last7 = activities.filter((a) => a.date >= sevenAgo && a.date <= todayIso);
-  const prev7 = activities.filter((a) => a.date >= fourteenAgo && a.date < sevenAgo);
-
-  const sum = (items: ShapingActivity[], f: (a: ShapingActivity) => number) => items.reduce((s, a) => s + f(a), 0);
-
-  return {
-    sessions: last7.length,
-    prevSessions: prev7.length,
-    volumeHours: Math.round((sum(last7, (a) => a.durationMin) / 60) * 10) / 10,
-    prevVolumeHours: Math.round((sum(prev7, (a) => a.durationMin) / 60) * 10) / 10,
-    distanceKm: Math.round(sum(last7, (a) => a.distanceKm) * 10) / 10,
-    prevDistanceKm: Math.round(sum(prev7, (a) => a.distanceKm) * 10) / 10,
-    avgPaceMinPerKm: avg(last7.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
-    prevAvgPaceMinPerKm: avg(prev7.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
-    avgHr: avg(last7.map((a) => a.avgHr).filter((v): v is number => v != null)),
-    prevAvgHr: avg(prev7.map((a) => a.avgHr).filter((v): v is number => v != null)),
-    perSport: SPORT_ROWS.map(({ bucket, label }) => {
-      const a7 = last7.filter((a) => classifySport(a.type) === bucket);
-      const a14 = prev7.filter((a) => classifySport(a.type) === bucket);
-      return {
-        bucket,
-        label,
-        sessions: a7.length,
-        prevSessions: a14.length,
-        volumeHours: Math.round((sum(a7, (a) => a.durationMin) / 60) * 10) / 10,
-        prevVolumeHours: Math.round((sum(a14, (a) => a.durationMin) / 60) * 10) / 10,
-        distanceKm: Math.round(sum(a7, (a) => a.distanceKm) * 10) / 10,
-        prevDistanceKm: Math.round(sum(a14, (a) => a.distanceKm) * 10) / 10,
-        // Pace/Speed NUR innerhalb einer Sportart mitteln. Über alle Sportarten
-        // gemittelt kam bei einem echten Konto "2:53/km" heraus — das war die
-        // Radausfahrt, die als einzige Zeile eine Pace hatte. Als Laufwert
-        // gelesen ist das Unsinn, und beim Rad gehört ohnehin km/h hin.
-        avgPaceMinPerKm: avg(a7.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
-        prevAvgPaceMinPerKm: avg(a14.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
-        avgHr: avg(a7.map((a) => a.avgHr).filter((v): v is number => v != null)),
-        prevAvgHr: avg(a14.map((a) => a.avgHr).filter((v): v is number => v != null)),
-      };
-    }).filter((row) => row.sessions > 0 || row.prevSessions > 0),
-  };
-}
-
-const SPORT_ROWS: { bucket: "run" | "ride" | "other"; label: string }[] = [
-  { bucket: "run", label: "Laufen" },
-  { bucket: "ride", label: "Rad" },
-  { bucket: "other", label: "Sonstiges" },
-];
-
 export type HeatmapCell = { date: string; level: 0 | 1 | 2 | 3 | 4; minutes: number };
 
 // Wochen als Spalten (älteste links), Wochentage als Zeilen (Mo-So) — wie im
@@ -345,7 +301,7 @@ function jeDisziplin(einheiten: ShapingActivity[]): WeekVolume["jeDisziplin"] {
   for (const a of einheiten) {
     const d = disziplinDerEinheit(a) ?? "andere";
     const z = (roh[d] ??= { min: 0, km: 0, einheiten: 0 });
-    z.min += a.durationMin;
+    z.min += trainierteMinuten(a);
     z.km += a.distanceKm ?? 0;
     z.einheiten += 1;
   }
@@ -371,7 +327,8 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
     const startIso = start.toISOString().slice(0, 10);
     const endIso = end.toISOString().slice(0, 10);
 
-    const inWeek = activities.filter((a) => a.date >= startIso && a.date <= endIso);
+    // Das Volumen ohne Tage auf der Piste (R-156), wie in jeder anderen Wochensumme.
+    const inWeek = activities.filter((a) => a.date >= startIso && a.date <= endIso && zaehltZumUmfang(a));
     // "swim" ist eine eigene Klasse von classifySport, gehoert hier aber zu
     // "other" — vorher fiel eine Schwimmeinheit aus dem Wochenvolumen heraus,
     // weil sie weder ride noch run noch wortgleich "other" war.
@@ -380,7 +337,7 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
       return b === "ride" || b === "run" ? b : "other";
     };
     const je = (bucket: "ride" | "run" | "other") => inWeek.filter((a) => eimer(a.type) === bucket);
-    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + trainierteMinuten(a), 0) / 60) * 10) / 10;
     const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
 
     result.push({
@@ -424,13 +381,13 @@ export function computeMonthlyVolume(activities: ShapingActivity[], todayIso: st
     const startIso = start.toISOString().slice(0, 10);
     const endIso = end.toISOString().slice(0, 10);
 
-    const imMonat = activities.filter((a) => a.date >= startIso && a.date <= endIso);
+    const imMonat = activities.filter((a) => a.date >= startIso && a.date <= endIso && zaehltZumUmfang(a));
     const eimer = (t: string): "ride" | "run" | "other" => {
       const b = classifySport(t);
       return b === "ride" || b === "run" ? b : "other";
     };
     const je = (bucket: "ride" | "run" | "other") => imMonat.filter((a) => eimer(a.type) === bucket);
-    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + trainierteMinuten(a), 0) / 60) * 10) / 10;
     const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
 
     result.push({
@@ -480,6 +437,8 @@ export type LoggedActivity = {
   source: string;
   /** Empfinden 1–10 und Gefuehl — wie der Puls aus der Zweitquelle ergaenzt (siehe unten). */
   rpe?: number | null;
+  /** Woher das RPE stammt (lib/rpePruefung.ts) — gehoert immer zur Zahl daneben. */
+  rpeSource?: string | null;
   feeling?: string | null;
   /**
    * Optional, damit reine Anzeige-Aufrufer unberuehrt bleiben.
@@ -505,17 +464,6 @@ export type LoggedActivity = {
    */
   route?: unknown;
   /**
-   * Stravas Segment-Auswertung (activities.stravaSegments).
-   *
-   * Sie kann per Konstruktion NUR auf der Strava-Zeile liegen — der Abruf
-   * filtert auf `source = 'Strava'`. Bei jedem Athleten mit Garmin fuehrt aber
-   * die Garmin-Zeile, und ohne diese Ergaenzung erreichte die Auswertung
-   * niemanden: gemessen 253 von 276 Zeilen mit Segmenten haben ein
-   * Garmin-Pendant. Ein Abruf pro Einheit gegen Stravas knappes Leselimit,
-   * dessen Ergebnis danach verworfen wurde.
-   */
-  stravaSegments?: unknown;
-  /**
    * Hoehenmeter bergauf/bergab (activities.elevation_gain_m/_loss_m).
    *
    * Wie der Puls ein Messwert derselben realen Einheit, deshalb aus der
@@ -527,12 +475,26 @@ export type LoggedActivity = {
   elevationGainM?: number | null;
   elevationLossM?: number | null;
   /**
+   * Leistung (activities.avg_watts, normalized_watts, max_watts) und ob sie gemessen ist
+   * (device_watts). Wird nur als GANZES uebernommen, siehe ergaenzeLeistung.
+   */
+  avgWatts?: number | null;
+  normalizedWatts?: number | null;
+  maxWatts?: number | null;
+  deviceWatts?: boolean | null;
+  /**
    * Startzeit als Ortszeit-Text (Garmin "2026-10-28 16:40:42", Strava mit "Z"
    * am Ende, siehe ortszeitAusStempel in lib/time.ts). Optional — gebraucht
    * nur, um zwei Zeilen DERSELBEN Quelle als eine Einheit zu erkennen
    * (gleicherStart unten).
    */
   startedAt?: string | null;
+  /**
+   * Garmin-Nennungen der Zeilen, die in dieser aufgegangen sind — nur nach
+   * mergeDuplicateActivities gesetzt. Gelesen wird es ueber quelleDerEinheit
+   * (lib/garminNennung.ts).
+   */
+  garminDabei?: string[] | null;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };

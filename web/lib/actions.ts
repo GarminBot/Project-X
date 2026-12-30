@@ -11,6 +11,9 @@ import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { istEssenHinweise } from "./essensvorschlag";
+import { merkeTextVorliebe } from "./laengenWunsch";
+import { normalisiereVorlieben } from "./textVorlieben";
+import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -20,6 +23,8 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { mitPlanProtokoll } from "./planProtokoll";
+import { nurRegelnUndMakroplan } from "./skeleton";
 import { sportwechselGrund } from "./sportwechsel";
 import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
@@ -35,16 +40,17 @@ import {
   clearPins,
   addRace,
   deleteMemoryEntry,
+  loescheMesswerte,
   deleteRace,
   setRaceCancelled,
   getRaces,
   getRennserien,
-  updateActivityFeedback,
   setRaceCourse,
   merkeSyncSpur,
   type ConnectionProvider,
   type ProfilSchreibErgebnis,
   getAthleteProfile,
+  getConnectionOhneToken,
   getPlannedWorkoutById,
   getPlannedWorkouts,
   getSourceOrder,
@@ -54,6 +60,7 @@ import {
   setStravaBeschreibungAn,
   setzeZyklusEinwilligung,
   updateAthleteProfile,
+  aendereAufnahme,
   upsertConnection,
   vergleichswert,
 } from "./repo";
@@ -63,16 +70,19 @@ import {
   connectGarminForUser,
   getPendingGarminMfa,
   setPendingGarminMfa,
-  syncGarminForUser,
 } from "./garminConnect";
+import { garminOffiziellBereit } from "./garmin";
+import { istOffiziell } from "./garminWeg";
+import { entferneRennstrecke, sendeEinheitStrecke, sendeRennstrecke } from "./garminStrecke";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncGarminJeWeg, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, GARMIN_LOGIN_REGEL, SYNC_REGEL, limitZuruecksetzen, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
 import type { DokumentWerte } from "./trainingHistory";
+import type { MorgenKartenSchluessel } from "./morgenCheck";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -136,7 +146,7 @@ export async function updateProfile(formData: FormData) {
     secondarySports: formData
       .getAll("secondarySports")
       .map(String)
-      .filter((id) => SPORTS.some((s) => s.id === id) && id !== sport),
+      .filter((id) => (istSport(id) || alt?.secondarySports.some((s) => s === id)) && id !== sport),
     constraints: formData.get("constraints")?.toString().trim() ?? "",
     preferences: formData.get("preferences")?.toString().trim() ?? "",
     onboardingCompleted: true,
@@ -184,6 +194,7 @@ export type ProfilFeld =
   | "coachStyle"
   | "replyLength"
   | "essenHinweise"
+  | "textVorlieben"
   | "trainingApproach"
   | "birthDate"
   | "heightCm"
@@ -293,6 +304,8 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     }
     case "replyLength":
       await updateAthleteProfile(user.sub, { replyLength: loeseReplyLength(text) });
+      // Eine Laenge, die er selbst waehlt, gilt: sonst bliebe ein neues Konto bei «kurz» (lib/coachStil.ts stilFuer).
+      await aendereAufnahme(user.sub, (alt) => (alt.ab && !alt.vorliebenAm ? { ...alt, vorliebenAm: todayIsoZurich() } : null));
       break;
     // Ablehnen statt auf den Standard fallen: wer "aus" waehlt und still
     // "zaehlt" bekaeme, haette eine Einstellung, die nicht gilt.
@@ -300,13 +313,19 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       if (!istEssenHinweise(text)) return { ok: false, text: "Unbekannte Auswahl." };
       await updateAthleteProfile(user.sub, { essenHinweise: text });
       break;
+    case "textVorlieben":
+      await updateAthleteProfile(user.sub, { textVorlieben: normalisiereVorlieben(wert) });
+      break;
     case "trainingApproach":
       await updateAthleteProfile(user.sub, { trainingApproach: loeseTrainingApproach(text) });
       break;
 
     case "secondarySports": {
       // Die Hauptsportart nimmt updateAthleteProfile heraus (lib/sportwahl.ts).
-      const gewaehlt = (Array.isArray(wert) ? wert : []).map(String).filter((id) => SPORTS.some((s) => s.id === id));
+      // Eine Sportart ohne eigenes Profil («Rudern», vom Coach eingetragen) steht als Pille da und
+      // bleibt, bis er sie abwaehlt; neu tippen kann man hier nur die mit Profil.
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const gewaehlt = (Array.isArray(wert) ? wert : []).map(String).filter((id) => istSport(id) || alt?.secondarySports.some((s) => s === id));
       const r = await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
       planeNachSportwechsel(user.sub, r);
       break;
@@ -384,6 +403,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       break;
     case "preferences":
       await updateAthleteProfile(user.sub, { preferences: text });
+      await merkeTextVorliebe(user.sub, text);
       break;
 
     // Die Anweisungen sind die konkreteste Vorgabe, die der Athlet geben
@@ -393,6 +413,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       const alt = await getAthleteProfile(user.sub).catch(() => null);
       if ((alt?.methodologyPreference ?? "") === text) return { ok: true };
       await updateAthleteProfile(user.sub, { methodologyPreference: text });
+      await merkeTextVorliebe(user.sub, text);
       deferPlanRegeneration(user.sub, "Anweisungen an den Coach geändert", false);
       break;
     }
@@ -583,7 +604,10 @@ export async function syncGoogleHealthAction() {
 }
 
 export async function syncGarminAction() {
-  await syncEinzeln("garmin", syncGarminForUser);
+  // Offiziell verbunden schreibt der Lauf seine Spur selbst (lib/garminOffiziell.ts).
+  const user = await requireUser();
+  const offiziell = istOffiziell(await getConnectionOhneToken(user.sub, "garmin"));
+  await syncEinzeln("garmin", syncGarminJeWeg, offiziell);
 }
 
 export async function syncZwiftAction() {
@@ -676,9 +700,14 @@ function garminZiel(formData: FormData): { bleib: (params: string) => string; fe
   };
 }
 
+const GARMIN_OHNE_PASSWORT = "Garmin verbindest du jetzt direkt bei Garmin, ohne dein Passwort bei Sniixx. Tippe auf «Weiter zu Garmin».";
+
 export async function connectGarminAction(formData: FormData) {
   const user = await requireUser();
   const ziel = garminZiel(formData);
+  // Mit offiziellem Zugang beginnt keine Verbindung mehr mit einem Passwort. Das
+  // Formular gibt es dann nicht; hier landet nur, wer die Seite noch offen hatte.
+  if (garminOffiziellBereit()) redirect(ziel.bleib(`fokus=garmin&error=${encodeURIComponent(GARMIN_OHNE_PASSWORT)}`));
   const email = formData.get("garminEmail")?.toString().trim() ?? "";
   const password = formData.get("garminPassword")?.toString() ?? "";
   if (!email || !password) {
@@ -880,6 +909,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
   if (pastedText) {
     await addMemoryEntry(user.sub, pastedText, "manual");
+    await merkeTextVorliebe(user.sub, pastedText);
     // Nennt der Text eine feste Wochenstruktur ("Mo und Fr Ruhetag", "Di-Do
     // keine Doppeleinheit"), gehoert sie ins Skelett — VOR der Neuplanung
     // unten, damit die sie schon sieht. Ohne das war es bei Noe am 26.10.
@@ -1012,6 +1042,14 @@ export async function deleteMemoryEntryAction(id: string) {
   revalidatePath("/coach");
 }
 
+/** Eine ganze Messreihe (components/profil/Messreihen.tsx). Einen einzelnen Wert loescht der Coach mit log_health_metric. */
+export async function deleteMessreiheAction(groesse: string) {
+  const user = await requireUser();
+  await loescheMesswerte(user.sub, groesse);
+  revalidatePath("/profil");
+  revalidatePath("/coach");
+}
+
 // Setzt den Athleten auf den generierten Standardplan zurück, indem der
 // individuelle Phasenplan (planned_workouts) geleert wird.
 export async function clearCustomPlanAction() {
@@ -1033,7 +1071,9 @@ export async function clearCustomPlanAction() {
   await clearPins(user.sub);
   // Ab heute leeren; die vergangenen Tage bleiben als Aufzeichnung stehen
   // (Soll-Ist-Vergleich, siehe lib/plan.ts getPlanAdherence).
-  await replacePlannedWorkouts(user.sub, [], todayIsoZurich());
+  await mitPlanProtokoll(user.sub, { quelle: "einstellung", grund: "Auf /plan zum Standardplan zurückgesetzt" }, () =>
+    replacePlannedWorkouts(user.sub, [], todayIsoZurich()),
+  );
   // Auch die vom Coach zuletzt bestimmte Phase zurücksetzen — sonst bliebe
   // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
   // der nicht mehr zum jetzt wieder generischen Plan passt (siehe
@@ -1227,10 +1267,24 @@ export async function uploadRaceCourseAction(
   };
 }
 
-export async function deleteRaceCourseAction(raceId: string) {
+/** Nimmt die Strecke vom Wettkampf und aus Garmin Connect. Gibt einen Hinweis zurueck, wenn sie dort liegen blieb. */
+export async function deleteRaceCourseAction(raceId: string): Promise<string> {
   const user = await requireUser();
-  await setRaceCourse(user.sub, raceId, null);
+  const { hinweis } = await entferneRennstrecke(user.sub, raceId);
   revalidatePath("/plan");
+  return hinweis;
+}
+
+// «Strecke auf die Uhr» (lib/garminStrecke.ts). Die Antwort steht unter dem
+// Knopf (components/StreckeAufUhr.tsx); an der Seite aendert sich nichts.
+export async function sendeRennstreckeAction(raceId: string): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  return sendeRennstrecke(user.sub, raceId);
+}
+
+export async function sendeEinheitStreckeAction(activityId: string): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  return sendeEinheitStrecke(user.sub, activityId);
 }
 
 // Manueller Einzel-Push/-Entfernen einer Tageseinheit auf /plan (siehe
@@ -1254,6 +1308,8 @@ export async function pushWorkoutToWatchAction(workoutId: string) {
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
       durationMin: workout.durationMin,
+      arbeitMin: workout.arbeitMin,
+      sessionTyp: workout.sessionTyp,
     });
   }
   revalidatePath("/plan");
@@ -1371,7 +1427,13 @@ export async function updateMorningBriefingAction(formData: FormData) {
   // natives <input type="time"> je nach Browser/Handy kaum leeren lässt.
   const time =
     formData.get("clearMorningTime") != null ? "" : (formData.get("morningBriefingTime")?.toString().trim() ?? "");
-  await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
+  // «spätestens um» schickt nur die Seite mit, die das Feld zeigt (/coach); ohne das Feld bleibt es, wie es ist.
+  const spaetestens = formData.get("morningBriefingLatest")?.toString().trim();
+  await updateAthleteProfile(user.sub, {
+    morningBriefingEnabled: enabled,
+    morningBriefingTime: time,
+    ...(spaetestens != null && (spaetestens === "" || istUhrzeit(spaetestens)) ? { morningBriefingLatest: spaetestens ? normalisiereUhrzeit(spaetestens) : null } : {}),
+  });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
   // Der Schalter steht seit dem 15.09.2026 im Coach-Chat.
@@ -1521,7 +1583,8 @@ export async function refreshDailyNutritionTargetAction() {
  */
 export async function clearTrainingSkeleton() {
   const user = await requireUser();
-  await updateAthleteProfile(user.sub, { trainingSkeleton: null });
+  // Feste Regeln und Makroplan bleiben (lib/skeleton.ts nurRegelnUndMakroplan).
+  await updateAthleteProfile(user.sub, { trainingSkeleton: nurRegelnUndMakroplan((await getAthleteProfile(user.sub)).trainingSkeleton) });
   // Das Skelett geht in den Standardrhythmus ein (R-35) — die alte Saat traegt
   // also noch die aufgehobene Struktur.
   await verwerfeVeralteteSaat(user.sub);
@@ -1701,20 +1764,20 @@ export async function connectIntervalsAction(formData: FormData) {
  * Ueber userId gefiltert (updateActivityFeedback): eine fremde oder geloeschte
  * Einheit laesst sich nicht bewerten, und der Athlet erfaehrt es.
  */
-export async function bewerteEinheitAction(activityId: string, wert: number): Promise<{ ok: boolean; text: string }> {
+export async function bewerteEinheitAction(activityId: string, wert: number): Promise<{ ok: boolean; text: string; rueckfrage?: string }> {
   const user = await requireUser();
   const { istRpe, rpeBestaetigung } = await import("./rpeSkala");
   if (!istRpe(wert)) return { ok: false, text: "Bitte eine Zahl von 1 bis 10." };
   if (typeof activityId !== "string" || !/^[0-9a-f-]{36}$/i.test(activityId)) {
     return { ok: false, text: "Diese Einheit gibt es nicht." };
   }
-  if (!(await updateActivityFeedback(user.sub, activityId, { rpe: wert }))) {
-    return { ok: false, text: "Diese Einheit gibt es nicht mehr." };
-  }
+  const { bewerteEinheit } = await import("./rpeAblauf");
+  const { ok, rueckfrage } = await bewerteEinheit(user.sub, activityId, wert, "knopf");
+  if (!ok) return { ok: false, text: "Diese Einheit gibt es nicht mehr." };
   // Das Empfinden fliesst in Belastung und Ueberlastungspruefung ein.
   revalidatePath("/");
   revalidatePath("/analytics");
-  return { ok: true, text: rpeBestaetigung(wert) };
+  return { ok: true, text: rpeBestaetigung(wert), ...(rueckfrage ? { rueckfrage } : {}) };
 }
 
 /**
@@ -1724,7 +1787,13 @@ export async function bewerteEinheitAction(activityId: string, wert: number): Pr
  * noch offen ist (morgenKarteOffen), und derselbe Schreibweg wie das Werkzeug
  * des Coachs (lib/morgenKarteSpeichern.ts) — ohne Modell.
  */
-export async function setzeMorgenItemAction(datum: string, schluessel: string, wert: number): Promise<{ ok: boolean; text: string }> {
+export async function setzeMorgenItemAction(
+  datum: string,
+  schluessel: string,
+  wert: number,
+  /** Er antwortet damit auf die Rueckfrage zu dieser Zahl (R-130). */
+  antwort = false,
+): Promise<{ ok: true; nachfrage: MorgenKartenSchluessel[] } | { ok: false; text: string }> {
   const user = await requireUser();
   const { MORGEN_KARTE, morgenKarteOffen } = await import("./morgenCheck");
   const karte = MORGEN_KARTE.find((k) => k.schluessel === schluessel);
@@ -1733,10 +1802,10 @@ export async function setzeMorgenItemAction(datum: string, schluessel: string, w
   const profil = await getAthleteProfile(user.sub);
   if (!morgenKarteOffen(datum, todayIsoIn(profil.timezone))) return { ok: false, text: "Dieser Morgen ist vorbei." };
   const { speichereMorgenItem } = await import("./morgenKarteSpeichern");
-  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert);
+  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert, antwort === true);
   if (!r.ok) return { ok: false, text: r.fehler };
   // Die Items fliessen in Bereitschaft und Ueberlastungspruefung ein.
   revalidatePath("/");
   revalidatePath("/analytics");
-  return { ok: true, text: `${karte.name}: ${wert}` };
+  return { ok: true, nachfrage: r.stand.nachfrage ?? [] };
 }

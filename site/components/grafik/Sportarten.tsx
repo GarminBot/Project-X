@@ -6,7 +6,7 @@ import { ZAHLEN } from "@/lib/zahlen";
 
 /**
  * Die Sportarten als Lamellen (seit dem 22.12.2026): jede Sportart aus
- * web/lib/framework.ts (gelesen in lib/zahlen.ts — dieselbe Liste wie der
+ * web/lib/sportProfil.ts (gelesen in lib/zahlen.ts — dieselbe Liste wie der
  * Platzhalter {{sportarten}}) ist eine Zeile ueber die ganze Breite, links der
  * Name gross, rechts ein Streifen ihres Fotos im Winkel der Seite. Unter der
  * Maus und im Fokus wird die Zeile weiss und geht auf (globals.css,

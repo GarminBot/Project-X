@@ -32,13 +32,17 @@ import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
 import { buildContext } from "./nutritionStore";
-import { getAthleteProfile } from "./repo";
+import { neuErzeugen } from "./ausgabeFilter";
+import { hinweiseIm, ohneHinweise } from "./engines/hinweise";
+import { jungerVerlauf, PROAKTIV_VERLAUF_LADEN, renderProaktivVerlauf } from "./proaktivVerlauf";
+import { getAthleteProfile, getCoachMessages } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
-import { ladeVorwochenPlaene, leereWunsch, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
+import { grundlageNachVorlieben, ladeVorwochenPlaene, leereWunsch, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
 import {
   baueAnfrage,
   ESSPLAN_SCHEMA,
   ESSPLAN_SYSTEM,
+  fokusAmRichtigenTag,
   kochweiseVon,
   leseEntwurf,
   offenerWunsch,
@@ -50,6 +54,7 @@ import {
   type Verstoss,
 } from "./essplan";
 import { abwechslungBlock, vielfaltBefunde } from "./essplanVielfalt";
+import { shiftIsoDate } from "./time";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
 
@@ -76,6 +81,29 @@ function beschreibe(v: Verstoss[]): string[] {
     out.push(x.wort ? `${x.wo}: «${x.wort}» (${x.regel})` : `${x.wo}: ${x.regel}`);
   }
   return out.slice(0, 8);
+}
+
+/** Jeder Text im Plan. */
+function alleTexte(p: EssplanInhalt): string {
+  return [
+    ...p.tage.flatMap((t) => [t.fokus, t.vorkochen, ...t.mahlzeiten.flatMap((m) => [m.gericht, m.portion, m.zeitpunkt, m.fuerAlle])]),
+    ...p.einkaufsliste.flatMap((k) => [k.kategorie, ...k.artikel.flatMap((a) => [a.name, a.menge])]),
+    ...p.tipps,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Im Tagesfokus und in den Tipps geht es ums Essen. «Früh ins Bett» stand in 6 von 434 Tagesfokussen,
+ * zweimal mit seinen Schlafwerten: das sagt der Coach hoechstens einmal pro Woche (R-151), hier nie.
+ */
+function nurEssen(p: EssplanInhalt): EssplanInhalt {
+  const ohneSchlaf = (s: string): string => {
+    const { text } = ohneHinweise(s, new Set(["schlaf"]));
+    return hinweiseIm(text).some((h) => h.thema === "schlaf") ? "" : text; // sagte sonst nichts
+  };
+  return { ...p, tage: p.tage.map((t) => ({ ...t, fokus: ohneSchlaf(t.fokus) })), tipps: p.tipps.map(ohneSchlaf).filter(Boolean) };
 }
 
 export async function erstelleEssplan(
@@ -111,13 +139,21 @@ export async function erstelleEssplan(
   if (!entscheid.erlaubt) return fehlschlag(entscheid.nachricht ?? "Budget erreicht.", false);
 
   const routing = await routeFuerAthlet(userId, "essplan", entscheid.budget, { fremdErlaubt: true });
-  if (!schluesselVorhanden(routing.model)) return fehlschlag(`Kein Zugang zum Modell (${routing.model}).`, false);
+  if (!schluesselVorhanden(routing.model)) {
+    // Der Grund steht auf /ernaehrung und im Kontext des Coachs: ohne Technik (R-154, 23.12.2026).
+    console.error(`Essplan ${userId}: Schluessel fuer ${routing.model} fehlt.`);
+    return fehlschlag("Die Erstellung ist gerade nicht verfügbar.", false);
+  }
 
-  const [grundlage, kontext, vorwochen] = await Promise.all([
+  const [grundlage, kontext, vorwochen, verlauf] = await Promise.all([
     ladeEssplanGrundlage(userId, profile, opts.start),
     buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
     ladeVorwochenPlaene(userId, opts.start),
+    getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen).catch(() => []),
   ]);
+  // Dieselben letzten Beitraege wie jeder andere Schreiber (R-141): wer gestern schrieb, dass er am Freitag
+  // auswaerts isst, bekam bis zum 24.12.2026 trotzdem ein Abendessen geplant.
+  const gespraech = verlauf.length > 0 ? renderProaktivVerlauf(jungerVerlauf(verlauf), profile.timezone) : "";
   const vorlieben = profile.ernaehrungVorlieben;
   // Was er zuletzt gegessen hat, welche Kuechen diese Woche dran sind und was
   // Saison hat (lib/essplanVielfalt.ts) — fuer beide Entwuerfe derselbe Block.
@@ -144,15 +180,15 @@ export async function erstelleEssplan(
         inhalt: [
           {
             art: "text",
-            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung, nachbessern, abwechslung })}`,
+            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage: grundlageNachVorlieben(grundlage, profile.textVorlieben), vorlieben, anweisung, nachbessern, abwechslung, gespraech })}`,
           },
         ],
       });
       bezahlt = true;
       roh = JSON.parse(antwort.text || "null");
     } catch (err) {
-      grund = `Das Modell hat nicht geantwortet (${err instanceof Error ? err.message.slice(0, 160) : String(err)}).`;
-      console.warn(`Essplan ${userId} mit ${model}: ${grund}`);
+      grund = "Es kam keine Antwort zurück.";
+      console.warn(`Essplan ${userId} mit ${model}: keine Antwort (${err instanceof Error ? err.message.slice(0, 160) : String(err)}).`);
       continue;
     }
 
@@ -164,16 +200,33 @@ export async function erstelleEssplan(
       continue;
     }
 
+    // Fremde Schriftzeichen (R-154): einmal in 62 Plaenen stand «今天» mitten im Tagesfokus.
+    const verdorben = neuErzeugen(alleTexte(gelesen.inhalt));
+    if (verdorben) {
+      grund = "Der Entwurf war nicht lesbar.";
+      nachbessern = [`Zeichen aus einer fremden Schrift («${verdorben.beleg}»): schreib alles auf Deutsch`];
+      console.warn(`Essplan ${userId} mit ${model}: ${verdorben.grund}.`);
+      continue;
+    }
+    const training = new Map(grundlage.tage.map((t) => [t.datum, t.training]));
+    const inhalt = nurEssen({
+      ...gelesen.inhalt,
+      tage: gelesen.inhalt.tage.map((t) => ({ ...t, fokus: fokusAmRichtigenTag(t.fokus, training.get(t.datum) ?? "", training.get(shiftIsoDate(t.datum, 1)) ?? "") })),
+    });
+
+    // Eine Allergie im Teil, der nicht ins Feld passt, steckt trotzdem im Gericht: geprueft wird der ganze Text,
+    // aber nur, was auch im Plan steht (ein gestrichener Rat zum Schlaf haelt keinen Plan auf).
+    const ganz = leseEntwurf(roh, zeitraum, planPersonen(grundlage), true);
     const befunde = [
-      ...verstoesse(gelesen.inhalt, vorlieben),
-      ...proteinBefunde(gelesen.inhalt, grundlage.proteinZielG),
+      ...verstoesse(ganz.ok ? nurEssen(ganz.inhalt) : inhalt, vorlieben),
+      ...proteinBefunde(inhalt, grundlage.proteinZielG),
       // Mit einem Wunsch ("jeden Morgen Haferflocken", "nochmal dieselben
       // Abendessen") prueft die Abwechslung nicht nach: der Prompt sagt
       // "Ein <wunsch> geht vor", und ein <nachbessern> "diesmal NICHT" hiesse
       // das Gegenteil (Pruefer, 26.10.2026).
       // Dasselbe fuer Meal Prep (09.12.2026): "diese Woche koche ich jeden
       // Abend" waere sonst ein <nachbessern> gegen seinen eigenen Wunsch.
-      ...(anweisung ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen, kochweiseVon(vorlieben))),
+      ...(anweisung ? [] : vielfaltBefunde(inhalt, vorwochen, kochweiseVon(vorlieben))),
     ];
     const harte = befunde.filter((x) => x.art === "hart");
     const weiche = befunde.filter((x) => x.art === "weich");
@@ -184,14 +237,14 @@ export async function erstelleEssplan(
       continue;
     }
     if (weiche.length > 0) {
-      if (!nurWeich || weiche.length < nurWeich.weich.length) nurWeich = { inhalt: gelesen.inhalt, weich: weiche };
+      if (!nurWeich || weiche.length < nurWeich.weich.length) nurWeich = { inhalt, weich: weiche };
       nachbessern = beschreibe(weiche);
       // Sonst steht nirgends, warum ein zweiter Aufruf rausging — am 24.09.
       // lokal gesehen, als der erste Entwurf nur das Protein verfehlte.
       console.warn(`Essplan ${userId} mit ${model}: nur weiche Befunde: ${nachbessern.slice(0, 3).join("; ")}`);
       continue;
     }
-    return speichern(userId, mitWunsch, gelesen.inhalt, grundlage, []);
+    return speichern(userId, mitWunsch, inhalt, grundlage, []);
   }
 
   if (nurWeich) return speichern(userId, mitWunsch, nurWeich.inhalt, grundlage, nurWeich.weich);

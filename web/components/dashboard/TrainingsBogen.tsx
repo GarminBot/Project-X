@@ -30,6 +30,7 @@
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import GarminNennung from "@/components/GarminNennung";
 import Erklaerung from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import type { BogenEinheit, BogenTagDetail, BogenWoche, Trainingsbogen } from "@/lib/trainingsbogen";
@@ -87,16 +88,19 @@ function tagAusClientX(
   return shiftIsoDate(von, i);
 }
 
-export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
+export default function TrainingsBogen({ bogen, nennung }: { bogen: Trainingsbogen; /** Garmin als Quelle der Einheiten dahinter (lib/garminNennung.ts). */ nennung?: string | null }) {
   const diff = Math.round((bogen.ctlHeute - bogen.ctlStart) * 10) / 10;
 
   return (
     <section aria-labelledby="bogen-titel" className="rise rise-3 abschnitt">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="bogen-titel" className="abschnitt-titel">
-          Trainingsbogen
-          <Erklaerung zu="Trainingsbogen" {...ERKLAERUNG.trainingsbogen()} />
-        </h2>
+        <div className="min-w-0">
+          <h2 id="bogen-titel" className="abschnitt-titel">
+            Trainingsbogen
+            <Erklaerung zu="Trainingsbogen" {...ERKLAERUNG.trainingsbogen()} />
+          </h2>
+          <GarminNennung text={nennung} className="mt-0.5" />
+        </div>
         <p className="text-[11px] text-faint">
           Fitness ist die 42-Tage-Last (CTL), gemessen
           {bogen.planBis ? ` · rechts der Plan bis ${wochentagKurz(bogen.planBis)} ${kurzDatum(bogen.planBis)}` : " · nichts geplant"}
@@ -170,7 +174,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
                 <td>{w.last}</td>
                 <td>
                   {w.art}
-                  {w.offeneTage > 0 ? `, ${w.offeneTage} Tage noch nicht geplant` : ""}
+                  {w.offeneTage > 0 ? `, ${w.offeneTage} ${w.offeneTage === 1 ? "Tag" : "Tage"} noch nicht geplant` : ""}
                   {w.erholung ? ", Entlastung" : ""}
                 </td>
                 <td>{w.ctlBis != null ? w.ctlBis.toFixed(1) : ""}</td>
@@ -893,7 +897,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
                   </span>
                   <span className="block text-[11px] text-faint">
                     {w.art === "ist" ? "gemessen" : w.art === "laufend" ? "laufend" : "geplant"}
-                    {w.offeneTage > 0 ? `, ${w.offeneTage} Tage offen` : ""}
+                    {w.offeneTage > 0 ? `, ${w.offeneTage} ${w.offeneTage === 1 ? "Tag" : "Tage"} offen` : ""}
                     {w.geschaetzt > 0 ? `, ${w.geschaetzt} geschätzt` : ""}
                   </span>
                 </span>

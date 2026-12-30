@@ -44,7 +44,10 @@ import {
   leseVersandtag,
   MAHLZEIT_ARTEN,
   MAHLZEIT_NAMEN,
+  ARTIKEL_ZEICHEN,
+  GERICHT_ZEICHEN,
   MAX_ANWEISUNG,
+  PORTION_ZEICHEN,
   mergeVorlieben,
   ZUBEREITUNGEN,
   PERSONEN_MAX,
@@ -64,6 +67,7 @@ import {
 import { aendereEssplanInhalt, ladeAktuellenEssplan, merkeWunsch, speichereEssplanEinstellung } from "./essplanRepo";
 import { pdfMarker } from "./chatMarker";
 import { istPdfArt, PDF_ARTEN, PDF_NAMEN, type PdfArt } from "./essplanDatei";
+import { sauberGekuerzt } from "./textKuerzen";
 import { stosseEssplanAn } from "./essplanRunde";
 import { erstelleEssplan } from "./essplanErstellen";
 
@@ -250,16 +254,17 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     if (!planGiltAm(plan.start, datum)) return `${datum} gehört nicht zum aktuellen Plan (${zeitraumText(plan.start)}).`;
     const art = MAHLZEIT_ARTEN.find((a) => a === input.mahlzeit) as MahlzeitArt | undefined;
     if (!art) return "Welche Mahlzeit? mahlzeit fehlt (fruehstueck, mittag, abend oder snack).";
-    const gericht = input.gericht?.trim().slice(0, 140);
-    const portion = input.portion?.trim().slice(0, 240);
-    if (!gericht || !portion) return "Für den Tausch braucht es gericht UND portion.";
-
     // Bei mehreren Personen die Mengen fuer alle — sonst stuende im PDF bei
     // genau dieser Mahlzeit "pro Person".
-    const fuerAlle = planPersonen(plan.grundlage) > 1 ? input.fuerAlle?.trim().slice(0, 240) || null : null;
-    // Dieselbe Pruefung wie bei jedem Entwurf: ein Tausch darf nicht
-    // hineinbringen, was der erste Plan nicht durfte.
-    const harte = verstoesseImText(`${gericht} — ${portion}${fuerAlle ? ` — ${fuerAlle}` : ""}`, profile.ernaehrungVorlieben).filter(
+    const ganz = { gericht: input.gericht?.trim(), portion: input.portion?.trim(), fuerAlle: planPersonen(plan.grundlage) > 1 ? input.fuerAlle?.trim() || null : null };
+    if (!ganz.gericht || !ganz.portion) return "Für den Tausch braucht es gericht UND portion.";
+    const gericht = sauberGekuerzt(ganz.gericht, GERICHT_ZEICHEN);
+    const portion = sauberGekuerzt(ganz.portion, PORTION_ZEICHEN);
+    const fuerAlle = ganz.fuerAlle && sauberGekuerzt(ganz.fuerAlle, PORTION_ZEICHEN);
+
+    // Dieselbe Pruefung wie bei jedem Entwurf, und am ganzen Text: ein Tausch
+    // darf nicht hineinbringen, was der erste Plan nicht durfte.
+    const harte = verstoesseImText(`${ganz.gericht} — ${ganz.portion}${ganz.fuerAlle ? ` — ${ganz.fuerAlle}` : ""}`, profile.ernaehrungVorlieben).filter(
       (v) => v.art === "hart",
     );
     if (harte.length > 0) {
@@ -288,7 +293,7 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     else tag.mahlzeiten.push(neu);
     tag.mahlzeiten.sort((x, y) => MAHLZEIT_ARTEN.indexOf(x.art) - MAHLZEIT_ARTEN.indexOf(y.art));
 
-    const einkauf = (input.einkauf ?? []).map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 10);
+    const einkauf = (input.einkauf ?? []).map((x) => sauberGekuerzt(x.trim(), ARTIKEL_ZEICHEN)).filter(Boolean).slice(0, 10);
     if (einkauf.length > 0) {
       const kategorie = inhalt.einkaufsliste.find((k) => k.kategorie === "Ergänzt");
       const artikel = einkauf.map((name) => ({ name, menge: "" }));

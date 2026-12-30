@@ -203,7 +203,8 @@ test("Werkzeug: Dauer-Grenzen, 'kein Ruhetag' und 'harte erst ab 12' landen im S
   }
 });
 
-test("Plan-Werkzeug: setzt der Coach an Alains Dienstag 80 Min, sagt ihm das Ergebnis es sofort", async (t) => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage, gespeichert erst auf seinen belegten Wunsch.
+test("Plan-Werkzeug: 80 Min an Alains Dienstag speichert es erst auf seinen Wunsch", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
   const { users } = await import("../db/schema.ts");
@@ -217,15 +218,18 @@ test("Plan-Werkzeug: setzt der Coach an Alains Dienstag 80 Min, sagt ihm das Erg
   try {
     await getAthleteProfile(u.id);
     await updateAthleteProfile(u.id, { trainingSkeleton: skelett([{ tag: "Di", was: "laenger", minuten: 60 }]) });
-    const r = await executePlanEditTool(u.id, {
-      operations: [{ action: "set", date: dienstag, title: "Grundlage", detail: "80 Min locker", durationMin: 80, sessionTyp: "z1z2" }],
-    });
-    assert.match(r, /ACHTUNG, gegen eine feste Vereinbarung/, r);
+    const op = { action: "set", date: dienstag, title: "Grundlage", detail: "80 Min locker", durationMin: 80, sessionTyp: "z1z2" };
+    const nein = await executePlanEditTool(u.id, { operations: [op] });
+    assert.match(nein, /^Nichts geändert/, nein);
+    assert.match(nein, /80 Min Training — an diesem Tag sind hoechstens 60 Min vereinbart/, nein);
+    const r = await executePlanEditTool(u.id, { operations: [{ ...op, aufWunsch: "am Dienstag hab ich mehr Zeit" }] }, "am Dienstag hab ich mehr Zeit");
+    assert.match(r, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet/, r);
     assert.match(r, /80 Min Training — an diesem Tag sind hoechstens 60 Min vereinbart/, r);
     const ok = await executePlanEditTool(u.id, {
       operations: [{ action: "set", date: dienstag, title: "Grundlage", detail: "55 Min locker", durationMin: 55, sessionTyp: "z1z2" }],
     });
-    assert.doesNotMatch(ok, /ACHTUNG, gegen eine feste Vereinbarung/, ok);
+    assert.match(ok, /^Direkt im Trainingsplan geändert/, ok);
+    assert.doesNotMatch(ok, /ACHTUNG, gegen eine feste Vereinbarung|Gespeichert, weil er es so will/, ok);
   } finally {
     await db.delete(users).where(eq(users.id, u.id));
   }

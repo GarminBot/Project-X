@@ -245,7 +245,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     titel: "Runden und Intervalle einer Einheit",
     kategorie: "Einheit im Detail",
     bedeutung:
-      "Jede einzelne Runde mit Distanz, Zeit, Tempo und Puls. Nur damit lässt sich prüfen, ob eine geplante Intervall-Einheit tatsächlich getroffen wurde — 6x800 in Zielzeit oder mit jeder Wiederholung langsamer.",
+      "Jede einzelne Runde mit Distanz, Zeit, Tempo, Puls und beim Rad der Leistung. Nur damit lässt sich prüfen, ob eine geplante Intervall-Einheit tatsächlich getroffen wurde — 6x800 in Zielzeit oder mit jeder Wiederholung langsamer.",
     pfad: "/activity-service/activity/{activity_id}/splits",
     http: "GET",
     parameter: ["activity_id"],
@@ -253,7 +253,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Runden\") -> activities.garminDetail.runden; zusaetzlich live ueber die Kategorie activity_splits (lib/liveGarminTool.ts)",
     luecke:
-      "Gespeichert werden hoechstens 60 Runden pro Einheit (MAX_RUNDEN) — genug fuer jede Intervall-Einheit, deckelt aber die Groesse der jsonb-Spalte bei Autolap ueber einen Ultra.",
+      "Gespeichert werden hoechstens 200 Runden pro Einheit (MAX_RUNDEN) — genug fuer jede Intervall-Einheit, deckelt aber die Groesse der jsonb-Spalte bei Autolap ueber einen Ultra.",
   },
   {
     id: "get_activity_typed_splits",
@@ -327,7 +327,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Wetter\") -> activities.garminDetail.wetter",
     luecke:
-      "Gespeichert, aber bewusst nicht im Chat-Kontext gerendert — Temperatur und Wind erklaeren einen hohen Puls nur im Einzelfall. Der Coach kommt ueber die Datenbank daran, wenn eine Einheit auffaellig war. Einheiten-Falle abgefangen: Garmin liefert die Temperatur in der Kontoeinheit, Werte ueber 45 werden als Fahrenheit umgerechnet.",
+      "Gespeichert, aber bewusst nicht im Chat-Kontext gerendert — Temperatur und Wind erklaeren einen hohen Puls nur im Einzelfall. Der Coach kommt ueber die Datenbank daran, wenn eine Einheit auffaellig war. Einheiten-Falle: dieser Endpunkt liefert IMMER Fahrenheit, auch metrischen Konten — celsius() rechnet deshalb jeden Wert um (seit 23.12.2026), aeltere Zeilen deutet lib/wetterPlausibel.ts beim Lesen.",
   },
   {
     id: "get_activity_gear",

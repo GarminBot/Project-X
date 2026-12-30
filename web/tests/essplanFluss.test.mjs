@@ -165,6 +165,18 @@ test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund
   assert.equal((await profil(id)).essplanSpur.status, "erstellt");
 });
 
+// 28.12.2026: gespeichert wird, was ins Feld passt, geprueft der ganze Text.
+test("Eine Allergie im Teil, der nicht ins Feld passt: der Entwurf geht trotzdem nicht raus", async () => {
+  const id = await konto({ ernaehrungVorlieben: { allergien: ["erdnuesse"] } });
+  anfragen = [];
+  antworten = [planJson({ abende: [`Hirsepfanne mit Lauch, ${"Fenchel, ".repeat(14)}gerösteten Erdnüssen`, ...ABENDE.slice(1)] }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*erdnuessen/i);
+  assert.equal((await plaene(id))[0].inhalt.tage[0].mahlzeiten.find((m) => m.art === "abend").gericht, "Linsencurry mit Reis");
+});
+
 test("Beide Entwuerfe mit Poulet: kein Plan, Grund in der Spur — und der Versuch zaehlt", async () => {
   const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch" } });
   anfragen = [];
@@ -211,6 +223,110 @@ test("Ein fehlender Tag im ersten Entwurf wird nachgebessert, nicht still versch
   assert.ok(r.ok, r.grund);
   assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*fehlt/);
   assert.equal((await plaene(id))[0].inhalt.tage.length, 7);
+});
+
+// «Ein Coach in allen Nachrichten» (R-141, 24.12.2026) gilt auch fuer den Essensplan.
+test("Der Plan kennt das Gespraech der letzten vier Tage: auswaerts essen zaehlt in keiner Regel", async () => {
+  const id = await konto();
+  const vor = (tage, role, content) => ({ userId: id, role, content, createdAt: new Date(Date.now() - tage * 86_400_000) });
+  await db.insert(coachMessages).values([
+    vor(6, "user", "Am liebsten hätte ich mal wieder Raclette."),
+    vor(1.1, "assistant", "Morgen steht der lockere Lauf."),
+    vor(1, "user", "Diese Woche bin ich vier Abende bei Freunden zum Essen."),
+  ]);
+  anfragen = [];
+  antworten = [planJson({ abende: ["Auswärts essen", "Auswärts essen", "Auswaerts essen (bei Freunden)", "Auswärts essen", ...ABENDE.slice(4)] })];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.deepEqual(r.weich, [], "viermal auswaerts ist keine Wiederholung");
+  assert.equal(anfragen.length, 1);
+  const nutzer = anfragen[0].messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text).join("\n"))).join("\n");
+  assert.match(nutzer, /<letzte_wortwechsel>[\s\S]*Du: Morgen steht der lockere Lauf\.\n\[[^\]]+\] Er: Diese Woche bin ich vier Abende bei Freunden zum Essen\.\n<\/letzte_wortwechsel>\nAus dem Gespräch zählt/);
+  assert.doesNotMatch(nutzer, /Raclette/, "aelter als vier Tage");
+
+  // Ohne Gespraech steht auch der Auftrag dazu nicht da.
+  anfragen = [];
+  antworten = [planJson()];
+  await erstelleEssplan(await konto(), { start: heute, quelle: "seite" });
+  assert.doesNotMatch(text(anfragen[0]), /letzte_wortwechsel|Auswärts essen/);
+});
+
+test("Fremde Schriftzeichen im Entwurf: neu schreiben, nie speichern (R-154)", async () => {
+  const id = await konto();
+  const verdorben = JSON.parse(planJson());
+  verdorben.tage[2].fokus = "Nachschub direkt nach dem Rad, damit beide Einheiten今天 gut gehen.";
+  anfragen = [];
+  antworten = [JSON.stringify(verdorben), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*fremden Schrift/);
+  assert.doesNotMatch(JSON.stringify((await plaene(id))[0].inhalt), /今/);
+
+  // Beide verdorben: kein Plan, und der Grund steht ohne Technik da.
+  const zweites = await konto();
+  antworten = [JSON.stringify(verdorben), JSON.stringify(verdorben)];
+  const nichts = await erstelleEssplan(zweites, { start: heute, quelle: "automatisch", versuch: 1 });
+  assert.deepEqual([nichts.ok, nichts.grund], [false, "Der Entwurf war nicht lesbar."]);
+  assert.equal((await plaene(zweites)).length, 0);
+});
+
+test("Tagesfokus und Tipps handeln vom Essen: ein Rat zum Schlaf faellt weg, ohne zweiten Entwurf (R-151)", async () => {
+  const id = await konto();
+  const entwurf = JSON.parse(planJson());
+  entwurf.tage[0].fokus = "Mittag kohlenhydratreich, nach dem Training vollständige Mahlzeit, früh ins Bett.";
+  entwurf.tage[1].fokus = "Früh ins Bett.";
+  entwurf.tipps = ["Sonntag Reis vorkochen.", "Früh ins Bett."];
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 1);
+  const [zeile] = await plaene(id);
+  assert.equal(zeile.inhalt.tage[0].fokus, "Mittag kohlenhydratreich, nach dem Training vollständige Mahlzeit.");
+  assert.equal(zeile.inhalt.tage[1].fokus, "");
+  assert.deepEqual(zeile.inhalt.tipps, ["Sonntag Reis vorkochen."]);
+});
+
+test("Was im gestrichenen Rat zum Schlaf steht, haelt keinen Plan auf", async () => {
+  const id = await konto({ ernaehrungVorlieben: { allergien: ["erdnuesse"] } });
+  const entwurf = JSON.parse(planJson());
+  entwurf.tipps = ["Sonntag Reis vorkochen.", "Mit einer Handvoll Erdnüsse früh ins Bett."];
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 1);
+  assert.deepEqual((await plaene(id))[0].inhalt.tipps, ["Sonntag Reis vorkochen."]);
+});
+
+// Probe mit dem echten Modell, 24.12.2026: die Schwelle war um 17:30, und das Fruehstueck hiess «1–2 h vor
+// dem Lauf». Am selben Tag begann der Fokus mit «Morgen Schwelle».
+test("Der Essensplan kennt die Uhrzeit der Einheit und nennt den Tag beim richtigen Namen", async () => {
+  const id = await konto();
+  await db.insert(plannedWorkouts).values([
+    { userId: id, date: zeitraum[1], day: "X", title: "Schwelle 4x8 Min", sessionTyp: "schwelle", durationMin: 63, startTime: "17:30" },
+    { userId: id, date: zeitraum[2], day: "X", title: "Longrun", sessionTyp: "longrun", durationMin: 100, slot: "am" },
+    { userId: id, date: zeitraum[3], day: "X", title: "Kraft Rumpf", sessionTyp: "kraft", slot: "pm" },
+    { userId: id, date: zeitraum[4], day: "X", title: "Lockerer Lauf", sessionTyp: "z1z2", durationMin: 40 },
+    { userId: id, date: zeitraum[5], day: "X", title: "Beweglichkeit", sessionTyp: "mobility" },
+  ]);
+  const entwurf = JSON.parse(planJson());
+  entwurf.tage[1].fokus = "Morgen Schwelle 4×8 Min: mittags die grosse Portion Reis.";
+  entwurf.tage[2].fokus = "Morgen Longrun (100 Min): früh etwas Leichtes.";
+  entwurf.tage[3].fokus = "Morgen lockerer Lauf: heute normal essen.";
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  const text = JSON.stringify(anfragen[0]);
+  for (const s of ["Schwelle 4x8 Min (63 Min., 17:30 Uhr)", "Longrun (100 Min., morgens)", "Kraft Rumpf (abends)", "Lockerer Lauf (40 Min.)"]) assert.ok(text.includes(s), s);
+  assert.match(text, /Training: Beweglichkeit(?! \()/);
+  const [zeile] = await plaene(id);
+  assert.deepEqual(zeile.inhalt.tage.slice(1, 4).map((t) => t.fokus), [
+    "Heute Schwelle 4×8 Min: mittags die grosse Portion Reis.",
+    "Heute Longrun (100 Min): früh etwas Leichtes.",
+    "Morgen lockerer Lauf: heute normal essen.",
+  ]);
 });
 
 // Fynn, 26.10.2026: "die menüs vom menü plan sind immer sehr sehr ähnlich".
@@ -631,6 +747,7 @@ test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufslis
   assert.match(abgelehnt, /NICHT getauscht/);
   assert.match(abgelehnt, /Soja/);
 
+
   const ok = await executeEssplanTool(id, {
     action: "tauschen",
     datum: heute,
@@ -652,6 +769,17 @@ test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufslis
   const liste = await executeEssplanTool(id, { action: "einkaufsliste" });
   assert.match(liste, /Ergänzt:\n- 90 g rote Linsen/);
   assert.match(liste, /Linsen \(560 g\)/);
+
+  // 28.12.2026: geprueft wird der ganze Text, auch wenn die Zutat erst hinter dem steht, was ins Feld passt.
+  // Gespeichert wird, was passt, und das endet nicht mitten im Wort.
+  const lang = "90 g rote Linsen, ".repeat(14);
+  assert.match(await executeEssplanTool(id, { action: "tauschen", datum: heute, mahlzeit: "abend", gericht: "Linsen-Dal", portion: `${lang}200 g Tofu` }), /NICHT getauscht: «tofu»/);
+  assert.match(await executeEssplanTool(id, { action: "tauschen", datum: heute, mahlzeit: "mittag", gericht: "Linsen-Dal", portion: `${lang}200 g Reis`, einkauf: [`Linsen, ${"rote, ".repeat(14)}getrocknet`] }), /Getauscht/);
+  const kurz = (await ladeAktuellenEssplan(id, heute)).inhalt;
+  const { portion } = kurz.tage.find((t) => t.datum === heute).mahlzeiten.find((m) => m.art === "mittag");
+  assert.match(portion, /90 g rote Linsen$/);
+  assert.ok(portion.length <= 240);
+  assert.match(kurz.einkaufsliste.find((k) => k.kategorie === "Ergänzt").artikel.at(-1).name, /, rote$/);
 });
 
 // Gemeldet am 24.09.2026 mit Screenshot: "ich hab nicht ein match + ein

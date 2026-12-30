@@ -11,19 +11,29 @@
 // schreibt bei einem Fehlschlag weiterhin selbst `push_failed` an die Zeile.
 // Diese Funktion fasst den Zeilen-Status NICHT an — ein Download ist kein Push.
 
-import type { WatchPlan, WatchSport } from "@/db/schema";
-import { getAthleteProfile, saveWatchPlan } from "../repo";
+import { isDeepStrictEqual } from "node:util";
+import type { SkelettRegel, VorgabeGroesse, WatchPlan, WatchSport } from "@/db/schema";
+import { vorgabeRegelFuer } from "../festeRegelnPruefung";
+import { fuehrtLautText, GROESSE_NAME } from "../fuehrendeVorgabe";
+import { getActivities, getAthleteProfile, getRaces, saveWatchPlan } from "../repo";
+import { renntagAthlet, renntagFuerZeile, type RenntagUhr } from "../renntag";
+import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
+import { schwellenpulsZweifelhaft } from "../schwellenPruefung";
+import { zurichDayKey } from "../time";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
-import { ensureWatchPlan } from "../watchStepGen";
-import { uhrHinweis } from "./strukturPruefung";
+import { ensureWatchPlan, schritteAusText } from "../watchStepGen";
+import { nurDauerWiderspricht, uhrHinweis } from "./strukturPruefung";
 import type { Schwellen, Verlust } from "./abbildung";
 
 export type StrukturZeile = {
   id: string;
   title: string;
   detail: string;
+  /** Tag und Art der Einheit: daran haengt, welche feste Regel gilt (vorgabeFuer). */
+  date?: string;
+  sessionTyp?: string | null;
   watchEligible: boolean;
   watchPlan: WatchPlan | null;
   watchSport?: WatchSport | null;
@@ -33,6 +43,8 @@ export type StrukturZeile = {
    * die Planzeile durch, die das Feld traegt.
    */
   durationMin?: number | null;
+  /** Minuten im Zielbereich (planned_workouts.arbeit_min): «4–5×5 Min» wird damit zu einer Zahl. */
+  arbeitMin?: number | null;
 };
 
 /**
@@ -52,7 +64,23 @@ export type StrukturErgebnis =
       /** Zielwerte, die als unplausibel entfallen sind (lib/uhr/zielPlausibilitaet.ts) — fuer den Athleten. */
       verluste?: Verlust[];
     }
-  | { ok: false; error: string };
+  /** `nichtsFuerDieUhr`: kein Fehlschlag, an diesem Renntag gehoert dort nichts hin (lib/renntag.ts). */
+  | { ok: false; error: string; nichtsFuerDieUhr?: true };
+
+/** Dieselbe Schrittfolge? Ueber JSON, weil die Datenbank die Felder umordnet. */
+export const gleicherPlan = (a: WatchPlan | null, b: WatchPlan | null): boolean =>
+  isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+
+/**
+ * Am Renntag sagt lib/renntag.ts, was auf die Uhr kommt (R-155), nicht der Generator: er fuellt immer die
+ * ganze Dauer der Zeile, und die ist hier das Rennen. null: keine Rennzeile. Fragt die Datenbank nur bei
+ * einer Zeile, die eine sein kann.
+ */
+export async function renntagStruktur(userId: string, row: Pick<StrukturZeile, "title" | "detail" | "date" | "sessionTyp">): Promise<RenntagUhr | null> {
+  if (row.sessionTyp !== "wettkampf" && row.sessionTyp !== "fix") return null;
+  const [rennen, profil] = await Promise.all([getRaces(userId, { mitAbgesagten: true }), getAthleteProfile(userId)]);
+  return renntagFuerZeile(row, rennen, renntagAthlet(profil));
+}
 
 /** Die plausiblen Schwellen des Athleten — fuer die Umrechnung in lib/uhr/abbildung.ts. */
 export async function schwellenFuerAthlet(userId: string): Promise<Schwellen | null> {
@@ -83,8 +111,8 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   // zielPlausibilitaet.ts), die Beschriftung soll es nicht entstehen lassen.
   const zeilen = [
     s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W (nur fürs Rad)` : null,
-    s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
-    s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
+    s.lthrRide && !s.ohnePuls?.rad ? `LTHR Rad: ${s.lthrRide} bpm` : null,
+    s.lthrRun && !s.ohnePuls?.lauf ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
     s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W (nur fürs Laufen)` : null,
     // Als m:ss, nie dezimal — dieselbe Schreibweise wie auf /analytics und im
     // Coach-Kontext, damit kein Modell "4.75" als 4:75 liest.
@@ -94,13 +122,43 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
 }
 
-/** Schwellen und Kurzfassung in EINEM Profilabruf — fuer Aufrufer, die beides brauchen. */
-export async function schwellenLage(userId: string): Promise<{ schwellen: Schwellen | null; text: string }> {
-  const roh = sichtbareSchwellen((await getAthleteProfile(userId)).performanceSettings);
+export type SchwellenLage = { schwellen: Schwellen | null; text: string; regeln: readonly SkelettRegel[] };
+
+/**
+ * Schwellen und Kurzfassung in EINEM Profilabruf — fuer Aufrufer, die beides brauchen.
+ *
+ * Seit dem 23.12.2026 ohne die Schwelle, aus der keine Vorgabe entstehen darf (lib/messbar.ts):
+ * kein Leistungsmesser, oder der Wert ist nach einem Test noch in Klaerung. Die Uhr zeigt dann Puls.
+ */
+export async function schwellenLage(userId: string): Promise<SchwellenLage> {
+  const [profil, einheiten] = await Promise.all([getAthleteProfile(userId), getActivities(userId, 200).catch(() => [])]);
+  const sichtbar = sichtbareSchwellen(profil.performanceSettings);
+  const roh = sichtbar ? vorgabeSchwellen(sichtbar, ohneZielwerteFuer(sichtbar, einheiten, zurichDayKey(new Date()), profil)) : sichtbar;
   const schwellen: Schwellen | null = roh
-    ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm }
+    ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm, ohnePuls: schwellenpulsZweifelhaft(roh) }
     : null;
-  return { schwellen, text: schwellenKurzfassung(schwellen, roh?.preferPowerTargets === true) };
+  return { schwellen, text: schwellenKurzfassung(schwellen, roh?.preferPowerTargets === true), regeln: profil.trainingSkeleton?.festeRegeln ?? [] };
+}
+
+/**
+ * Hat er festgelegt, wonach er diese Einheit steuert (lib/festeRegeln.ts, Art "vorgabe"), zeigt
+ * auch die Uhr nur das: der Generator bekommt nur die passenden Schwellen, und was trotzdem in
+ * einer anderen Groesse dasteht, nimmt ensureWatchPlan weg.
+ */
+export function vorgabeFuer(lage: SchwellenLage, row: Pick<StrukturZeile, "title" | "detail" | "date" | "sessionTyp" | "watchSport" | "watchPlan">): { fuehrt: VorgabeGroesse | null; text: string } {
+  const fuehrt = row.date
+    ? (vorgabeRegelFuer({ date: row.date, title: row.title, detail: row.detail, sessionTyp: row.sessionTyp ?? null, watchSport: row.watchSport ?? row.watchPlan?.sport ?? null }, lage.regeln)?.fuehrt ?? null)
+    : null;
+  if (!fuehrt) {
+    // Sagt der Text selbst, was Kontrolle ist (lib/fuehrendeVorgabe.ts mitKontrolle), zeigt die Uhr im Hauptteil nur das andere.
+    const lautText = fuehrtLautText(row.detail);
+    return { fuehrt, text: lautText ? `${lage.text}\nIn dieser Einheit führt ${GROESSE_NAME[lautText]}: im Hauptteil setzt du target nur in dieser Grösse. Eine Zahl «zur Kontrolle» ist nie ein target.` : lage.text };
+  }
+  const s = lage.schwellen;
+  if (fuehrt === "gefuehl" || !s) return { fuehrt, text: "Der Athlet steuert diese Einheit nach Gefühl — setze KEINE Zielbereiche." };
+  const nur: Schwellen =
+    fuehrt === "puls" ? { lthrRun: s.lthrRun, lthrRide: s.lthrRide, ohnePuls: s.ohnePuls } : fuehrt === "tempo" ? { thresholdPaceMinPerKm: s.thresholdPaceMinPerKm } : { ftpWatts: s.ftpWatts, strydCpWatts: s.strydCpWatts };
+  return { fuehrt, text: schwellenKurzfassung(nur) };
 }
 
 /**
@@ -111,6 +169,23 @@ export async function schwellenLage(userId: string): Promise<{ schwellen: Schwel
  * beim naechsten Mal wird sie eben erneut erzeugt.
  */
 export async function beschaffeStruktur(userId: string, row: StrukturZeile): Promise<StrukturErgebnis> {
+  const speichere = async (plan: WatchPlan) => {
+    try {
+      await saveWatchPlan(row.id, plan, { title: row.title, detail: row.detail });
+    } catch (err) {
+      console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
+    }
+  };
+
+  const renntag = await renntagStruktur(userId, row);
+  if (renntag && !renntag.auf) return { ok: false, error: renntag.grund, nichtsFuerDieUhr: true };
+  if (renntag) {
+    // Immer frisch gerechnet: es kostet nichts, und die Wahl des Athleten kann sich geaendert haben.
+    const erzeugt = !gleicherPlan(row.watchPlan, renntag.plan);
+    if (erzeugt) await speichere(renntag.plan);
+    return { ok: true, watchPlan: renntag.plan, erzeugt, schwellen: await schwellenFuerAthlet(userId) };
+  }
+
   // Nur eine ERZEUGUNG kostet einen Modellaufruf; eine gespeicherte Struktur
   // kommt ohne Zaehler zurueck. Ein Fehlschlag wird nicht gemerkt — deshalb
   // war derselbe Aufruf bis zum 15.09.2026 beliebig oft wiederholbar.
@@ -123,10 +198,16 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // dann Wiederholungen und Kraft-Namen. Ohne Schwellen — die braucht nur die
   // Schaetzung von Strecken, und dafuer reicht die Vorgabe.
   const hinweis = hatStruktur ? uhrHinweis({ detail: row.detail, durationMin: row.durationMin, watchPlan: row.watchPlan }) : null;
-  const unvollstaendig = hinweis !== null;
+  const unvollstaendig = hinweis !== null && !nurDauerWiderspricht(row);
+
+  const lage = await schwellenLage(userId);
+  const vorgabe = vorgabeFuer(lage, row);
+  // Baut der Code die Schritte selbst (R-135), kostet es nichts: dann zaehlt und sperrt die Drossel nicht.
+  const ohneModell = () =>
+    schritteAusText({ ...row, sport: row.watchSport ?? row.watchPlan?.sport ?? "other", schwellen: lage.schwellen, fuehrt: vorgabe.fuehrt }).ok;
 
   let neuErlaubt = true;
-  if (!hatStruktur || unvollstaendig) {
+  if ((!hatStruktur || unvollstaendig) && !ohneModell()) {
     const drossel = await pruefeUndZaehle("watchstep", userId, WATCHSTEP_REGEL);
     neuErlaubt = drossel.erlaubt;
     // Ohne jede Struktur ist die Sperre ein Fehlschlag — es gibt nichts zu
@@ -135,23 +216,17 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
     if (!neuErlaubt && !hatStruktur) return { ok: false, error: sperrText(drossel.sperreSekunden) };
   }
 
-  const lage = await schwellenLage(userId);
   // Der bewusste Einzel-Weg darf eine unvollstaendige Struktur neu bauen —
   // der Bulk-Push (lib/garminWorkouts.ts) ruft ensureWatchPlan ohne diese
   // Option und nimmt die gespeicherte.
-  const resolved = await ensureWatchPlan(row, lage.text, userId, {
+  const resolved = await ensureWatchPlan(row, vorgabe.text, userId, {
+    fuehrt: vorgabe.fuehrt,
     neuBeiUnvollstaendig: neuErlaubt,
     schwellen: lage.schwellen,
     bisMs: Date.now() + EINZEL_FRIST_MS,
   });
   if (!resolved.ok) return resolved;
-  if (resolved.erzeugt) {
-    try {
-      await saveWatchPlan(row.id, resolved.watchPlan);
-    } catch (err) {
-      console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
-    }
-  }
+  if (resolved.erzeugt) await speichere(resolved.watchPlan);
   return {
     ok: true,
     watchPlan: resolved.watchPlan,

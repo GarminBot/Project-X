@@ -29,6 +29,7 @@ import {
   type SkelettAusfall,
   type SkelettAusschluss,
   type SkelettEintrag,
+  type SkelettRegel,
   type SkelettRolle,
   type SkelettSportwechsel,
   type SkelettWochenregel,
@@ -41,8 +42,13 @@ import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
+import { sportSchluessel } from "./freieSportart";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
+import { mergeRegeln, normalisiereRegeln, regelZeilen } from "./festeRegeln";
+import { todayIsoZurich } from "./time";
+import { makroplanBlock, normalisiereMakroplan } from "./makroplan";
+import { eigenesProfil } from "./sportProfil";
 
 const MAX_HINWEIS = 60;
 /** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
@@ -127,9 +133,8 @@ export function fixAusdruecklichAbgesagt(
   fix: { sport?: string | null; hinweis?: string | null },
 ): boolean {
   const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
-  const kernRoh = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0];
-  const kern = kernRoh ? falte(kernRoh) : undefined;
-  const genannt = Boolean((fix.sport && text.includes(falte(fix.sport))) || (kern && kern.length >= 4 && text.includes(kern)));
+  const kern = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0] ?? "";
+  const genannt = Boolean((fix.sport && text.includes(falte(fix.sport))) || (kern.length >= 4 && text.includes(falte(kern))));
   if (!genannt) return false;
   return /abgesagt|f(?:ä|ae)llt\s+aus|ausgefallen|entf(?:ä|ae)llt|findet\s+nicht\s+statt|abweichung\s+vom\s+skelett/.test(text);
 }
@@ -209,11 +214,11 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max" && w.typ !== "sport") continue;
     const regel: SkelettWochenregel = { typ: w.typ };
     if (w.typ === "sport") {
-      // Nur eine Sportart, deren Einheiten sich zaehlen lassen (lib/sportFamilie.ts).
-      const sport = typeof w.sport === "string" ? w.sport.trim().toLowerCase() : "";
-      const familie = sportFamilie(sport);
-      if (!sport || !familie || familie === "sonst" || familie === "kraft") continue;
-      regel.sport = sport;
+      // Nur eine Sportart, deren Einheiten sich zaehlen lassen (lib/freieSportart.ts). Die Kennung steht
+      // klein, sein eigenes Wort («Rudern») so, wie er es schreibt.
+      const sport = typeof w.sport === "string" ? w.sport.trim() : "";
+      if (!sportSchluessel(sport)) continue;
+      regel.sport = eigenesProfil(sport.toLowerCase()) ? sport.toLowerCase() : sport;
       // "wenn es drin liegt" (Entscheid vom 17.11.2026): nur bei einer Sportart.
       if (w.weich === true) regel.weich = true;
     }
@@ -236,15 +241,17 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
     // Eine Sportart ohne Untergrenze ist keine Abmachung ueber diese Sportart.
     if (regel.typ === "sport" && !(typeof regel.min === "number" && regel.min >= 1)) continue;
-    je.set(regel.typ === "sport" ? `sport|${regel.sport}` : regel.typ, regel);
+    je.set(regel.typ === "sport" ? `sport|${falte(regel.sport ?? "")}` : regel.typ, regel);
   }
   return [...je.values()];
 }
 
 /** Wie die Sportart einer Wochenregel heisst ("Rad", "Schwimmen") — fuer Kontext, Werkzeug und /plan. */
 export function wochenregelSportName(sport: string | undefined): string {
-  const f = sportFamilie(sport);
-  return (f && FAMILIE_NAME[f]) ?? sport ?? "Sportart";
+  if (!sport) return "Sportart";
+  // Eine Kennung bekommt den Namen ihrer Familie, sein eigenes Wort bleibt: «Skitouren» ist kein Langlauf.
+  const f = eigenesProfil(sport) ? sportFamilie(sport) : null;
+  return (f && FAMILIE_NAME[f]) ?? sport.charAt(0).toUpperCase() + sport.slice(1);
 }
 
 /**
@@ -463,15 +470,21 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   ausfaelle.splice(MAX_AUSFAELLE);
 
   const wochenregeln = wochenregelnAus(o.wochenregeln);
+  // Feste Regeln («Kraft nie am MX-Tag») und der abgemachte Makroplan (22.12.2026).
+  const festeRegeln = normalisiereRegeln(o.festeRegeln);
+  const makroplan = normalisiereMakroplan(o.makroplan);
   // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
-  // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
-  if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
+  // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag) — und eines aus nur einer
+  // festen Regel oder nur dem Makroplan auch.
+  if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0 && festeRegeln.length === 0 && !makroplan) return null;
   const sportwechsel = sportwechselAus(o.sportwechsel, eintraege, wochenregeln);
   return {
     eintraege,
     ...(sportwechsel ? { sportwechsel } : {}),
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
     ...(wochenregeln.length > 0 ? { wochenregeln } : {}),
+    ...(festeRegeln.length > 0 ? { festeRegeln } : {}),
+    ...(makroplan ? { makroplan } : {}),
     ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
     ...(streichreihenfolge.length > 0 ? { streichreihenfolge } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
@@ -480,6 +493,16 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
       ? { wortlaut: o.wortlaut.trim().slice(0, 300) }
       : {}),
   };
+}
+
+/**
+ * «Struktur aufheben» meint das Wochengeruest: Tage, Ausschluesse, Wochenzahlen. Eine feste Regel
+ * («Kraft nie am MX-Tag») und der abgemachte Makroplan haengen nicht daran und bleiben — aufgehoben
+ * werden sie nur einzeln (festeRegelnAufheben, makroplanEntfernen). Null, wenn beides fehlt.
+ */
+export function nurRegelnUndMakroplan(s: TrainingSkeleton | null | undefined): TrainingSkeleton | null {
+  if (!s) return null;
+  return normalisiereSkelett({ eintraege: [], festeRegeln: s.festeRegeln, makroplan: s.makroplan, gesetztAm: s.gesetztAm, quelle: s.quelle });
 }
 
 /**
@@ -518,6 +541,12 @@ export function mergeSkelett(
     wochenregeln?: SkelettWochenregel[];
     /** Wochenzahlen aufheben: dieser Art wird die vereinbarte Zahl genommen, es gelten wieder die Standardwerte. */
     wochenregelnAufheben?: SkelettWochenregel["typ"][];
+    /** Feste Regeln ergaenzen; dieselbe Regel ersetzt sich selbst (lib/festeRegeln.ts). */
+    festeRegeln?: SkelettRegel[];
+    /** Feste Regeln aufheben, an ihrer Kennung. */
+    festeRegelnAufheben?: string[];
+    /** Der neue Makroplan als Ganzes (mergeMakroplan hat die Wochen schon zusammengefuehrt); null hebt ihn auf. */
+    makroplan?: TrainingSkeleton["makroplan"] | null;
   } = {},
 ): TrainingSkeleton | null {
   const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
@@ -590,6 +619,8 @@ export function mergeSkelett(
     streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
     // Die neuen nach den alten: die Normalisierung behaelt je Art die juengste.
     wochenregeln: [...(alt?.wochenregeln ?? []).filter((r) => !(meta.wochenregelnAufheben ?? []).includes(r.typ)), ...(meta.wochenregeln ?? [])],
+    festeRegeln: mergeRegeln(alt?.festeRegeln ?? [], meta.festeRegeln ?? [], meta.festeRegelnAufheben ?? [], todayIsoZurich()),
+    makroplan: meta.makroplan === undefined ? alt?.makroplan : meta.makroplan,
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
     ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
@@ -1133,7 +1164,7 @@ export function skelettAbgleich(
       // Ist-Typ des Tages: wir vergleichen die KLASSE, nicht den Titel.
       const ist = tagPlan.sessionTyp ?? null;
       if (ist == null) continue; // ohne Typ kein belastbarer Vergleich
-      if (ist === soll) continue;
+      if (ist === soll || ist === "wettkampf") continue;
       // Gating und Wettkampf duerfen abweichen — das ist Vorrang, kein Fehler.
       // Rein struktureller Fall: ein Ruhetag, wo eine Einheit stehen sollte,
       // oder umgekehrt.
@@ -1156,10 +1187,7 @@ export function skelettAbgleich(
  * Triathlon enthaelt Laufen und Rad; Rad und MTB sind dasselbe Rad.
  */
 function wirdBetrieben(sport: string, sportarten: ReadonlySet<string>): boolean {
-  if (sportarten.has(sport)) return true;
-  if (sportarten.has("triathlon") && (sport === "laufsport" || sport === "radsport")) return true;
-  if ((sport === "radsport" && sportarten.has("mtb")) || (sport === "mtb" && sportarten.has("radsport"))) return true;
-  return false;
+  return sportarten.has(sport) || [...sportarten].some((s) => eigenesProfil(s)?.uebertragbarkeit.enthaelt.includes(sport));
 }
 
 /**
@@ -1229,8 +1257,7 @@ export function betriebeneFamilien(sportarten: readonly string[]): Set<SportFami
   for (const id of sportarten) {
     const eigene = sportFamilie(id);
     if (eigene && eigene !== "sonst") f.add(eigene);
-    if (id === "triathlon") ["lauf", "rad", "schwimmen"].forEach((x) => f.add(x as SportFamilie));
-    if (id === "hyrox") f.add("lauf");
+    eigenesProfil(id)?.uebertragbarkeit.familien.forEach((x) => f.add(x));
   }
   return f;
 }
@@ -1302,6 +1329,11 @@ export function skelettNachSportwechsel(
       return false;
     }
     if (r.typ !== "sport" || !r.sport) return true;
+    // Eine freie Sportart («Rudern») hat keine Familie: sie faellt mit ihrem Namen weg.
+    if (weggefallen.some((x) => falte(x.id) === falte(r.sport!))) {
+      entfernteRegeln.push(r);
+      return false;
+    }
     const familie = sportFamilie(r.sport);
     if (!familie || familie === "sonst" || betrieben.has(familie) || !abgelegtVon(familie)) return true;
     entfernteRegeln.push(r);
@@ -1362,6 +1394,10 @@ export function skelettFingerabdruck(s: TrainingSkeleton | null | undefined): st
     ausschluesse: s.ausschluesse ?? [],
     streichreihenfolge: s.streichreihenfolge ?? [],
     wochenregeln: s.wochenregeln ?? [],
+    // Nur, wenn es sie gibt: der Abdruck eines Bestands ohne sie bleibt derselbe wie vorher.
+    ...(s.festeRegeln?.length ? { festeRegeln: s.festeRegeln } : {}),
+    // Eine vermerkte Abweichung ist keine neue Vereinbarung ueber die Struktur.
+    ...(s.makroplan ? { makroplan: { am: s.makroplan.am, wochen: s.makroplan.wochen } } : {}),
     gesetztAm: s.gesetztAm,
     quelle: s.quelle,
     wortlaut: s.wortlaut ?? null,
@@ -1525,6 +1561,14 @@ export function renderSkelett(
       `Wochenzahlen (vereinbart, je Kalenderwoche Montag bis Sonntag — sie gehen den Standardwerten vor und stehen im Wochenvertrag): ${wochenzahlen.map(wochenregelText).join("; ")}.`,
     );
   }
+  const regeln = regelZeilen(s.festeRegeln, heute);
+  if (regeln.length > 0) {
+    teile.push(
+      `Feste Regeln (vom Athleten, der Code prueft sie bei jeder Aenderung; in [] die Kennung fuer festeRegelnAufheben):\n${regeln.join("\n")}`,
+    );
+  }
+  const makro = makroplanBlock(s.makroplan, heute);
+  if (makro) teile.push(makro);
   const kommendeAusfaelle = (s.ausfaelle ?? []).filter((a) => !heute || a.datum >= heute).sort((x, y) => (x.datum < y.datum ? -1 : 1));
   if (kommendeAusfaelle.length > 0) {
     teile.push(
@@ -1664,9 +1708,8 @@ export function decktFixenTerminAb(
   if (fix.sport && text.includes(falte(fix.sport))) return true;
   if (fix.hinweis) {
     // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
-    const kernRoh = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0];
-    const kern = kernRoh ? falte(kernRoh) : undefined;
-    if (kern && kern.length >= 4 && text.includes(kern)) return true;
+    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0];
+    if (kern.length >= 4 && text.includes(falte(kern))) return true;
   }
   return false;
 }

@@ -50,12 +50,14 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import Erklaerung from "@/components/Erklaerung";
+import GarminNennung from "@/components/GarminNennung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
 import type { BandEinheit, BandTag, BandWoche, RueckblickEinheit, SportSymbol, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
 import type { ProfilAbschnitt, ProfilStufe } from "@/lib/intensitaetsProfil";
 import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
 import { terminKennzahlen, terminTitel, type GemeinsamerTermin } from "@/lib/partnerTermine";
+import { uhrAbweichung } from "@/lib/uhr/zuruecklesen";
 import EinheitAufbau from "./EinheitAufbau";
 
 /**
@@ -158,7 +160,9 @@ function tageszeit(e: BandEinheit): string | null {
 function kennzahlen(e: BandEinheit): string[] {
   return [
     e.slot === "am" ? "morgens" : e.slot === "pm" ? "abends" : null,
-    e.startTime ? `${e.startTime} Uhr` : null,
+    // Am Renntag beide Zeiten beim Namen: der Start ist nicht der Beginn der Einheit, davor liegt das Einlaufen.
+    e.rennzeiten ? `Start ${e.rennzeiten.start}` : e.startTime ? `${e.startTime} Uhr` : null,
+    e.rennzeiten?.ab ? `${e.rennzeiten.wort} ab ${e.rennzeiten.ab}` : null,
     e.dauerMin != null && e.dauerMin > 0 ? `${e.dauerMin} Min` : "Dauer offen",
     e.typLabel && e.typLabel !== "Ruhetag" ? e.typLabel : null,
     e.vereinbart ? "vereinbart" : null,
@@ -721,6 +725,7 @@ function WochenKopf({ w, budgetMin }: { w: BandWoche; budgetMin: number | null }
         {w.label}
         {w.label.startsWith("KW") ? null : <span className="ml-1.5 text-[12.5px] font-normal tracking-normal text-faint">KW {w.kw}</span>}
       </h3>
+      <GarminNennung text={w.nennung} className="mt-0.5" />
       <p className="tnum mt-0.5 text-[13px] text-muted">
         {s && s.geplantMin > 0 ? (
           <>
@@ -732,6 +737,8 @@ function WochenKopf({ w, budgetMin }: { w: BandWoche; budgetMin: number | null }
         )}
         {w.einheiten > 0 || (s && s.trainiertMin > 0) ? <Erklaerung zu="Wochenumfang" {...ERKLAERUNG.wochenUmfang()} /> : null}
       </p>
+      {/* Nur auf dem Handy: die Laptop-Ansicht bleibt, wie sie ist. */}
+      {w.beitrag ? <p className="mt-0.5 text-[13px] leading-snug text-muted md:hidden">{w.beitrag}</p> : null}
       {anteil != null ? (
         <span
           role="img"
@@ -982,7 +989,9 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
             {punkt("bg-emerald-500")}
             Auf der Uhr
           </span>
-          {e.watchPushError ? <span className="text-rose-600 dark:text-rose-400">Entfernen fehlgeschlagen: {e.watchPushError}</span> : null}
+          {e.watchPushError ? (
+            <span className="text-rose-600 dark:text-rose-400">{uhrAbweichung(e) ? e.watchPushError : `Entfernen fehlgeschlagen: ${e.watchPushError}`}</span>
+          ) : null}
           {e.id ? (
             <>
               <form action={pushWorkoutToWatchAction.bind(null, e.id)}>

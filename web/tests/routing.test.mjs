@@ -73,8 +73,8 @@ test("Bild-Sperre schlägt JEDE Einstellung", async (t) => {
 //
 // Die Faelle laufen deshalb mit und ohne Budget-Lage. Die Budgetstufen selbst
 // gibt es seit dem 07.09.2026 nicht mehr (nur noch harte Notbremsen in
-// lib/budget.ts, die VOR dem Routing stoppen) — das Routing muss die Lage
-// deshalb komplett ignorieren, auch eine mit gesetzter Notbremse.
+// lib/budget.ts, die VOR dem Routing stoppen) — fuer Bilder muss das Routing die
+// Lage deshalb komplett ignorieren, auch eine mit gesetzter Notbremse.
 test("Bild-Sperre gilt unabhaengig von der Budget-Lage", async (t) => {
   const stufen = [
     ["ohne Lage", undefined],
@@ -109,10 +109,13 @@ test("Bild-Sperre gilt unabhaengig von der Budget-Lage", async (t) => {
   }
 });
 
+// Eine Ausnahme ist gebaut und ausgeschaltet, bis Fynn sie freigibt: ab 80 % des Monatsbudgets das
+// Ausweichmodell (R-137, tests/kostenAusweich.test.mjs).
 test('task_type "chat" behält sein Modell — keine Heuristik hebt es an', async (t) => {
   const faelle = [
     ["kurze Nachricht", {}, undefined],
-    ["Notbremse gesetzt (wird im Routing ignoriert)", {}, { anteil: 12, monatUsd: 60, tagUsd: 2, chatHeute: 3, erschoepft: true }],
+    ["Budget knapp unter der Schwelle", {}, { anteil: 0.79, monatUsd: 3.95, tagUsd: 2, chatHeute: 90, erschoepft: false }],
+    ["Budget weit ueber der Schwelle", {}, { anteil: 1.9, monatUsd: 9.5, tagUsd: 2, chatHeute: 90, erschoepft: false }],
   ];
   for (const [name, opts, budget] of faelle) {
     await t.test(name, () => {

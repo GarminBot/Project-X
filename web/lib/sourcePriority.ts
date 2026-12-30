@@ -160,7 +160,9 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   // Uhren, die selbst messen. Der Name muss exakt GOOGLE_HEALTH_SOURCE in
   // lib/googleHealth.ts entsprechen.
   "Google Health",
-  "Strava",
+  // Strava steht hier nicht: seine Einheiten sieht nur der Athlet, sie werden mit
+  // nichts zusammengefuehrt (lib/stravaGrenze.ts). Aeltere gespeicherte Reihenfolgen
+  // mit "Strava" wirft resolveSourceOrder als unbekannt aus.
 ];
 
 /**

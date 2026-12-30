@@ -42,9 +42,11 @@ function stufeDesTyps(sessionTyp: string | null | undefined): ProfilStufe {
   return "grundlage";
 }
 
-function minutenDes(s: WatchSingleStep, sport: string): number {
+function minutenDes(s: WatchSingleStep, planSport: string): number {
+  // Endet auf Tastendruck: was daneben steht, ist nur ein Ersatzmass.
+  if (s.offen) return 0;
   if (typeof s.durationMinutes === "number" && s.durationMinutes > 0) return s.durationMinutes;
-  if (typeof s.distanceMeters === "number" && s.distanceMeters > 0) return (s.distanceMeters / 1000) * (MIN_JE_KM[sport] ?? 6);
+  if (typeof s.distanceMeters === "number" && s.distanceMeters > 0) return (s.distanceMeters / 1000) * (MIN_JE_KM[s.sport ?? planSport] ?? 6);
   return 0;
 }
 
@@ -57,8 +59,12 @@ function stufeDes(s: WatchSingleStep, sessionTyp: string | null | undefined): Pr
  * Einheit keine Belastungsstufen hat (Kraft & Co.). Nebeneinanderliegende
  * Schritte derselben Stufe werden ein Abschnitt; ganz schmale (unter 1 %)
  * fallen weg, sie waeren nicht zu sehen.
+ *
+ * Am Renntag stehen in den Schritten das Einlaufen und hoechstens ein offener
+ * Schritt fuer das Rennen (lib/renntag.ts). Das Rennen ist dann der Rest von
+ * `dauerMin`: die Karte zeigt den Tag, nicht nur das, was auf der Uhr ist.
  */
-export function intensitaetsProfil(plan: WatchPlan | null | undefined, sessionTyp: string | null | undefined): ProfilAbschnitt[] | null {
+export function intensitaetsProfil(plan: WatchPlan | null | undefined, sessionTyp: string | null | undefined, dauerMin?: number | null): ProfilAbschnitt[] | null {
   if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) return null;
   if (OHNE_PROFIL.has(plan.sport)) return null;
   if (sessionTyp === "kraft" || sessionTyp === "ruhe") return null;
@@ -77,6 +83,7 @@ export function intensitaetsProfil(plan: WatchPlan | null | undefined, sessionTy
       dazu(minutenDes(step, plan.sport), stufeDes(step, sessionTyp));
     }
   }
+  if (plan.renntag) dazu((dauerMin ?? 0) - roh.reduce((a, r) => a + r.min, 0), "hart");
   const summe = roh.reduce((a, r) => a + r.min, 0);
   if (summe <= 0) return null;
   const abschnitte = roh.map((r) => ({ anteil: r.min / summe, stufe: r.stufe })).filter((a) => a.anteil >= 0.01);

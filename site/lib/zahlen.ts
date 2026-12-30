@@ -65,9 +65,12 @@ function leseZahlen() {
   // Website nennt weder sie noch ihre Zahl, und sie liest sie auch nicht mehr.
   const plan_tage = zahl("lib/plan.ts", /export const PLAN_TAGE\s*=\s*(\d+)/);
 
-  const sportBlock = konstante("lib/framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
-  const sportarten = [...sportBlock.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
-  if (sportarten.length < 9) throw new Error(`nur ${sportarten.length} Sportarten aus framework.ts gelesen`);
+  // Seit dem 26.12.2026 im Sportprofil der App, ein Eintrag je Sportart, der Name auf eigener Zeile
+  // (SPORTS in web/lib/framework.ts ist daraus gerechnet).
+  const sportBlock = konstante("lib/sportProfil.ts", /const EIGENE[^=]*=\s*\{([\s\S]*?)\n\};/);
+  const sportarten = [...sportBlock.matchAll(/^    name: "([^"]+)",$/gm)].map((m) => m[1]);
+  const sportEintraege = (sportBlock.match(/^  [a-z]+: \{$/gm) ?? []).length;
+  if (sportarten.length < 9 || sportarten.length !== sportEintraege) throw new Error(`sportProfil.ts: ${sportEintraege} Sportarten, aber ${sportarten.length} Namen gelesen`);
 
   // Welche Geraete sich heute verbinden lassen und welche bald kommen —
   // dieselbe Liste wie in der App (web/lib/geraeteStand.ts, seit 29.10.2026).

@@ -23,7 +23,7 @@ import Link from "next/link";
 import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
-import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
+import { istSport, raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { sportBeispiele } from "@/lib/sportBeispiele";
 import { requireExistingUser } from "@/lib/auth";
 import {
@@ -45,10 +45,13 @@ import {
   PLAN_RUECKBLICK_TAGE,
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
+import { zuletztGeplantAm } from "@/lib/planFenster";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
-import { krankheitAus } from "@/lib/krankheit";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
+import { ladeBestaetigteWochen } from "@/lib/planProtokoll";
+import { krankheitsHinweis } from "@/lib/krankheitSperre";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
@@ -56,21 +59,29 @@ import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { athletenZeile, befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { baueWochenKontext } from "@/lib/planPruefKontext";
+import { beitragKurz, wochenbeitrag, zielName } from "@/lib/wochenbeitrag";
 import { ausschlussLabel, normalisiereSkelett, wochenregelLabel } from "@/lib/skeleton";
+import { regelText } from "@/lib/festeRegeln";
+import { makroInhalt } from "@/lib/makroplan";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
-import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoZurich, wochenMontag } from "@/lib/time";
+import { rpeWort } from "@/lib/rpeSkala";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
+import { streckenMoeglich } from "@/lib/garminWeg";
 import { beschwerdenHinweise } from "@/lib/beschwerden";
+import { torOffen, torText } from "@/lib/aufnahme";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
+import GarminNennung from "@/components/GarminNennung";
+import { EIGENE_ANGABEN, ausGarminDaten, garminDerEinheit, quelleDerEinheit, quellenDerEinheiten, vereineQuellen, vonGarminGemessen } from "@/lib/garminNennung";
 import { nameFuerStil } from "@/lib/coachStil";
 import Wochenband from "@/components/plan/Wochenband";
 import { mitVideoWahl, schluesselIm } from "@/lib/uebungVideoWahl";
@@ -91,6 +102,7 @@ import {
   wochentagIndex,
   type StrahlEingabe,
 } from "@/lib/planKlartext";
+import { mitKurzenDaten } from "@/lib/zeitformat";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
 const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
@@ -209,6 +221,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     zusammengefuehrt.map((a) => ({
       date: a.date,
       type: a.type,
+      title: a.title,
       durationMin: a.durationMin,
       distanceKm: a.distanceKm,
       avgHr: a.avgHr,
@@ -221,6 +234,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Vereinbarte Wochenzahlen, die noch gelten — der Wochenvertrag wendet sie je Woche an
   // (lib/wochenvertrag.ts), hier stehen sie nur sichtbar bei der festen Struktur.
   const wochenzahlen = (skelett?.wochenregeln ?? []).filter((r) => r.bis == null || r.bis >= today);
+  // Was nie im Plan stehen soll, und die abgemachten Wochen (22.12.2026): sichtbar, damit der
+  // Athlet eine falsch verstandene Regel findet, bevor sie ihm Einheiten wegnimmt.
+  const festeRegeln = (skelett?.festeRegeln ?? []).filter((r) => r.bis == null || r.bis >= today);
+  const makroWochen = (skelett?.makroplan?.wochen ?? []).filter((w) => w.montag >= wochenMontag(today));
+  const hatGeruest = !!skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0 || wochenzahlen.length > 0);
   // So weit zurueck, wie Planzeilen stehen bleiben (PLAN_RUECKBLICK_TAGE): dieselben
   // Zeilen wie Neuaufbau und Netz. Der Wochenumfang (lib/wochenumfang.ts) zaehlt feste
   // Termine der letzten vier Wochen daraus — mit 21 Tagen haette die Seite einen anderen
@@ -233,16 +251,20 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krank = krankheitAus(await getHealthMetrics(user.sub, 3, undefined, undefined, { bis: sicht.bis }).catch(() => []), today).lage !== "keine";
+  const [krankheit, bestaetigteWochen] = await Promise.all([
+    ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).catch(() => null),
+    ladeBestaetigteWochen(user.sub, today).catch(() => []),
+  ]);
   const pruef = baueWochenKontext({
     profile,
     races,
     heute: today,
     vergangen,
     aktivitaeten: einheiten,
-    krank,
+    krankheit,
     terminTage: aktiveTerminTage(gemeinsameTermine),
     rennserien,
+    bestaetigteWochen,
   });
   // Die Fundamentphase (lib/fundament.ts): nur, was die Planpflege gespeichert hat —
   // die Steuerung aus dem gemeinsamen Pruef-Kontext, der vermerkte Entscheid, der
@@ -251,12 +273,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     steuerung: pruef.fundament,
     eintrag: profile.fundament,
     waechterGemeldet: await waechterGemeldet(user.sub),
+    heute: today,
+    sport: profile.sport,
   });
   const fundamentDringend = fundamentZeilen.filter((h) => h.dringend);
   const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
   // Gemeldete Beschwerden (lib/beschwerden.ts): warum aus dem Lauf eine Radfahrt wurde
   // und wann es weitergeht — in den Worten des Athleten, offen wie die Fundamentphase.
-  const beschwerdeZeilen = beschwerdenHinweise(profile.beschwerden, today);
+  // Eine offene Krankheit und der Wiedereinstieg danach (lib/krankheitSperre.ts) stehen zuoberst.
+  const krankheitZeile = krankheit ? krankheitsHinweis(krankheit, today) : null;
+  const beschwerdeZeilen = [...(krankheitZeile ? [krankheitZeile] : []), ...beschwerdenHinweise(profile.beschwerden, today)];
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
@@ -334,6 +360,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     user.sub,
     tage.map((t) => t.id).filter((id): id is string => Boolean(id)),
   );
+  // Was jede Woche zum Ziel beitraegt (lib/wochenbeitrag.ts, R-134) — dieselbe Rechnung wie in der
+  // ersten Morgennachricht der Woche.
+  const zielwort = zielName({ goal: profile.goal, sport: profile.sport, heute: today, rennen: races });
   // Die Uebungsvideos waehlen die Athleten gemeinsam (lib/uebungVideoWahl.ts):
   // ein unpassendes ist fuer alle weg, ein gewaehltes sehen alle. Zwei kleine
   // Abfragen fuer das ganze Band; scheitern sie, gilt die Liste.
@@ -345,8 +374,24 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     heuteErledigt,
     zielStand,
     // Der Stand der laufenden Woche: trainiert gegen geplant (Kopf der Woche).
-    aufzeichnungen: zusammengefuehrt.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+    aufzeichnungen: zusammengefuehrt,
     vergangen: vergangen.map((v) => ({ date: v.date, title: v.title, durationMin: v.durationMin ?? null, sessionTyp: v.sessionTyp ?? null, watchSport: v.watchPlan?.sport ?? null })),
+    beitrag: (montag) => {
+      const sonntag = shiftIsoDate(montag, 6);
+      const soll = pruef.soll(montag, sonntag);
+      const b = wochenbeitrag({
+        montag,
+        sonntag,
+        zeilen: [...vergangen.map((v) => ({ ...v, watchSport: v.watchPlan?.sport ?? null })), ...tage],
+        ausnahmen: soll.ausnahmen,
+        sport: profile.sport,
+        zweitsportarten: profile.secondarySports,
+        rennen: races,
+        langAbMin: soll.langerLauf?.abMin ?? null,
+        fundament: pruef.fundament.laeuft,
+      });
+      return b ? beitragKurz(b, zielwort) : null;
+    },
   });
   const band = mitVideoWahl(bandRoh, await ladeVideoLageSicher(schluesselIm(bandRoh)), Boolean(process.env.YOUTUBE_API_KEY));
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
@@ -433,7 +478,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     return { id: s.id ?? "", name: s.name, von: s.von, bis: s.bis, rennen: renntageDerSerie(s, races).length, stand, phase, wirksam: profile.sport === "mx" };
   });
 
+  // Das Tor der Aufnahme (lib/aufnahme.ts): solange fuer den ersten Plan etwas fehlt, steht hier, was.
+  const wartet = !torOffen(profile);
   const standZeile = (() => {
+    if (wartet) return { art: "fehler" as const, text: `${torText(profile)} Sag es dem Coach im Chat, dann baut er ihn.` };
     if (batch)
       return {
         art: "laeuft" as const,
@@ -442,7 +490,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     if (profile.planLastRegenerationError)
       return {
         art: "fehler" as const,
-        text: `Letzter Versuch ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} fehlgeschlagen: ${profile.planLastRegenerationError}`,
+        // Ohne den Grund: der ist technisch und kann Modell oder Anbieter nennen (R-137). Er steht auf /admin/technik.
+        text: `Der letzte Versuch, deinen Plan zu erneuern, hat ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} nicht geklappt. Der Plan unten gilt weiter.`,
       };
     if (laeuftGerade)
       return { art: "laeuft" as const, text: `Der Coach arbeitet gerade am Plan (angestossen vor ${laeuftGerade} Min). Bis dahin gilt der Plan unten.` };
@@ -451,7 +500,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         art: "warnung" as const,
         text: `Eine Neuplanung wurde ${formatRelativeTime(profile.planLastAttemptAt)} angestossen und ist nicht zurückgekommen. Gezielte Änderungen macht der Coach im Chat direkt.`,
       };
-    if (profile.planLastRegeneratedAt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(profile.planLastRegeneratedAt)}.` };
+    const zuletzt = zuletztGeplantAm(profile);
+    if (zuletzt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(zuletzt)}.` };
     return { art: "ok" as const, text: "Noch nie vom Coach neu erstellt — es gilt der Standardplan." };
   })();
 
@@ -516,14 +566,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         .filter((x) => x.date === a.date)
         .map((x) => ({
           titel: x.title,
+          nennung: garminDerEinheit(x).length > 0 ? quelleDerEinheit(x) : null,
           zeilen: [
             x.distanceKm > 0 ? `${x.distanceKm.toFixed(1)} km` : null,
             x.durationMin > 0 ? `${x.durationMin} Min` : null,
             x.distanceKm > 0 && x.durationMin > 0 ? tempoMitLabel(x.durationMin / x.distanceKm, x.type) || null : null,
             x.avgHr ? `Ø Puls ${x.avgHr} bpm` : null,
-            x.rpe ? `RPE ${x.rpe}` : null,
+            x.rpe ? `Anstrengung ${x.rpe}/10 (${rpeWort(x.rpe)})` : null,
             x.feeling ? `Empfinden: ${x.feeling}` : null,
-            `Quelle: ${x.source}`,
+            garminDerEinheit(x).length > 0 ? null : `Quelle: ${x.source}`,
           ].filter((z): z is string => Boolean(z)),
           note: x.coachNote ?? null,
           coachName: nameFuerStil(profile.coachStyle),
@@ -577,6 +628,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       ) : null}
     </>
   );
+  const nennungPlan = ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, quellenDerEinheiten(zusammengefuehrt.filter((a) => a.date >= shiftIsoDate(today, -27)))));
   const fokusSatz = `${anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.${profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}`;
 
   return (
@@ -594,7 +646,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               {zyklusAnzeige(profile)} ·{" "}
               {isCustom
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
-                : "Standardplan, noch nicht vom Coach angepasst"}
+                : wartet && plan.length === 0
+                  ? `noch kein Plan. ${torText(profile)}`
+                  : "Standardplan, noch nicht vom Coach angepasst"}
+              {/* Der Coach plant aus den Aufzeichnungen der letzten vier Wochen; der Standardplan kennt sie nicht. */}
+              {isCustom && nennungPlan ? (
+                <>
+                  {" · "}
+                  <GarminNennung inline text={nennungPlan} />
+                </>
+              ) : null}
             </p>
             {/* Nur fuer Vorleser: die Leiste sagt dasselbe kuerzer, und der
                 Plan soll ohne Scrollen beginnen. */}
@@ -640,7 +701,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               {isCustom && roughIsCustom && customCoverageUntil && tage.some((w) => w.date > customCoverageUntil) ? (
                 <p className="mb-3 text-[13px] text-muted">
-                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)}. Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
+                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)} Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
                 </p>
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
@@ -732,7 +793,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                             <Hinweis art={standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
                           ) : null}
                           {refresh.needed && isCustom ? (
-                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
+                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({mitKurzenDaten(refresh.reason)}). Du kannst das oben auch sofort anstossen.</Hinweis>
                           ) : null}
                           {sichtbareBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig={false} /> : null}
                           {showAutoPushHint ? (
@@ -777,6 +838,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 id="rueckblick"
                 titel="Geplant gegen gemacht"
                 meta={`Bilanz über ${adherence.length} Tage`}
+                nennung={vonGarminGemessen(quellenDerEinheiten(zusammengefuehrt.filter((x) => adherence.some((a) => a.date === x.date))))}
                 satz="Dieselbe Zuordnung, die der Coach im Gespräch sieht — ein Ruhetag mit Training zählt als „trotzdem trainiert“, nicht als gemacht."
               >
                 <Kennzahlen
@@ -836,7 +898,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             {kuenftige.length > 0 ? (
               <ol className="divide-y divide-hairline border-t border-hairline">
                 {kuenftige.map((t) => (
-                  <Termin key={t.r.id} t={t} />
+                  <Termin key={t.r.id} t={t} aufUhr={streckenMoeglich(garmin)} />
                 ))}
               </ol>
             ) : null}
@@ -905,7 +967,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <label className="sm:col-span-3">
                     <span className="mb-1 block text-[11.5px] text-muted">Sportart</span>
                     <select name="sport" defaultValue={profile.sport} className={eingabe} aria-label="Sportart des Wettkampfs">
-                      {[profile.sport, ...profile.secondarySports].map((s) => (
+                      {[profile.sport, ...profile.secondarySports.filter(istSport)].map((s) => (
                         <option key={s} value={s}>
                           {sportLabel(s)}
                         </option>
@@ -942,7 +1004,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </Abschnitt>
 
           {/* ── FESTE STRUKTUR ───────────────────────────────────────────── */}
-          {skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0 || wochenzahlen.length > 0) ? (
+          {skelett && (hatGeruest || festeRegeln.length > 0 || makroWochen.length > 0) ? (
             <Abschnitt
               id="struktur"
               titel="Deine feste Struktur"
@@ -1004,19 +1066,43 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     </span>
                   </li>
                 ))}
+                {festeRegeln.map((r) => (
+                  <li key={`regel-${r.id}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px] sm:col-span-2">
+                    <span className="shrink-0 text-ink">Feste Regel</span>
+                    <span className="text-right text-muted">
+                      {regelText(r).replace(/\d{4}-\d{2}-\d{2}/g, kurzDatum)}
+                      {r.von === "trainer" ? " — Plan deines Trainers" : ""}
+                    </span>
+                  </li>
+                ))}
+                {makroWochen.map((w) => (
+                  <li key={`makro-${w.montag}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
+                    <span className="shrink-0 text-ink">Woche ab {kurzDatum(w.montag)}</span>
+                    <span className="text-right text-muted">
+                      {makroInhalt(w, skelett.makroplan?.abweichungen)}
+                      {w.von === "trainer" ? " — Plan deines Trainers" : ""}
+                    </span>
+                  </li>
+                ))}
               </ol>
               {/* Der Knopf stand bis hierher auf /profil — also nicht dort, wo
                   die Struktur steht. Geaendert wird sie weiterhin im Chat
                   ("Do ist ab jetzt frei"); aufheben ist die eine Handlung, die
                   kein Aushandeln braucht. */}
-              <form action={clearTrainingSkeleton} className="mt-3">
-                <SubmitButton
-                  className="text-[12.5px] text-muted underline decoration-hairline underline-offset-2 hover:text-ink disabled:opacity-60"
-                  pendingText="Wird aufgehoben…"
-                >
-                  Struktur aufheben
-                </SubmitButton>
-              </form>
+              {/* Feste Regeln und abgemachte Wochen bleiben dabei stehen (nurRegelnUndMakroplan). */}
+              {hatGeruest ? (
+                <form action={clearTrainingSkeleton} className="mt-3">
+                  <SubmitButton
+                    className="text-[12.5px] text-muted underline decoration-hairline underline-offset-2 hover:text-ink disabled:opacity-60"
+                    pendingText="Wird aufgehoben…"
+                  >
+                    Struktur aufheben
+                  </SubmitButton>
+                </form>
+              ) : null}
+              {festeRegeln.length > 0 || makroWochen.length > 0 ? (
+                <p className="mt-2 text-[12.5px] text-muted">Feste Regeln und abgemachte Wochen änderst du im Chat, zum Beispiel «Die Regel mit Kraft und Motocross gilt nicht mehr».</p>
+              ) : null}
             </Abschnitt>
           ) : null}
         </div>
@@ -1141,6 +1227,7 @@ function LegendeFelder({ feld }: { feld: string }) {
 /** Ein Termin im Kalender — mit allem, was man daran aendern kann. */
 function Termin({
   t,
+  aufUhr,
 }: {
   t: {
     r: Awaited<ReturnType<typeof getRaces>>[number];
@@ -1148,6 +1235,7 @@ function Termin({
     taperNote: string | null;
     vorbereitungText: string | null;
   };
+  aufUhr: boolean;
 }) {
   const { r, days } = t;
   const lager = r.kind === "trainingslager";
@@ -1200,7 +1288,7 @@ function Termin({
         {t.vorbereitungText ? <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{t.vorbereitungText}</p> : null}
         {!lager && (r.priority !== "C" || r.course || r.eckdaten) ? (
           <div className="mt-1.5">
-            <CourseUpload raceId={r.id} profil={r.course} eckdaten={r.eckdaten} />
+            <CourseUpload raceId={r.id} profil={r.course} eckdaten={r.eckdaten} aufUhr={aufUhr} />
           </div>
         ) : null}
       </div>

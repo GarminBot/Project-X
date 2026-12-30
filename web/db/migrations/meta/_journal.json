@@ -883,6 +883,69 @@
       "when": 1796850975943,
       "tag": "0126_herkunft_aktionscode",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1797963310101,
+      "tag": "0127_garmin_push_eingang",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798038172810,
+      "tag": "0128_plan_aenderungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798054800000,
+      "tag": "0129_morgenbericht_spaetestens",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798058400000,
+      "tag": "0130_rpe_herkunft",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798062000000,
+      "tag": "0131_last_massnahme",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798065600000,
+      "tag": "0132_langzeit_basis",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798069200000,
+      "tag": "0133_gedaechtnis_felder",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798072800000,
+      "tag": "0134_aufnahme",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798076400000,
+      "tag": "0135_umplanung",
+      "breakpoints": true
     }
   ]
 }

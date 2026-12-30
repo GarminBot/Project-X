@@ -30,6 +30,15 @@ test("Kilometer-Runden mit Dauer, Distanz, Pace und Puls", () => {
   assert.equal(runden[7].puls, 155);
 });
 
+test("je Runde auch die Frequenz, wenn die Uhr sie mitschreibt; Luecken und Stehen druecken sie nicht", () => {
+  const v = lauf();
+  v.reihen.cadence = Array.from({ length: 480 }, (_, i) => (i % 10 === 0 ? null : i % 10 === 1 ? 0 : i < 240 ? 172 : 168));
+  const runden = rundenAus(v);
+  assert.equal(runden[0].frequenz, 172);
+  assert.equal(runden[7].frequenz, 168);
+  assert.ok(!("frequenz" in rundenAus(lauf())[0]), "ohne Messung kein Feld");
+});
+
 test("die Drift-Engine liest die Runden ohne Sonderfall — die zweite Haelfte hoeher im Puls ergibt Drift", () => {
   const { detail } = detailAusVerlauf(lauf(), { type: "Lauf", settings: null });
   assert.equal(detail.runden.length, 8);
@@ -37,7 +46,9 @@ test("die Drift-Engine liest die Runden ohne Sonderfall — die zweite Haelfte h
   // gleiches Tempo, Puls 145 -> 155: Tempo/Puls faellt um 6.5 %.
   assert.ok(drift != null && drift > 6 && drift < 7, `Drift ${drift}`);
   const kennzahlen = berechneExecution(
-    { type: "Lauf", durationMin: 40, distanceKm: 8, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: detail },
+    // Mit Brustgurt: ohne geprueften Puls gibt es keine Drift (R-130, tests/pulsPruefung.test.mjs). Und
+    // als lange Einheit: kuerzer steht sie nicht da (tests/drift.test.mjs).
+    { type: "Lauf", title: "Lauf", durationMin: 95, distanceKm: 8, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { ...detail, sensoren: ["Pulssensor"] } },
     null,
   );
   assert.equal(kennzahlen.decouplingPct, drift);

@@ -227,7 +227,8 @@ test("Werkzeug: 'keine Doppeleinheit' und 'nie vormittags' landen im Skelett und
   }
 });
 
-test("Werkzeug: setzt der Coach zwei Einheiten auf einen 'hoechstens eine'-Tag, sagt ihm das Ergebnis es sofort", async (t) => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage, gespeichert erst auf seinen belegten Wunsch.
+test("Werkzeug: zwei Einheiten auf einem 'hoechstens eine'-Tag speichert es erst auf seinen Wunsch", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
   const { users, athleteProfiles } = await import("../db/schema.ts");
@@ -240,13 +241,16 @@ test("Werkzeug: setzt der Coach zwei Einheiten auf einen 'hoechstens eine'-Tag, 
   await db.insert(users).values({ id, email: `doppel-${id}@test.invalid`, name: "Doppel" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur", coachIntroCompleted: true, trainingSkeleton: NOE });
   try {
-    const antwort = await executePlanEditTool(id, {
-      operations: [
-        { action: "set", date: tag, slot: "am", title: "Lockere Ausfahrt", detail: "60 Min locker", durationMin: 60, sessionTyp: "z1z2" },
-        { action: "set", date: tag, slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45, sessionTyp: "kraft" },
-      ],
-    });
-    assert.match(antwort, /ACHTUNG, gegen eine feste Vereinbarung/);
+    const operations = [
+      { action: "set", date: tag, slot: "am", title: "Lockere Ausfahrt", detail: "60 Min locker", durationMin: 60, sessionTyp: "z1z2" },
+      { action: "set", date: tag, slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45, sessionTyp: "kraft" },
+    ];
+    const abgelehnt = await executePlanEditTool(id, { operations });
+    assert.match(abgelehnt, /^Nichts geändert/);
+    assert.match(abgelehnt, /hoechstens EINE Einheit/);
+    const antwort = await executePlanEditTool(id, { operations: operations.map((o) => ({ ...o, aufWunsch: "diese Woche mach ich beides" })) }, "Doch, diese Woche mach ich beides.");
+    assert.match(antwort, /^Direkt im Trainingsplan geändert/);
+    assert.match(antwort, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet/);
     assert.match(antwort, /hoechstens EINE Einheit/);
     assert.match(antwort, /vormittags/);
   } finally {
@@ -273,7 +277,7 @@ test("Verdrahtung: der Neuaufbau (auch als Wochenplanung) haengt die Vereinbarun
   // Den Nachtlauf (lib/planRoll.ts), der sie fuer seine Tage eigens anhaengte, gibt es seit dem 12.11.2026 nicht mehr.
   const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
-  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag \+\s*beschwerdenAuftrag\(profile\.beschwerden, today\);/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, es folgen nur der Wochenvertrag und der Auftrag der gemeldeten Beschwerden");
+  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag \+\s*beschwerdenAuftrag\(profile\.beschwerden, today\)\s*\+\s*krankheitsAuftrag\(krankheit, today\);/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, es folgen nur der Wochenvertrag und die Sperren (Beschwerden, Krankheit)");
   // planDaten sind genau die Tage des Fensters, das geschrieben wird (lib/planFenster.ts).
   assert.match(plan, /const planDaten = fensterTage\(fenster\);/);
   assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*fenster,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");

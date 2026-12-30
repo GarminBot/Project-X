@@ -13,6 +13,9 @@ import type { GarminActivityDetail } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
 import type { EinheitBildDaten, Kennzahl, Runde } from "./einheitBild";
 import type { Kurve } from "./einheitVerlauf";
+import { alsZeile } from "./garminNennung";
+import { hoehenmeterAb } from "./hoehenmeter";
+import { istPistentag } from "./pistentag";
 import type { Route } from "./route";
 import { datumKurz, formatWert } from "./svgChart";
 import { classifySport } from "./trainingLoad";
@@ -31,6 +34,7 @@ export type BildEinheit = {
   avgPaceMinPerKm: number | null;
   avgWatts?: number | null;
   elevationGainM?: number | null;
+  elevationLossM?: number | null;
   calories?: number | null;
   source: string;
   externalId?: string | null;
@@ -46,7 +50,21 @@ function istKraft(typ: string): boolean {
   return t.includes("strength") || t.includes("kraft") || t.includes("gym") || t.includes("weight");
 }
 
-/** Die Sportart, wie sie im Bild steht: "Lauf", "Rad", "Kraft" … */
+/** Was die Uhr ausser Lauf, Rad, Schwimmen und Kraft kennt. */
+const WEITERE: readonly [RegExp, string][] = [
+  [/motocross/, "Motocross"],
+  [/rowing/, "Rudern"],
+  [/hiking/, "Wandern"],
+  [/walking/, "Gehen"],
+  [/soccer/, "Fussball"],
+  // Nicht "stair_climbing": das ist der Treppensteiger.
+  [/(?:indoor|rock)_climbing/, "Klettern"],
+  [/mobility/, "Mobility"],
+  [/yoga/, "Yoga"],
+  [/ski/, "Ski"],
+];
+
+/** Die Sportart, wie er sie im Bild und in der Einheiten-Karte liest: "Lauf", "Rad", "Kraft" …, nie die Kennung der Uhr. */
 export function sportName(typ: string): string {
   const t = typ.toLowerCase();
   const bucket = classifySport(typ);
@@ -56,7 +74,8 @@ export function sportName(typ: string): string {
   if (istKraft(typ)) return "Kraft";
   // Strava und die manuelle Erfassung schreiben deutsch ("Fussball",
   // "Hyrox") — das kann so stehen. Garmins Kennungen ("indoor_rowing") nicht.
-  return /^[A-ZÄÖÜ][a-zäöü]+$/.test(typ.trim()) ? typ.trim() : "Training";
+  if (/^[A-ZÄÖÜ][a-zäöü]+$/.test(typ.trim())) return typ.trim();
+  return WEITERE.find(([muster]) => muster.test(t))?.[1] ?? "Training";
 }
 
 /**
@@ -149,15 +168,24 @@ function rundenZeilen(e: BildEinheit, runden: GarminActivityDetail["runden"]): {
  * Die Ø-Angabe rechts ueber einer Kurve — aus der Zeile, nicht aus der Kurve.
  * Das Mittel der Kurve waere eine zweite Zahl fuer dieselbe Sache.
  */
-function mittelText(k: Kurve, e: BildEinheit, tempo: Kennzahl | null): string | null {
+function mittelText(k: Kurve, e: BildEinheit, tempo: Kennzahl | null, hoehe: Kennzahl | null): string | null {
   if (k.art === "pace" || k.art === "tempo") return tempo ? `Ø ${tempo.wert}${tempo.einheit === "km/h" ? " km/h" : tempo.einheit}` : null;
   if (k.art === "puls") return e.avgHr ? `Ø ${e.avgHr} bpm` : null;
   if (k.art === "leistung") return e.avgWatts ? `Ø ${e.avgWatts} W` : null;
-  return e.elevationGainM && e.elevationGainM > 0 ? `+${e.elevationGainM} m` : null;
+  return hoehe ? `${hoehe.label === "Abfahrt" ? "−" : "+"}${hoehe.wert} m` : null;
+}
+
+/** Der Aufstieg; nach einem Tag auf der Piste die Abfahrt, denn hinauf fuehrt der Lift (lib/pistentag.ts). */
+function hoehenKennzahl(e: BildEinheit, detail: GarminActivityDetail | null): Kennzahl | null {
+  const piste = istPistentag(e);
+  const m = piste ? hoehenmeterAb({ elevationLossM: e.elevationLossM, garminDetail: detail }) : e.elevationGainM;
+  return m && m > 0 ? { label: piste ? "Abfahrt" : "Aufstieg", wert: String(m), einheit: "m" } : null;
 }
 
 export function bildDaten(p: {
   einheit: BildEinheit;
+  /** Garmin als Quelle (lib/garminNennung.ts), sonst null. */
+  nennung: string | null;
   detail: GarminActivityDetail | null;
   route: Route | null;
   kurven: Kurve[];
@@ -183,9 +211,10 @@ export function bildDaten(p: {
       ? [distanz(e), zeit, ...(tempo ? [tempo] : [])]
       : [zeit, ...[puls, belastung, kalorien].filter((k): k is Kennzahl => k != null)].slice(0, 3);
 
+  const hoehe = hoehenKennzahl(e, p.detail);
   const weitere: (Kennzahl | null)[] = [
     puls,
-    e.distanceKm > 0 && e.elevationGainM && e.elevationGainM > 0 ? { label: "Aufstieg", wert: String(e.elevationGainM), einheit: "m" } : null,
+    e.distanceKm > 0 ? hoehe : null,
     belastung,
     e.avgWatts ? { label: "Ø Leistung", wert: String(e.avgWatts), einheit: "W" } : null,
     kalorien,
@@ -200,10 +229,11 @@ export function bildDaten(p: {
   return {
     titel: nurSchrift(e.title) || sportName(e.type),
     zeile: zeileText(e),
+    nennung: p.nennung ? nurSchrift(alsZeile(p.nennung)) : null,
     hauptzahlen: haupt,
     kennzahlen,
     route: p.route,
-    kurven: p.kurven.map((k) => ({ ...k, mittel: mittelText(k, e, tempo) })),
+    kurven: p.kurven.map((k) => ({ ...k, mittel: mittelText(k, e, tempo, hoehe) })),
     dauerSek: achseSek,
     runden: runden.zeilen.length >= 2 ? runden.zeilen : [],
     rundenGesamt: runden.gesamt,

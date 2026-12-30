@@ -51,6 +51,7 @@ async function raeumeMcpLeise(): Promise<{ codes: number; tokens: number; client
 import { publicAppUrl } from "@/lib/appUrl";
 import { BUDGET_WARNSCHWELLE, NOTBREMSE_USD, budgetAlarmStufe, gesamtlage } from "@/lib/budget";
 import { leseKontenUeberGrenze } from "@/lib/usage";
+import { meldeSportOhneProfil } from "@/lib/sportOhneProfil";
 
 /**
  * Die Kostenlage an den Betreiber — im selben Stundenlauf wie der Takt.
@@ -179,6 +180,7 @@ export async function GET(req: Request) {
   await merkePuls("watchdog", taktTot && zweiterBeleg ? "alarm" : athletenTot ? "alarm" : "ok");
 
   const kosten = await meldeKostenlage();
+  const sportOhneProfil = await meldeSportOhneProfil();
 
   // Aufraeumen im selben Stundenlauf: rate_limits waechst mit jedem gezaehlten
   // Aufruf, scheduled_messages mit jeder Erinnerung — beide hatten bis zum
@@ -191,6 +193,7 @@ export async function GET(req: Request) {
     ok: true,
     verdikt: taktTot && zweiterBeleg ? "alarm" : athletenTot ? "athleten-nicht-bearbeitet" : "ok",
     kosten: { ...kosten, warnschwelle: BUDGET_WARNSCHWELLE, notbremseUsd: NOTBREMSE_USD },
+    sportOhneProfil,
     aufgeraeumt,
     externLetzterTick: extern?.at.toISOString() ?? null,
     externAlterMin: alterMin,

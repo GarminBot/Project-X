@@ -24,6 +24,8 @@
 
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatTempo } from "./analyticsShaping";
+import { messLage } from "./messbar";
+import { zaehltZumUmfang } from "./pistentag";
 import type { PerformanceSettings } from "@/db/schema";
 
 /** Wie weit zurueck geschaut wird. Abschnitt 1: "letzte 4-8 Wochen". */
@@ -83,10 +85,15 @@ export type TrainingsRealitaet = {
 export type RealitaetsAktivitaet = {
   date: string;
   type: string;
+  /** Fuer einen Tag auf der Piste, den nur der Titel so nennt (lib/pistentag.ts). Pflicht, damit ihn keine Rechnung still weglaesst. */
+  title: string | null | undefined;
   durationMin: number;
   distanceKm: number;
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
+  /** Fuer die Frage, ob er Watt sieht (lib/messbar.ts). */
+  avgWatts?: number | null;
+  deviceWatts?: boolean | null;
 };
 
 const median = (werte: number[]): number | null => {
@@ -147,7 +154,7 @@ export function berechneTrainingsRealitaet(
   const ab = new Date(`${heuteIso}T00:00:00Z`).getTime() - REALITAET_TAGE * 86400_000;
   const relevant = aktivitaeten.filter((a) => {
     const t = Date.parse(`${a.date}T00:00:00Z`);
-    return Number.isFinite(t) && t >= ab && a.durationMin > 0;
+    return Number.isFinite(t) && t >= ab && a.durationMin > 0 && zaehltZumUmfang(a);
   });
 
   const eimer = new Map<string, RealitaetsAktivitaet[]>();
@@ -184,13 +191,12 @@ export function berechneTrainingsRealitaet(
     minutenProWoche: Math.round((minuten / REALITAET_TAGE) * 7),
     laengsteEinheitMin: relevant.length ? Math.max(...relevant.map((a) => a.durationMin)) : 0,
     gruppen,
-    // Abschnitt 2 verlangt "verfuegbare Hardware (Powermeter ja/nein)". Statt
-    // eines neuen Feldes, das jemand pflegen muesste, wird es ABGELEITET: ein
-    // gesetzter FTP-Wert IST der Beleg fuer einen Radleistungsmesser, ein
-    // Stryd-CP der fuer einen Laufleistungsmesser. Ein Feld, das dasselbe noch
-    // einmal behauptet, koennte der Wahrheit widersprechen.
+    // Abschnitt 2 verlangt "verfuegbare Hardware (Powermeter ja/nein)". Bis zum
+    // 23.12.2026 galt eine gesetzte FTP als Beleg — Garmin und Apple schaetzen sie
+    // aber auch ohne Leistungsmesser. Jetzt entscheiden seine Angabe und die
+    // Aufzeichnungen (lib/messbar.ts); nur wo beides schweigt, zaehlt die FTP.
     hardware: {
-      radPowermeter: Boolean(ps?.ftpWatts && ps.ftpWatts > 0),
+      radPowermeter: messLage(ps, aktivitaeten, heuteIso).radWatt ?? Boolean(ps?.ftpWatts && ps.ftpWatts > 0),
       laufLeistung: Boolean(ps?.strydCpWatts && ps.strydCpWatts > 0),
     },
   };
@@ -293,8 +299,8 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage
     // 63 % darueber und galt nach dem Satz davor als "falsch" (Analyse 15.11.2026).
     `Die Median-Dauer gilt fuer die gewoehnlichen Einheiten, NICHT fuer die lange Einheit der Woche (Longrun, langer Ride): die richtet sich nach der laengsten ihrer Zeile ("laengste") und waechst von dort hoechstens um 10 %. Dass sie deutlich laenger ist als der Median, ist ihr Zweck.`,
     // Keine zweite Zahl neben dem Wochenumfang (lib/wochenumfang.ts): der Schnitt hier laeuft
-    // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber die vier ganzen
-    // Wochen mit Aufzeichnung — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
+    // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber seine letzten
+    // normalen Wochen — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
     // Auftrag (Pruefer-Befund 16.11.2026).
     `Das Wochenvolumen knuepft an das an, was der Athlet wirklich trainiert (der gerechnete Wochenumfang nennt Schnitt und Grenze je Woche), nicht an eine Standard-Einstiegswoche.`,
   );

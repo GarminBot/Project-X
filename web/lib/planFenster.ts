@@ -14,7 +14,7 @@
 // Rein: kein Datenbankzugriff, keine Uhr ausser der uebergebenen. Datumswerte sind
 // Zuercher Kalendertage, wie ueberall in der Planung (todayIsoZurich).
 
-import { ortszeitZuDate, shiftIsoDate, wochenMontag, zonenTeile } from "./time";
+import { ortszeitZuDate, shiftIsoDate, wochenMontag, zonenTeile, zurichDayKey } from "./time";
 
 const ZONE = "Europe/Zurich";
 
@@ -92,6 +92,28 @@ export function fensterLaenge(f: PlanFenster): number {
 /** Alle Tage des Fensters, aufsteigend. */
 export function fensterTage(f: PlanFenster): string[] {
   return Array.from({ length: fensterLaenge(f) }, (_, i) => shiftIsoDate(f.von, i));
+}
+
+/**
+ * Wann zuletzt geplant wurde: der ganze Plan (planLastRegeneratedAt) oder nur eine Woche
+ * (planUmgeplantAm, lib/umplanungAblauf.ts), was spaeter war.
+ *
+ * Fuer die Anlaesse, die eine Umplanung bearbeitet, und fuer «zuletzt aktualisiert». Alles andere haengt
+ * am Neuaufbau allein: bis wohin genau geplant ist, der Makro-Ausblick, ob ein neues Rennen im Plan steht.
+ */
+export function zuletztGeplantAm(p: { planLastRegeneratedAt?: Date | null; planUmgeplantAm?: Date | null }): Date | null {
+  const ganz = p.planLastRegeneratedAt ?? null;
+  const woche = p.planUmgeplantAm ?? null;
+  return ganz && woche ? (woche.getTime() > ganz.getTime() ? woche : ganz) : (ganz ?? woche);
+}
+
+/**
+ * Ist an diesem Tag oder danach geplant worden? In Zuercher Kalendertagen: der Planlauf um 00:01 Uhr
+ * liegt nach der Weltzeit noch am Vortag. Gegen deren Mitternacht gehalten galt sein Plan als der von
+ * gestern, und derselbe Ausfall und dieselbe Trainingspause loesten noch einmal aus (27.12.2026).
+ */
+export function geplantAbTag(geplantAm: Date | null | undefined, tag: string): boolean {
+  return geplantAm != null && zurichDayKey(geplantAm) >= tag;
 }
 
 /**

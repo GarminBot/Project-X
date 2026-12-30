@@ -33,6 +33,7 @@ import {
   merkeZielErfolg,
   merkeZielFehler,
   vergisseErschoepfteWaisen,
+  verwaiseZiele,
   ZIEL_MAX_VERSUCHE,
   zielWaisen,
 } from "./zielSpeicher";
@@ -88,7 +89,7 @@ export type ZielAdapter<Z = unknown> = {
 
 export type ZielErgebnis =
   | { ok: true; verluste: Verlust[] }
-  | { ok: false; error: string; gedrosselt?: boolean };
+  | { ok: false; error: string; gedrosselt?: boolean; nichtsFuerDieUhr?: true };
 
 /**
  * Eine Einheit auf ein Ziel bringen. Der Zugang ist schon geholt — bei einem
@@ -111,6 +112,11 @@ export async function pushZeileAufZiel<Z>(
   const zeilenId = anspruch.zeile.id;
 
   const struktur = await beschaffeStruktur(userId, zeile);
+  if (!struktur.ok && struktur.nichtsFuerDieUhr) {
+    // Kein Fehlschlag: an diesem Renntag gehoert nichts dorthin. Was von frueher liegt, raeumt der naechste Lauf ab.
+    await (alt ? verwaiseZiele(zeile.id) : loescheZielZeile(zeilenId));
+    return { ok: false, error: struktur.error, nichtsFuerDieUhr: true };
+  }
   if (!struktur.ok) {
     await merkeZielFehler(zeilenId, struktur.error, alt ?? undefined);
     return { ok: false, error: struktur.error };
@@ -128,7 +134,8 @@ export async function pushZeileAufZiel<Z>(
   const wirksameSchwellen = schwellen ?? struktur.schwellen;
   const res = await adapter.schreibe(
     zugang,
-    { zeile, plan: ab.plan, verluste: ab.verluste, schwellen: wirksameSchwellen },
+    // Am Renntag heisst es dort, was es ist: «Einlaufen: …» (lib/renntag.ts).
+    { zeile: { ...zeile, title: ab.plan.titel ?? zeile.title }, plan: ab.plan, verluste: ab.verluste, schwellen: wirksameSchwellen },
     alt,
   );
   if (!res.ok) {
@@ -195,6 +202,7 @@ export async function pushOffeneEinheiten<Z>(
       erg.gesetzt += 1;
       continue;
     }
+    if (r.nichtsFuerDieUhr) continue;
     erg.fehler += 1;
     if (r.gedrosselt) {
       // Weitermachen hiesse, gegen eine laufende Sperre zu haemmern.

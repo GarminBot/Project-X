@@ -34,13 +34,13 @@ export function einrichtungHinweis(): string {
   return "Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten.\n\nDanach schreibe ich dir hier.\n\n[[link: Einrichtung öffnen | /einrichten]]";
 }
 import {
+  addCoachMessage,
   addMemoryEntry,
   beanspruecheUpdate,
   getAthleteProfile,
   getUserIdByExternalId,
   gibUpdateFrei,
   hatNachrichtNach,
-  updateActivityFeedback,
 } from "./repo";
 import { aboPauseAntwort } from "./budget";
 import { chatBefehleNachVerknuepfen } from "./telegramProfil";
@@ -48,12 +48,16 @@ import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { bildTyp } from "./bildTyp";
+import { fotoNachricht, portionsHinweis } from "./fotoHinweis";
+import { bewerteEinheit, rueckfrageMitSkala } from "./rpeAblauf";
 import {
   aboBestaetigungsTasten,
   leseTastenDaten,
-  morgenFertig,
   morgenFrage,
+  morgenNotiert,
   morgenTasten,
+  nachfrageTasten,
+  nachfrageText,
   nachWahl,
   ohneAntworten,
   tastenText,
@@ -68,13 +72,14 @@ import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere } from "./transkription";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
+import { durchsVorliebenTor } from "./gespraechsStand";
 import { anbieterFetch } from "./anbieterFetch";
 
 /**
  * Welcher Bot spricht: der des Coachs (TELEGRAM_BOT_TOKEN) oder der eigene
- * der Marketing-Zentrale (MARKETING_TELEGRAM_BOT_TOKEN). WELCHER fuer das
- * Marketing gilt, entscheidet nur lib/marketing/telegramBot.ts (marketingBot);
- * hier steht bloss, welcher Schluessel zu welchem Bot gehoert.
+ * fuer Freigaben an den Betreiber (MARKETING_TELEGRAM_BOT_TOKEN). WELCHER fuer
+ * eine Freigabe gilt, entscheidet nur lib/marketing/telegramBot.ts
+ * (marketingBot); hier steht bloss, welcher Schluessel zu welchem Bot gehoert.
  */
 export type TelegramBot = "coach" | "marketing";
 
@@ -173,7 +178,7 @@ async function tg(method: string, params?: Record<string, unknown>, bot: Telegra
 }
 
 /**
- * Ein roher Bot-Aufruf fuer die Marketing-Zentrale (lib/marketing/freigabeTelegram.ts,
+ * Ein roher Bot-Aufruf fuer Freigaben an den Betreiber (lib/marketing/freigabeTelegram.ts,
  * lib/marketing/telegramBotAblauf.ts): Freigaben mit eigenen Knoepfen senden,
  * nach der Entscheidung umschreiben, den eigenen Bot verbinden.
  * Bewusst NICHT ueber sendMessage — deren Marker-Logik gehoert zum Coach,
@@ -189,7 +194,6 @@ export async function telegramAufruf(
     | "editMessageCaption"
     | "editMessageReplyMarkup"
     | "sendPhoto"
-    | "sendMediaGroup"
     | "answerCallbackQuery"
     | "getMe"
     | "getWebhookInfo"
@@ -496,14 +500,8 @@ export type TgUpdate = {
     voice?: { file_id: string; duration: number; mime_type?: string; file_size?: number };
     /** Eine Audiodatei (Player-Darstellung), z.B. ein weitergeleitetes Memo. */
     audio?: { file_id: string; duration: number; mime_type?: string; file_size?: number; file_name?: string };
-    /** Nummer dieser Nachricht im Chat — Telegram setzt sie immer; hier fuer die Antwort darauf. */
+    /** Nummer dieser Nachricht im Chat — Telegram setzt sie immer. */
     message_id?: number;
-    /**
-     * Die Nachricht, auf die geantwortet wird („Antworten“ im Telegram-Menue).
-     * Ist sie eine Freigabe der Marketing-Zentrale, heisst die Antwort „Ändern“
-     * (seit dem 01.11.2026, lib/marketing/telegramBotAblauf.ts marketingAntwort).
-     */
-    reply_to_message?: { message_id: number };
   };
   /**
    * Ein Tipp auf einen Knopf unter einer unserer Nachrichten (seit dem
@@ -577,30 +575,13 @@ async function mitTippanzeige<T>(chatId: number, arbeit: () => Promise<T>): Prom
   }
 }
 
-/**
- * Was der Coach zu einem Foto aus dem Messenger mitbekommt — die Bildunterschrift
- * und das Referenzmass. Geteilt mit WhatsApp (lib/whatsapp.ts), damit beide
- * Kanaele dem Coach dasselbe sagen.
- *
- * Das Referenzmass wandert als Hinweis in die Nachricht statt in einen eigenen
- * Zustandsautomaten: fehlt es und geht es um Essen, fragt der Coach von sich
- * aus nach der Portionsgrösse — das ist natürlicher als eine feste Rückfrage
- * vor jeder ersten Analyse.
- */
-export function fotoNachrichtFuerCoach(caption: string, indexFingerCm: number | null | undefined): string {
-  const hint =
-    indexFingerCm != null
-      ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${indexFingerCm} cm lang.)`
-      : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
-  return `${caption || "(Foto ohne Text geschickt)"}${hint}`;
-}
-
 async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string, typ: TgBildTyp = "image/jpeg") {
   try {
     const { data } = await downloadTelegramFile(fileId, typ);
     const profile = await getAthleteProfile(userId);
     const reply = await mitTippanzeige(chatId, () =>
-      askCoach(userId, fotoNachrichtFuerCoach(caption, profile.indexFingerCm), [{ data, mediaType: typ }]),
+      // Das Referenzmass getrennt von der Nachricht: gespeichert wird nur, was er schrieb (lib/fotoHinweis.ts).
+      askCoach(userId, fotoNachricht(caption), [{ data, mediaType: typ }], portionsHinweis(profile.indexFingerCm)),
     );
     await sendMessage(chatId, reply);
   } catch (err) {
@@ -665,7 +646,7 @@ async function handleDocument(
         const { data } = await downloadTelegramFile(doc.file_id, "application/pdf");
         const roh = Buffer.from(data, "base64").toString("utf8");
         const ergebnis = await verarbeiteGpxAnhang(userId, name, roh, caption);
-        await sendMessage(chatId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+        await sendMessage(chatId, await durchsVorliebenTor(userId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text));
       });
     } catch (err) {
       console.error(`Telegram-GPX: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
@@ -707,7 +688,7 @@ ${ergebnis.summary}`, `pdf:${name}`);
       // Die Bestaetigung geht ZUERST und als eigene Nachricht — sie haengt
       // damit an nichts, was beim folgenden Coach-Aufruf noch schiefgehen
       // kann. Genau daran ist es im Web gescheitert (siehe route.ts).
-      await sendMessage(chatId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      await sendMessage(chatId, await durchsVorliebenTor(userId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`));
       const reply = await askCoach(
         userId,
         caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`,
@@ -827,13 +808,10 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     return;
   }
   if (daten.art === "marketing") {
-    // Freigaben der Marketing-Zentrale: NUR ein Admin entscheidet. Ein Knopf
-    // aus einer weitergeleiteten Nachricht in einem fremden Chat bewirkt nichts.
-    // Dieselbe Regel wie im eigenen Marketing-Bot (marketingKnopf) — hier
-    // landen die Knoepfe alter Nachrichten und die des Ersatzwegs.
-    const { marketingKnopf } = await import("./marketing/telegramBotAblauf");
-    const r = await marketingKnopf(chatId, daten.aktionId, daten.entscheid);
-    await quittiere(r.kurz.slice(0, 190));
+    // Ein Knopf unter einer alten Freigabe des Marketing-Teams, das seit dem
+    // 28.12.2026 ausserhalb der App laeuft: er entscheidet nichts mehr.
+    const { ALTE_FREIGABE } = await import("./marketing/telegramBotAblauf");
+    await quittiere(ALTE_FREIGABE);
     return;
   }
   if (daten.art === "bewertung") {
@@ -880,41 +858,54 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     return;
   }
 
-  if (daten.art === "morgen") {
+  if (daten.art === "morgen" || daten.art === "morgenAntwort") {
     // Die Morgen-Karte: das eben getippte Item speichern, dann die Nachricht
-    // zum naechsten Schritt umschreiben — nach dem vierten zum Haken.
-    const schritt = daten.werte.length - 1;
+    // zum naechsten Schritt umschreiben — nach dem vierten zur Rueckfrage, wenn
+    // eine Zahl nicht zum Rest passt (R-130), sonst zum Haken.
+    const antwort = daten.art === "morgenAntwort";
+    const feld = antwort ? daten.feld : MORGEN_KARTE[daten.werte.length - 1].schluessel;
+    const wert = antwort ? daten.wert : daten.werte[daten.werte.length - 1];
     // Heute und die zwei Tage davor — ein Morgen von letzter Woche ist vorbei.
     if (!morgenKarteOffen(daten.datum, todayIsoIn(stand?.timezone))) {
       await quittiere("Dieser Morgen ist vorbei.");
       await knoepfeNeu({ inline_keyboard: [] });
       return;
     }
-    const r = await speichereMorgenItem(userId, daten.datum, MORGEN_KARTE[schritt].schluessel, daten.werte[schritt]);
+    const r = await speichereMorgenItem(userId, daten.datum, feld, wert, antwort);
     if (!r.ok) {
       await quittiere(r.fehler.slice(0, 190));
       return;
     }
-    await quittiere(`${MORGEN_KARTE[schritt].name}: ${daten.werte[schritt]}`);
-    const fertig = daten.werte.length >= MORGEN_KARTE.length;
+    await quittiere(`${MORGEN_KARTE.find((k) => k.schluessel === feld)?.name}: ${wert}`);
+    const weiter = daten.art === "morgen" && daten.werte.length < MORGEN_KARTE.length ? daten.werte : null;
+    const offen = r.stand.nachfrage?.[0];
     await tg("editMessageText", {
       chat_id: chatId,
       message_id: nachricht.message_id,
-      ...(fertig
-        ? { text: morgenFertig(daten.werte), reply_markup: { inline_keyboard: [] } }
-        : { text: zuTelegramHtml(morgenFrage(daten.werte)), parse_mode: "HTML", reply_markup: morgenTasten(daten.datum, daten.werte) }),
+      ...(weiter
+        ? { text: zuTelegramHtml(morgenFrage(weiter)), parse_mode: "HTML", reply_markup: morgenTasten(daten.datum, weiter) }
+        : offen
+          ? { text: nachfrageText(offen), reply_markup: nachfrageTasten(daten.datum, offen) }
+          : { text: morgenNotiert(r.stand), reply_markup: { inline_keyboard: [] } }),
     }).catch((err) => console.warn("Telegram: Morgen-Karte liess sich nicht weiterschalten:", err instanceof Error ? err.message : err));
     return;
   }
 
   if (daten.art === "rpe") {
     // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.
-    if (!(await updateActivityFeedback(userId, daten.activityId, { rpe: daten.wert }))) {
+    const { ok, rueckfrage } = await bewerteEinheit(userId, daten.activityId, daten.wert, "knopf");
+    if (!ok) {
       await quittiere("Diese Einheit gibt es nicht mehr.");
       return;
     }
     await quittiere(`Notiert: ${daten.wert}/10`);
     await knoepfeNeu(nachWahl(nachricht.reply_markup, "rpe", rpeBestaetigung(daten.wert)));
+    // Passt die Zahl nicht zum Puls, fragt EINE Nachricht nach, mit derselben Skala (R-130).
+    if (rueckfrage) {
+      const frage = rueckfrageMitSkala(rueckfrage, daten.activityId);
+      await addCoachMessage(userId, "assistant", frage);
+      await sendMessage(chatId, frage);
+    }
     return;
   }
 
@@ -1076,27 +1067,6 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
     await linkAndReply(chatId, code);
     return;
-  }
-
-  // Eine Antwort auf eine Freigabe der Marketing-Zentrale, die ueber DIESEN Bot
-  // kam (alte Nachrichten, Ersatzweg bei 403): sie ist „Ändern“ mit ihrem Text
-  // und geht an die Rolle, nicht an den Coach — dieselbe Regel wie im
-  // Marketing-Bot (marketingAntwort). Jede andere Antwort geht wie immer an
-  // den Coach, auch wenn die Pruefung scheitert.
-  if (text && !text.startsWith("/") && msg.reply_to_message?.message_id) {
-    const { marketingAntwort } = await import("./marketing/telegramBotAblauf");
-    const r = await marketingAntwort(chatId, msg.reply_to_message.message_id, text, "coach").catch((err) => {
-      console.warn("[Telegram] Antwort auf eine Freigabe nicht geprüft:", ohneTelegramSchluessel(err instanceof Error ? err.message : String(err)));
-      return null;
-    });
-    if (r) {
-      await telegramAufruf(
-        "sendMessage",
-        { chat_id: chatId, text: r.kurz, ...(msg.message_id ? { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } } : {}) },
-        "coach",
-      );
-      return;
-    }
   }
 
   const userId = await getUserIdByExternalId("telegram", String(chatId));

@@ -9,7 +9,8 @@
 // werden. Einzige Abhängigkeit ist lib/sourcePriority.ts, das selbst keine hat.
 
 import { MANUAL_SOURCE, sortiereNachQuelle } from "./sourcePriority";
-import type { MorgenCheck } from "@/db/schema";
+import { nachtMeldungGilt, ohneNachtwerte } from "./nachtLage";
+import type { MorgenCheck, NachtMeldung } from "@/db/schema";
 
 /** Die Felder, die pro Tag einzeln aus einer anderen Quelle stammen können. */
 export type HealthFeld =
@@ -199,6 +200,16 @@ export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFe
 }
 
 /**
+ * Traegt mehr als eine Quelle den Tag, gilt die genaueste Angabe: eine Staerke
+ * vor "unbekannt" vor "keine". Garmin nennt nur den Tag, an dem die Periode
+ * begann, und stuende sonst vor der Staerke, die sie anderswo eingetragen hat.
+ */
+export function genauererFluss(a: string | null | undefined, b: string | null | undefined): string | null {
+  const rang = (f: string | null | undefined) => (f == null ? 0 : f === "keine" ? 1 : f === "unbekannt" ? 2 : 3);
+  return (rang(b) > rang(a) ? b : a) ?? null;
+}
+
+/**
  * Das Tagesdetail eines Tages aus allen Quellen.
  *
  * Grundlage ist das Detail des führenden GERÄTS, nicht der ersten Zeile der
@@ -209,7 +220,8 @@ export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFe
  * Die Symptome werden VEREINIGT, je Name die höchste Stufe: sonst sähe die
  * Sperre (lib/krankheit.ts) entweder den gemeldeten Husten oder Apples
  * Fieber, nie beides. Fehlende Felder der Grundlage füllt die nächste Zeile
- * der Kette auf. Mit nur einer Quelle bleibt alles, wie es war.
+ * der Kette auf — so kommt auch die Entwarnung (symptomfrei, arztAbgeklaert) mit,
+ * die nur in der manuellen Zeile steht. Mit nur einer Quelle bleibt alles, wie es war.
  */
 export function tagesDetailAus<T extends GesundheitsZeile>(
   zeilen: T[],
@@ -237,6 +249,24 @@ export function tagesDetailAus<T extends GesundheitsZeile>(
   }
   if (Object.keys(symptome).length > 0) detail.symptome = symptome;
   return { zeile: grundlage, detail };
+}
+
+/**
+ * Die Zeilen eines Tages ohne die Nacht der Geraete, solange die Meldung des Athleten gilt («Uhr
+ * nicht getragen», lib/nachtMeldung.ts). Hier und nicht bei den Lesern: so nennt an diesem Tag kein
+ * einziger Schreiber einen Wert der Nacht (R-143, F-07). Was er selbst genannt hat, bleibt.
+ */
+export function ohneGemeldeteNacht<T extends GesundheitsZeile>(zeilen: T[]): T[] {
+  const meldung = zeilen.find((r) => r.source === MANUAL_SOURCE)?.tagesDetail?.nachtMeldung as NachtMeldung | undefined;
+  if (!meldung) return zeilen;
+  const geraete = zeilen.filter((r) => r.source !== MANUAL_SOURCE);
+  const gilt = nachtMeldungGilt(meldung, {
+    sleepHours: ersteMit(geraete, "sleepHours")?.sleepHours,
+    sleepEndAt: ersteMit(geraete, "sleepEndAt")?.sleepEndAt,
+  });
+  if (gilt) return zeilen.map((r) => (r.source === MANUAL_SOURCE ? r : ohneNachtwerte(r)));
+  // Neue Daten sind da: die Meldung ist erledigt und darf auch in keinem Text mehr stehen.
+  return zeilen.map((r) => (r.source === MANUAL_SOURCE ? { ...r, tagesDetail: { ...r.tagesDetail, nachtMeldung: undefined } } : r));
 }
 
 function herkunftVon(
@@ -296,7 +326,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
 
   const tage: HealthTag<T>[] = [];
   for (const datum of datumsListe) {
-    const zeilen = sortiereNachQuelle(proDatum.get(datum)!, (r) => r.source, kette);
+    const zeilen = ohneGemeldeteNacht(sortiereNachQuelle(proDatum.get(datum)!, (r) => r.source, kette));
     // Die Leitzeile ist das führende GERÄT des Tages — sie liefert die
     // übrigen Spalten (id, userId …) und beschriftet die Zeile. Nur wenn es
     // gar kein Gerät gibt, führt die manuelle Zeile; sonst würde ein
@@ -316,7 +346,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const exRow = ersteMit(zeilen, "exerciseMin");
     const fettRow = ersteMit(zeilen, "bodyFatPct");
     const { zeile: detailRow, detail: tagesDetail } = tagesDetailAus(zeilen);
-    const flussRow = ersteMit(zeilen, "menstrualFlow");
+    const fluss = zeilen.reduce<string | null>((bisher, z) => genauererFluss(bisher, z.menstrualFlow), null);
     const morgenRow = ersteMit(zeilen, "morgenCheck");
     // Die Phasen kommen aus der MESSUNG — auch dann, wenn für die DAUER eine
     // von Hand getippte Angabe gewonnen hat.
@@ -368,7 +398,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       exerciseMin: exRow?.exerciseMin ?? null,
       bodyFatPct: fettRow?.bodyFatPct ?? null,
       tagesDetail,
-      menstrualFlow: flussRow?.menstrualFlow ?? null,
+      menstrualFlow: fluss,
       morgenCheck: morgenRow?.morgenCheck ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),

@@ -6,8 +6,9 @@
 // dabei fuer die GANZE Anwendung, nicht pro Athlet (siehe StravaLimitError in
 // lib/strava.ts): ein 429 heisst "alle warten bis zum naechsten Fenster".
 //
-// Der Webhook meldet jede neue Einheit sofort, der Cron laeuft alle 10
-// Minuten — nach dem Erst-Sync reicht ein schmales Fenster.
+// Seit dem 23.12.2026 holt Strava gar kein tiefes Fenster mehr: die Einheiten
+// bleiben sieben Tage (lib/stravaGrenze.ts). Die Unterscheidung brauchen
+// WHOOP und Suunto weiter.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -42,7 +43,7 @@ test("hasActivitiesFromSource unterscheidet Erst-Sync von Folge-Sync", async (t)
       {
         externalId: `s-${randomUUID()}`,
         source: "Strava",
-        date: "2026-08-20",
+        date: new Date().toISOString().slice(0, 10), // frisch: alte Strava-Zeilen loescht der Takt
         title: "Lauf am Morgen",
         type: "Laufen",
         durationMin: 45,
@@ -78,27 +79,17 @@ test("hasActivitiesFromSource unterscheidet Erst-Sync von Folge-Sync", async (t)
 
 test("der Sync-Code nutzt die Unterscheidung", async (t) => {
   const s = readFileSync(new URL("../lib/sync.ts", import.meta.url), "utf8");
-  const i = s.indexOf("const afterUnix");
-  assert.ok(i > 0, "Strava-Rueckblick nicht gefunden");
-  const umgebung = s.slice(Math.max(0, i - 1200), i + 300);
+  const start = s.indexOf("export async function syncStravaForUser");
+  assert.ok(start > 0, "syncStravaForUser nicht gefunden");
+  const strava = s.slice(start, s.indexOf("\n}\n", start));
 
-  await t.test("Erst-Sync tief, der einmalige Hoehenmeter-Nachtrag tief, danach schmal", () => {
-    assert.match(umgebung, /hasActivitiesFromSource\(userId, "Strava"\)/);
-    // Seit 23.09.2026 (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 1) geht auch
-    // der einmalige Nachtrag der Hoehenmeter tief — aber nur, solange der
-    // Vermerk fehlt. Das Verhalten selbst (90 Tage, dann 14) prueft
-    // tests/hoehenmeter.test.mjs ueber den echten Sync-Pfad.
-    // Seit dem 17.11.2026 ebenso der einmalige Nachtrag der Gesamtzeit (activities.gesamt_min).
-    assert.match(umgebung, /erstSync \|\| hoehenmeterNachtrag \|\| gesamtzeitNachtrag \? STRAVA_SYNC_LOOKBACK_DAYS : 14/);
-    assert.match(umgebung, /meta\?\.hoehenmeterNachtrag/);
-    assert.match(umgebung, /meta\?\.gesamtzeitNachtrag/);
-  });
-
-  await t.test("die Quellen-Zeichenkette passt zu der, die geschrieben wird", () => {
-    // Ein Tippfehler hier waere unsichtbar: hasActivitiesFromSource faende
-    // nie etwas, und der tiefe Rueckblick bliebe fuer immer aktiv.
-    const strava = readFileSync(new URL("../lib/strava.ts", import.meta.url), "utf8");
-    assert.match(strava, /source: "Strava" as const/);
+  await t.test("Strava holt immer nur das Fenster, das wir behalten duerfen (Policy 6.2)", () => {
+    // Bis zum 23.12.2026: beim ersten Mal 90 Tage, danach 14. Seither bleiben
+    // Strava-Einheiten sieben Tage (lib/stravaGrenze.ts) — mehr zu holen hiesse,
+    // Daten zu holen, die wir gleich wieder loeschen.
+    assert.match(strava, /- \(STRAVA_TAGE \+ 2\) \* 86_400/);
+    assert.match(strava, /filter\(\(i\) => i\.date >= ab\)/, "aeltere Einheiten werden gespeichert");
+    assert.doesNotMatch(strava, /hasActivitiesFromSource|ERST_SYNC_TAGE/);
   });
 
   await t.test("Regression: WHOOP und Suunto haben ihre Unterscheidung noch", () => {

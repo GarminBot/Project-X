@@ -36,7 +36,9 @@
 // Rein, ohne Datenbank: der Aufrufer laedt Plan und Aktivitaeten.
 
 import { KURZAUFZEICHNUNG_MIN, mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
+import { istLastfreiTitel } from "./lastfrei";
 import { comparePlanToActual, REST_TITLE } from "./plan";
+import { nurDrumherum } from "./renntagAufzeichnung";
 
 /** Eine geplante Einheit, wie sie ladePlanSicht liefert (PlanDay) — nur, was hier zaehlt. */
 export type StandEinheit = {
@@ -73,7 +75,7 @@ export type EinheitStand = {
   status: EinheitStatus;
   /** Woher der Status kommt: seine Rueckmeldung oder eine Aufzeichnung. */
   quelle: "athlet" | "aufzeichnung" | null;
-  /** Was dazu aufgezeichnet ist ("Morning Run 9.8 km, 52 Min"). */
+  /** Was dazu aufgezeichnet ist ("Morning Run 9.8 km, 52 Min"). Bei einem offenen Rennen: nur das Aufwaermen. */
   aufgezeichnet: string | null;
   /** Sein Grund zur Rueckmeldung ("nach 20 Minuten abgebrochen"). */
   notiz: string | null;
@@ -154,23 +156,39 @@ export function tagesStand(p: { datum: string; plan: readonly StandEinheit[]; ak
     if (istRuhe(u)) return { einheit: u, status: "ruhetag", quelle: null, aufgezeichnet: null, notiz: null };
     if (r?.outcome === "gemacht") return { einheit: u, status: "erledigt", quelle: "aufzeichnung", aufgezeichnet, notiz: null };
     if (r?.outcome === "teilweise") return { einheit: u, status: "unklar", quelle: "aufzeichnung", aufgezeichnet, notiz: null };
-    return { einheit: u, status: "offen", quelle: null, aufgezeichnet: null, notiz: null };
+    const drumherum = amTag.filter((a) => nurDrumherum(u, a)).map(aufzeichnungKurz);
+    return { einheit: u, status: "offen", quelle: null, aufgezeichnet: drumherum.join(" + ") || null, notiz: null };
   });
 
   // Welche Aufzeichnung erfuellt KEINE geplante Einheit? Dieselbe Frage wie
   // "Ersatz statt Zusatz" in lib/bedarfTraining.ts: jede Aktivitaet einzeln
   // gegen den Plan ohne Rueckmeldungen — sonst beanspruchte eine als
   // "erledigt" gemeldete Einheit jede Aufzeichnung des Tages fuer sich.
+  // Das Einlaufen ist nicht das Rennen, gehoert aber dazu (R-155).
   const ohneRueckmeldung = geplant.filter((u) => !istRuhe(u)).map((u) => zumAbgleich(u, false));
   const ohneZuordnung =
     ohneRueckmeldung.length === 0
       ? amTag
       : amTag.filter((a) => {
+          if (geplant.some((u) => nurDrumherum(u, a))) return false;
           const einzeln = comparePlanToActual(ohneRueckmeldung, [aktivitaetZumAbgleich(a)]);
           return !einzeln.some((x) => x.outcome === "gemacht" || x.outcome === "teilweise");
         });
 
   return { einheiten, ohneZuordnung };
+}
+
+/**
+ * Steht an diesem Tag noch Training an? Dehnen und andere lastfreie Einheiten zaehlen nicht. Ohne eine
+ * Planzeile null: dann laesst es sich nicht sagen.
+ *
+ * Anlass (26.12.2026): Eine Nacht kam um 18 Uhr an, die Krafteinheit war gemacht und besprochen, und der
+ * naechste Satz hiess «Dein Training für heute bleibt, wie es ist».
+ */
+export function nochTraining(p: { datum: string; plan: readonly StandEinheit[]; aktivitaeten: readonly StandAktivitaet[] }): boolean | null {
+  const { einheiten } = tagesStand(p);
+  if (einheiten.length === 0) return null;
+  return einheiten.some((e) => (e.status === "offen" || e.status === "unklar") && !istLastfreiTitel(e.einheit.title));
 }
 
 /** Die Aufzeichnung kurz: "Morning Run 9.8 km, 52 Min" — wie actual in comparePlanToActual. */
@@ -197,7 +215,7 @@ export function standAnhang(s: EinheitStand): string {
     case "unklar":
       return ` → UNKLAR, ob erledigt: ${s.aufgezeichnet ?? "eine Aufzeichnung ohne Startzeit"}`;
     case "offen":
-      return " → noch keine Aufzeichnung";
+      return s.aufgezeichnet ? ` → noch keine Aufzeichnung davon, erst vom Aufwärmen: ${s.aufgezeichnet}` : " → noch keine Aufzeichnung";
     default:
       return "";
   }

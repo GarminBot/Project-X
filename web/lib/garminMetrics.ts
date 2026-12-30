@@ -19,11 +19,13 @@
 // Feldnamen-Kandidaten statt ueber ein starres Schema; genau daran sind Schlaf
 // und HRV monatelang gescheitert (Session 16).
 
-import { paceIstPlausibel } from "./thresholds";
-import type { PerformanceSettings } from "@/db/schema";
+import { paceIstPlausibel, type SchwellenFeld } from "./thresholds";
+import { schwellenText, springtZuWeit } from "./schwellenPruefung";
+import type { PerformanceSettings, SchwelleOffen } from "@/db/schema";
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
+import { uhrTagKurz, type GarminTag, type GarminTagVerlauf } from "./garminTag";
 import { RHR_DEVICE } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
 import { disziplinReihenfolge, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
@@ -128,9 +130,9 @@ export type GarminSnapshot = {
   vo2maxCycling: number | null;
   /**
    * NICHT von Garmin: das Datum des juengsten Laufs in UNSEREN Aktivitaeten
-   * (repo.getLetzterLauf), beim Sync dazugeschrieben. Nur fuer den Hinweis
-   * neben der Lauf-VO2max (vo2maxLaufHinweis). undefined = nicht ermittelt
-   * (aeltere Zeile oder Abruf ohne Sync), null = es gibt keinen Lauf.
+   * (repo.getLetzterLauf), beim Lesen dazugeschrieben (getLatestGarminSnapshot,
+   * lib/repo.ts). Nur fuer den Hinweis neben der Lauf-VO2max (vo2maxLaufHinweis).
+   * undefined = nicht ermittelt, null = es gibt keinen Lauf.
    */
   letzterLauf?: string | null;
   fitnessAge: number | null;
@@ -235,6 +237,16 @@ export type GarminSnapshot = {
    */
   hydrationMl: number | null;
   hydrationZielMl: number | null;
+  /** Aus der Waage neben dem Gewicht. Ausgeblendet wie das Gewicht (RF-12). */
+  muskelKg?: number | null;
+  knochenKg?: number | null;
+  wasserPct?: number | null;
+  /**
+   * Was die Uhr ueber den Tag sonst noch schickt, und der Tag in
+   * Viertelstunden (lib/garminTag.ts). Nur ueber die offizielle Verbindung.
+   */
+  tag?: GarminTag | null;
+  verlauf?: GarminTagVerlauf | null;
   /**
    * Der Wochenblock (lib/garminWeekly.ts): Schuh-Kilometer, Gewichtstrend,
    * Schritte, Stress-Wochen, Garmins Kalender, Ziele, Plaene, Geraete.
@@ -345,7 +357,7 @@ const WOCHENBLOCK_MIN_ABSTAND_MS = 12 * 60 * 60 * 1000;
  */
 const SNAPSHOT_FORCE_MIN_ALTER_MS = 5 * 60 * 1000;
 
-function leererSnapshot(date: string): GarminSnapshot {
+export function leererSnapshot(date: string): GarminSnapshot {
   return {
     date,
     vo2maxRunning: null,
@@ -588,7 +600,7 @@ function tagKurz(iso: string, bezugIso: string): string {
  * Rad-Zahl gleicht, und wann der letzte Lauf war. Gilt auf /analytics, dem
  * Dashboard und im Coach-Kontext; alle lesen ihn hier.
  *
- * `letzterLauf` kommt aus dem Schnappschuss (beim Sync gesetzt): undefined =
+ * `letzterLauf` setzt getLatestGarminSnapshot (lib/repo.ts) beim Lesen: undefined =
  * nicht ermittelt, dann nur der erste Teil; null = es gibt keinen Lauf.
  */
 export function vo2maxLaufHinweis(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling" | "date" | "letzterLauf"> | null | undefined): string | null {
@@ -1225,7 +1237,6 @@ export function renderGarminSnapshot(
   snap: GarminSnapshot | null,
   opts: {
     ohneTageszaehler?: boolean;
-    nurStabil?: boolean;
     /**
      * Die Folge der Sportarten des Athleten (lib/sportreihe.ts). Kommt Rad vor
      * Laufen, stehen VO2max Rad, die FTP und die Rad-Rekorde vorn und die
@@ -1259,29 +1270,9 @@ export function renderGarminSnapshot(
   if (snap.hillScore != null) leistung.push(`Hill ${snap.hillScore}`);
   if (leistung.length) zeilen.push(`- ${leistung.join(", ")}`);
 
-  const status: string[] = [];
-  if (snap.trainingStatus) status.push(`Trainingsstatus laut Garmin: ${snap.trainingStatus}`);
-  if (!opts.nurStabil) {
-    if (snap.acuteLoad != null) status.push(`akute Last ${Math.round(snap.acuteLoad)}`);
-    if (snap.loadRatio != null) status.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
-  }
-  if (status.length) zeilen.push(`- ${status.join(", ")}`);
-
-  // Readiness und Erholungszeit sind die einzigen Garmin-Werte, die sich im
-  // LAUF DES TAGES aendern — die Erholungszeit zaehlt sogar minuetlich herunter.
-  // Im gecachten Prefix waeren sie deshalb ein stiller Cache-Killer: der
-  // Schnappschuss wird alle 20 Minuten neu geholt, und schon "14.6 h" -> "14.3 h"
-  // entwertet den gesamten Prefix davor. Deshalb rendert der Chat sie nicht
-  // hier, sondern im fluechtigen <jetzt>-Block hinter allen Breakpoints
-  // (lib/coach.ts jetztBlock) — derselbe Grund, aus dem dort die Uhrzeit steht.
-  if (!opts.nurStabil) {
-    const readiness: string[] = [];
-    if (snap.readinessScore != null) {
-      readiness.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
-    }
-    if (snap.recoveryTimeHours != null) readiness.push(`Erholung noch ${snap.recoveryTimeHours} h`);
-    if (readiness.length) zeilen.push(`- ${readiness.join(", ")}`);
-  }
+  // Trainingsstatus, Readiness, Erholungszeit und Garmins Last stehen hier NICHT (R-142): das sind
+  // Urteile der Uhr ueber seine Erholung, und fuer Urteile zaehlt nur seine eigene, gerechnete
+  // (lib/readiness.ts). Der Coach bekommt sie, wenn der Athlet danach fragt (lib/uhrwerte.ts).
 
   const prognose = [
     ["5 km", snap.race5kSec],
@@ -1726,9 +1717,9 @@ function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
  * Werte bewusst selbst gepflegt oder vom Coach hat anpassen lassen, behaelt
  * sie (dieselbe Regel wie beim update_performance_settings-Werkzeug).
  */
-async function uebernehmeSchwellenwerte(
+export async function uebernehmeSchwellenwerte(
   userId: string,
-  snap: GarminSnapshot,
+  snap: Pick<GarminSnapshot, "ftpWatts" | "lactateThresholdHr" | "lactateThresholdPace">,
   aendereLeistungsschwellen: (userId: string, aendern: (alt: PerformanceSettings | null) => PerformanceSettings | null) => Promise<unknown>,
 ): Promise<void> {
   // ── UNTER DER SPERRE, AUS DEM STAND IM MOMENT DES SCHREIBENS ────────────
@@ -1753,7 +1744,8 @@ async function uebernehmeSchwellenwerte(
     const zuletztVonGarmin = (aktuell.__garmin as Record<string, number> | undefined) ?? {};
     const garminNeu: Record<string, number> = { ...zuletztVonGarmin };
 
-    const setze = (feld: string, wert: number | null) => {
+    let merkeOffen = false;
+    const setze = (feld: SchwellenFeld, wert: number | null) => {
       if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
       const jetzt = neu[feld];
       // Belegt UND nicht von uns aus Garmin uebernommen = der Athlet (oder der
@@ -1762,7 +1754,27 @@ async function uebernehmeSchwellenwerte(
         garminNeu[feld] = wert; // trotzdem mitschreiben, sonst waere der naechste Vergleich blind
         return;
       }
+      // Ein Sprung wird nicht still uebernommen (lib/schwellenPruefung.ts, 23.12.2026): der bisherige
+      // Wert gilt weiter, und der Coach fragt einmal nach. `garminNeu` bleibt dabei auf dem alten
+      // Stand — sonst gaelte der gespeicherte Wert beim naechsten Mal als von Hand gesetzt.
+      const offen = { ...((neu.__offen as Record<string, SchwelleOffen> | undefined) ?? {}) };
+      if (jetzt != null && springtZuWeit(feld, jetzt as number, wert)) {
+        const schon = offen[feld];
+        // Hat er den alten Wert bestaetigt oder ist die Frage schon gestellt, nicht noch einmal.
+        if (schon || (aktuell.__bestaetigt as Record<string, number> | undefined)?.[feld] === jetzt) return;
+        offen[feld] = { wert, vorwert: jetzt as number, seit: new Date().toISOString(), quelle: "garmin", grund: `Garmin meldet ${schwellenText(feld, wert)} statt ${schwellenText(feld, jetzt as number)}` };
+        neu.__offen = offen;
+        merkeOffen = true;
+        return;
+      }
       garminNeu[feld] = wert;
+      // Garmin liegt wieder nahe am geltenden Wert: seine eigene Frage hat sich erledigt.
+      if (offen[feld]?.quelle === "garmin") {
+        delete offen[feld];
+        if (Object.keys(offen).length > 0) neu.__offen = offen;
+        else delete neu.__offen;
+        merkeOffen = true;
+      }
       if (jetzt === wert) return;
       neu[feld] = wert;
       geaendert = true;
@@ -1771,7 +1783,7 @@ async function uebernehmeSchwellenwerte(
     setze("lthrRun", snap.lactateThresholdHr);
     setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
     const merkeGeaendert = JSON.stringify(garminNeu) !== JSON.stringify(zuletztVonGarmin);
-    if (!geaendert && !merkeGeaendert) return null; // nichts zu schreiben
+    if (!geaendert && !merkeGeaendert && !merkeOffen) return null; // nichts zu schreiben
     neu.__garmin = garminNeu;
     return neu as PerformanceSettings;
   });
@@ -1779,46 +1791,18 @@ async function uebernehmeSchwellenwerte(
 }
 
 /**
- * Die Garmin-Werte, die sich im Lauf des Tages aendern — fuer den fluechtigen
- * <jetzt>-Block hinter allen Cache-Breakpoints. Bewusst einzeilig: er wird bei
- * JEDER Nachricht ungecacht abgerechnet.
+ * Die Zaehler des Tages — fuer den fluechtigen <jetzt>-Block hinter allen
+ * Cache-Breakpoints. Bewusst einzeilig: er wird bei JEDER Nachricht ungecacht
+ * abgerechnet. Was die Uhr ueber seine Erholung urteilt, steht nicht dabei:
+ * das gibt es nur auf seine Frage (lib/uhrwerte.ts, R-142).
  */
 export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?: string } = {}): string {
   if (!snap) return "";
-  // ── IST DER STAND UEBERHAUPT VON HEUTE? ──────────────────────────────────
-  //
-  // Diese Funktion schrieb bedingungslos "Laut Garmin gerade:" — ohne jede
-  // Altersangabe. Die Schwesterfunktion renderGarminSnapshot hat die
-  // Datumsklammer seit jeher, die Oberflaeche auch; nur der Coach-Pfad hatte
-  // beides nicht. Und `getLatestGarminSnapshot` hat KEINE Untergrenze: bricht
-  // die Garmin-Sitzung oder greift ein Rate-Limit, bleibt die letzte Zeile
-  // stehen und wird weiterhin als "gerade" ausgegeben — der Fehler ist dann
-  // unbegrenzt gross UND unsichtbar.
-  //
-  // Ohne `opts.heute` verhaelt sich die Funktion wie bisher, damit kein
-  // Aufrufer still kippt.
+  // `getLatestGarminSnapshot` hat KEINE Untergrenze: bricht die Garmin-Sitzung
+  // oder greift ein Rate-Limit, bleibt die letzte Zeile stehen. Ohne
+  // `opts.heute` verhaelt sich die Funktion wie bisher, damit kein Aufrufer
+  // still kippt.
   const vonHeute = !opts.heute || snap.date === opts.heute;
-
-  const teile: string[] = [];
-  if (snap.readinessScore != null) {
-    teile.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
-  }
-  // Ein Countdown von gestern ist abgelaufen — weglassen ist hier besser als
-  // datieren, ein datierter Countdown verfuehrt trotzdem zum Rechnen.
-  if (vonHeute && snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
-  if (snap.acuteLoad != null) teile.push(`akute Last ${Math.round(snap.acuteLoad)}`);
-  if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
-  // Garmins EIGENE Begruendung zur Trainingsbereitschaft ("Dein Schlaf war
-  // kuerzer als ueblich..."). Sie stand bisher nur im Live-Werkzeug und auf
-  // /analytics — im Gespraech konnte der Coach den Readiness-Wert also nennen,
-  // aber nicht sagen, WORAN er liegt. Gehoert in den fluechtigen Teil: sie
-  // wechselt mit dem Score, also mehrmals taeglich. Gedeckelt, weil Garmin
-  // gelegentlich mehrere Saetze zurueckgibt und diese Zeile bei JEDER
-  // Nachricht ungecacht abgerechnet wird.
-  if (snap.readinessFeedback) {
-    const kurz = snap.readinessFeedback.trim().slice(0, 160);
-    teile.push(`Garmin dazu: ${kurz}`);
-  }
 
   // TAGESZAEHLER — gehoeren hierher und nicht in den gecachten Block.
   //
@@ -1841,15 +1825,10 @@ export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?:
   if (snap.averageStress != null && vonHeute) zaehler.push(`Stress ${snap.averageStress}`);
   const trinken = trinkmengeText(snap);
   if (trinken && vonHeute) zaehler.push(trinken);
+  if (vonHeute) zaehler.push(...uhrTagKurz(snap.tag));
   // ZWISCHENSTAND ausdruecklich benannt: ohne das liest ein Modell "80
   // Schritte" als abgeschlossenen Tag und schliesst auf einen Ruhetag,
   // obwohl es 09:00 Uhr ist.
-  if (zaehler.length) teile.push(`bisher heute (Zwischenstand) ${zaehler.join(", ")}`);
-
-  if (!teile.length) return "";
-  // Die Beschriftung sagt die Wahrheit, statt "gerade" zu behaupten.
-  return vonHeute
-    ? `Laut Garmin gerade: ${teile.join(", ")}`
-    : `Letzter Stand deiner Uhr (${snap.date}, NICHT von heute): ${teile.join(", ")}`;
+  return zaehler.length ? `Laut Garmin gerade: bisher heute (Zwischenstand) ${zaehler.join(", ")}` : "";
 }
 

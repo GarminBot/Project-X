@@ -141,7 +141,8 @@ test("Kontext: wo Kraft der Sport ist, gelten Folgetage und Wochenzahl nicht", {
 });
 
 test("Planlauf: zuerst der Abstand harter Tage — danach ist die Kraft davor wieder in Ordnung", { skip: !LOKAL }, async () => {
-  const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }] } });
+  // Montags keine harte Einheit: sonst wechselten die Intervalle dorthin, statt locker zu werden.
+  const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }], ausschluesse: [{ tag: "Mo", was: "intensitaet" }] } });
   // Di: Intervalle am Vortag des Matchli (weichen nach dem Abstand), Mo abends schwere Kraft.
   await zeile(id, MO, "kraft", SCHWER, { slot: "pm" });
   await zeile(id, DI, "hit", "VO2max-Intervalle", { slot: "am" });
@@ -178,7 +179,7 @@ test("Neuaufbau am Sonntagabend: die Zeilen von heute zaehlen fuer Montag (Pruef
   const tag = (date, sessionTyp, title, extra = {}) => ({ date, day: TAG[date], title, detail: "Text", watchEligible: true, watchSport: "running", slot: "ganztags", sessionTyp, durationMin: 60, arbeitMin: sessionTyp === "hit" ? 16 : null, ...extra });
   const sonntag = [{ date: HEUTE, title: "VO2max 5x4", detail: "", sessionTyp: "hit", arbeitMin: 16, durationMin: 60, slot: "am" }];
   const r = await netzFuerNeuaufbau(id, [tag(MO, "hit", "VO2max-Intervalle", { slot: "am" }), tag(DI, "z1z2", "Lockerer Dauerlauf"), tag(MI, "z1z2", "Lockerer Dauerlauf")], HEUTE, sonntag);
-  assert.deepEqual(r.abstand, [`${MO} ("VO2max-Intervalle")`], "die harte Einheit am Montag weicht der vom Sonntag");
+  assert.deepEqual([r.abstand, r.verlegt], [[], [`${MO} → ${DI} ("VO2max-Intervalle")`]], "die harte Einheit am Montag weicht der vom Sonntag");
   assert.equal(r.zeilen.find((w) => w.date === MO).sessionTyp, "z1z2");
   // Plant der Neuaufbau ab heute (aus einem Ereignis), gehoert der Sonntag zum Vorschlag.
   const abHeute = await netzFuerNeuaufbau(id, [tag(HEUTE, "z1z2", "Lockerer Dauerlauf"), tag(MO, "hit", "VO2max-Intervalle", { slot: "am" })], HEUTE, sonntag);
@@ -216,16 +217,19 @@ test("Edit-Werkzeug: bei zwei schweren Tagen in Folge meldet es auch den Tag, de
   assert.equal((await kraftAbstandVerstoesseAn(id, HEUTE, [FR])).length, 0);
 });
 
-test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage, gespeichert erst auf seinen belegten Wunsch.
+test("Edit-Werkzeug: schwere Kraft vor einer harten Einheit wird erst auf seinen Wunsch gespeichert", { skip: !LOKAL }, async () => {
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
   const heute = todayIsoZurich();
   const id = await konto();
   await zeile(id, shiftIsoDate(heute, 3), "hit", "VO2max-Intervalle", { slot: "am" });
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
-  });
-  assert.match(antwort, /ACHTUNG, schwere Beinkraft liegt jetzt falsch/);
+  const op = { action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /nie in den 24 h vor/);
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "ich will die Kraft trotzdem dort" }] }, "Nein, ich will die Kraft trotzdem dort.");
+  assert.match(antwort, /ACHTUNG, die Kraft liegt jetzt falsch/);
   assert.match(antwort, /nie in den 24 h vor/);
   // Mit zwei Tagen dazwischen sagt das Werkzeug nichts.
   const ok = await konto();
@@ -233,7 +237,8 @@ test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaeh
   const ruhig = await executePlanEditTool(ok, {
     operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
   });
-  assert.doesNotMatch(ruhig, /schwere Beinkraft liegt jetzt falsch/);
+  assert.match(ruhig, /^Direkt im Trainingsplan geändert/);
+  assert.doesNotMatch(ruhig, /Kraft liegt jetzt falsch/);
 });
 
 test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die Kraft-Regel", () => {
@@ -246,14 +251,14 @@ test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die
   assert.ok(abstand > 0 && kraftNetz > abstand && kraftAbstand > kraftNetz, "Abstand, dann das Kraft-Netz, dann schwere Kraft");
   const plan = lies("../lib/plan.ts");
   assert.ok(plan.includes("...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),"), "der Verstoss zaehlt fuer den zweiten Versuch");
-  assert.ok(plan.includes("if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);"), "der Auftrag nennt die Regel");
+  assert.ok(plan.includes('if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK, { mx: profile.sport === "mx" });'), "der Auftrag nennt die Regel");
   assert.ok(plan.includes("if (netz.kraft.length > 0) console.warn("), "was der Code erzwingt, steht im Protokoll");
   // Am Sonntagabend plant die Wochenplanung ab Montag: die Zeilen bis vor das Fenster zaehlen.
   assert.ok(plan.includes("vergangen: oldWorkouts.filter((w) => w.date < fenster.von),"), "der Zweitversuch sieht die Zeilen des Sonntags");
   const netz = lies("../lib/wochenvertragNetz.ts");
   const nachAbstand = netz.indexOf("const entschaerft = abstandK");
   const kraftSchritt = netz.indexOf("const kraftEntschaerft = kraftK");
-  const kraftNetzSchritt = netz.indexOf("const bilanzen = wochenBilanzenFuer(\n      basis.map(");
+  const kraftNetzSchritt = netz.indexOf("zeilen = ersetzeZeile(zeilen, kand, inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true));");
   assert.ok(nachAbstand > 0 && kraftNetzSchritt > nachAbstand && kraftSchritt > kraftNetzSchritt, "im Neuaufbau: Abstand, Kraft-Netz, schwere Kraft");
   assert.ok(lies("../lib/planEditTool.ts").includes('const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";'));
   assert.ok(lies("../lib/planSanity.ts").includes("befunde.push(...pruefeKraftAbstand(plan, ctx));"));

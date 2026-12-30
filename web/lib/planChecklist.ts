@@ -59,6 +59,8 @@ export type ChecklistEingabe = {
   /** Aus den Gesundheitsdaten, nicht aus dem Profil — dort steht es nicht. */
   gewichtKg?: number | null;
   hatSchwellenwerte: boolean;
+  /** Werte sind da, aber in der Hauptsportart gibt es daraus keine Zahl als Vorgabe (lib/messbar.ts): dann heissen sie hier nicht «getestet». */
+  zonenOhneZahl?: boolean;
   hatPowermeter: boolean;
   einheitenLetzte8Wochen: number;
   hatSkelett: boolean;
@@ -103,7 +105,7 @@ export function pruefeChecklist(e: ChecklistEingabe): Schritt[] {
     {
       id: "zonen",
       nr: 2,
-      name: "Getestete Zonen",
+      name: e.zonenOhneZahl ? "Schwellenwerte (keine Zahl als Vorgabe, siehe «## Zielbänder»)" : "Getestete Zonen",
       erfuellt: e.hatSchwellenwerte,
       kritisch: true,
       anweisung:

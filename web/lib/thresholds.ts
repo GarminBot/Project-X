@@ -27,6 +27,7 @@ import { classifySport } from "./trainingLoad";
 // Kopie rechnete "5:98/km"). Kein Zyklus — analyticsShaping importiert
 // thresholds nicht.
 import { formatPace } from "./analyticsShaping";
+import { TEST_KATALOG, type TestKennung } from "./sportProfil";
 
 export type ThresholdSource = "garmin" | "geschaetzt";
 
@@ -224,7 +225,10 @@ export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
  * Die Zahlen stammen aus dem Referenzdokument (3.2), nicht aus einer
  * Schaetzung:
  *   Rad, 20-min-Test:  95 % der Durchschnittsleistung (etablierter Faktor)
- *   Lauf, 20-min-Test: ~98 %, da All-out-20min sonst leicht zu hoch ausfaellt
+ *   Lauf, 20-min-Test: Tempo durch 0.95 (rund 5 % langsamer), Puls 98 %. Ein voll
+ *                      gelaufener 20-min-Test ist etwa das 5-km-Renntempo; die fruehere
+ *                      Regel (98 % auch auf das Tempo) setzte die Schwelle rund 8 bis
+ *                      10 s/km zu schnell (Fynns Korrektur vom 22.12.2026)
  *   Lauf, 30-min-Test: KEIN Faktor — die Auswertung nimmt ohnehin nur die
  *                      letzten 20 Minuten, die nicht eingeschwungene
  *                      Anfangsphase faellt also schon durch das Protokoll weg
@@ -234,20 +238,15 @@ export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
 //
 // `sport` sagt, WAS das Protokoll misst — siehe protokollWiderspruch. Rampe
 // und Laktattest gibt es auf dem Rad und auf dem Laufband, sie bleiben offen.
-export const TEST_PROTOKOLLE = {
-  rampentest: { faktor: 1, label: "Rampentest", sport: null },
-  // Fynns Delta vom 14.11.2026: 1-Min-Stufen, die FTP ist rund 75 % der letzten ganz gefahrenen
-  // Minute. Fuer diesen Rohwert; nennt der Athlet die FTP, die die Plattform schon ausgerechnet
-  // hat, gilt "rampentest" ohne Faktor.
-  rampentest_letzte_minute: { faktor: 0.75, label: "Rampentest mit 1-Min-Stufen (75 % der letzten ganz gefahrenen Minute)", sport: "rad" },
-  laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest", sport: null },
-  "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet", sport: "lauf" },
-  "20min_rad": { faktor: 0.95, label: "20-min-Test Rad", sport: "rad" },
-  "20min_lauf": { faktor: 0.98, label: "20-min-Test Lauf", sport: "lauf" },
-  unbekannt: { faktor: 1, label: "ohne Protokollangabe", sport: null },
-} as const;
-
-export type TestProtokoll = keyof typeof TEST_PROTOKOLLE;
+//
+// `faktor` gilt fuer Tempo und Leistung, `faktorPuls` fuer den Schwellenpuls, wo das Dokument
+// beide trennt. Alles steht im Katalog der Sportprofile (lib/sportProfil.ts), die Zahlen in
+// lib/startwerte.ts (testfaktoren).
+type ProtokollEintrag = { faktor: number; faktorPuls?: number; label: string; sport: "rad" | "lauf" | null };
+export type TestProtokoll = TestKennung;
+export const TEST_PROTOKOLLE = Object.fromEntries(
+  Object.entries(TEST_KATALOG).map(([k, p]) => [k, { faktor: p.faktor.wert, ...("faktorPuls" in p ? { faktorPuls: p.faktorPuls.wert } : {}), label: p.label, sport: p.sport }]),
+) as Record<TestProtokoll, ProtokollEintrag>;
 
 /**
  * Mit welchem Protokoll die Schwelle zuletzt getestet wurde — nur, solange sie den Wert traegt,
@@ -338,13 +337,15 @@ export function schwelleAusTest(
   rohwert: number,
   protokoll: TestProtokoll | undefined,
 ): { wert: number; faktor: number; label: string } {
-  const p = TEST_PROTOKOLLE[protokoll ?? "unbekannt"] ?? TEST_PROTOKOLLE.unbekannt;
-  if (p.faktor === 1) return { wert: rohwert, faktor: 1, label: p.label };
+  const p: ProtokollEintrag = TEST_PROTOKOLLE[protokoll ?? "unbekannt"] ?? TEST_PROTOKOLLE.unbekannt;
+  const istPuls = feld === "lthrRun" || feld === "lthrRide";
+  const faktor = istPuls ? (p.faktorPuls ?? p.faktor) : p.faktor;
+  if (faktor === 1) return { wert: rohwert, faktor: 1, label: p.label };
   const istPace = feld === "thresholdPaceMinPerKm";
-  const wert = istPace ? rohwert / p.faktor : rohwert * p.faktor;
+  const wert = istPace ? rohwert / faktor : rohwert * faktor;
   // Pace auf zwei Nachkommastellen, alles andere auf ganze Zahlen: ein FTP
   // von 246.99 W ist eine Scheingenauigkeit, 4.28 min/km nicht.
-  return { wert: istPace ? Math.round(wert * 100) / 100 : Math.round(wert), faktor: p.faktor, label: p.label };
+  return { wert: istPace ? Math.round(wert * 100) / 100 : Math.round(wert), faktor, label: p.label };
 }
 
 // ── PACE ALS "m:ss", NICHT ALS DEZIMALZAHL ──────────────────────────────────

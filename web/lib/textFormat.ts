@@ -389,12 +389,20 @@ const WERKZEUG_ARTEFAKTE = [
   /<\/?function_calls>/i,
   /<\/?invoke\b/i,
   /<\/?antml:/i,
+  /<\/?[\s|\uFF5C]*DSML/i,
   /"tool_uses?"\s*:/i,
   // 15.11.2026, Morgengruss an einen Athleten: der ganze Aufruf samt Ergebnis vor dem
   // Text — "extern#tool# get_weather {…}#result#{…}extern Guten Morgen …".
   /#tool#/i,
   /#result#/i,
 ];
+
+/**
+ * Die Schreibweise des Chat-Modells fuer einen Aufruf: "<｜DSML｜tool_calls>", manchmal ohne die breiten Striche:
+ * "<DSML invoke name=…>". Ab dort ist alles Aufruf, oder es baut auf ein Ergebnis, das es nie gab. In der
+ * Gespraechsprobe vom 29.12.2026 bestand eine ganze Antwort daraus und kam durch jede Pruefung.
+ */
+const AB_DSML = /<\/?[\s|\uFF5C]*DSML[\s\S]*$/i;
 
 /**
  * Ein Werkzeugaufruf als TEXT ("extern#tool# get_weather {…}#result#{…}extern Guten
@@ -453,7 +461,7 @@ export function ohneWerkzeugReste(text: string): { text: string; verworfen: bool
   if (!text || !istModellArtefakt(text)) return { text, verworfen: false };
   // Ein Aufruf als Text mit erfundenem Ergebnis: alles weg (enthaeltTextAufruf).
   if (enthaeltTextAufruf(text)) return { text: "", verworfen: true };
-  const ohneBloecke = text;
+  const ohneBloecke = text.replace(AB_DSML, "");
   let rest = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) rest = rest.replace(new RegExp(m.source, "gi"), " ");
   // Was zwischen den Tags stand, ist Werkzeug-Nutzlast und keine Prosa:

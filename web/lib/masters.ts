@@ -49,6 +49,7 @@ import { istVo2maxReiz, MINDESTDOSIS_MIN } from "./reiz";
 import type { SaisonPhase } from "./saison";
 import { BLOCK_OPTION_SPORTARTEN, grundmodell, mitAusdauerkern, type BlockOption } from "./grundmodell";
 import { istBlockwoche } from "./zyklus";
+import { sportartenMit } from "./sportProfil";
 
 /** 1.3: "Masters-Modifier (>= ~45 Jahre)". */
 export const MASTERS_AUSDAUER_AB_JAHREN = 45;
@@ -90,15 +91,7 @@ export const VO2MAX_SPAETESTENS_TAGE = 14;
 export const ENTWICKLUNG_WOCHEN = { min: 3, max: 6 } as const;
 
 /** Fuer welche Sportarten R-83 gilt (Ausdauersteuerung) — siehe Kopf. */
-export const R83_SPORTARTEN: ReadonlySet<Sport> = new Set<Sport>([
-  "laufsport",
-  "radsport",
-  "mtb",
-  "triathlon",
-  "ski",
-  "hyrox",
-  "fitness",
-]);
+export const R83_SPORTARTEN: ReadonlySet<string> = sportartenMit("masters");
 
 export type MastersRahmen = {
   alter: number;

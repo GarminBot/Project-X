@@ -42,6 +42,7 @@ const { users, athleteProfiles, plannedWorkouts, activities, rateLimits, connect
 const { and, eq, inArray } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
+const { ohneCodeMarker } = await import("../lib/chatMarker.ts");
 const { sendMorningBriefing } = await import("../lib/briefing.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
 const { checkNutritionSufficiency } = await import("../lib/nutrition.ts");
@@ -228,8 +229,9 @@ function letzteNutzerTexte(anfrage) {
   return n.content.filter((b) => b.type === "text").map((b) => b.text);
 }
 
+/** Was der Coach geschrieben hat. Skala und Quelle haengt der Code darunter, sie sagen hier nichts. */
 const gesendet = async (uid) =>
-  (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")))).map((m) => m.content);
+  (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")))).map((m) => ohneCodeMarker(m.content));
 
 const HEUTE = todayIsoIn("Europe/Zurich");
 const ZIEL_HEUTE = { day: { date: HEUTE, calories: 2900, carbs: 400, protein: 140, fat: 80, trainingSummary: "", rationale: "" } };
@@ -330,13 +332,15 @@ async function nachTraining(teil, durationMin, antwort) {
   return { uid, prompt: letzteNutzerTexte(anfragen[0]).join("\n"), notiz: notiz.n, text: (await gesendet(uid))[0] };
 }
 
-const NACH_90 = "Starke 90 Minuten, sauber im Grundlagenbereich. Trink jetzt einen halben Liter mit etwas Salz. Wie hat es sich angefühlt?";
+// Nicht «Wie hat es sich angefühlt?»: die Einheit unten traegt schon ein RPE, und danach fragt der Coach
+// seit R-151 nicht mehr (lib/engines/frageTor.ts).
+const NACH_90 = "Starke 90 Minuten, sauber im Grundlagenbereich. Trink jetzt einen halben Liter mit etwas Salz. Wie war die Strecke?";
 
 test("Nach 90 Minuten bei 'Nur am Morgen': 'weglassen', keine Trinkmenge — und der Essens-Satz des Modells faellt weg", async () => {
   const r = await nachTraining({ essenHinweise: "morgens" }, 90, NACH_90);
   assert.match(r.prompt, /Essen\/Trinken jetzt: weglassen \(er will Essen nur in der Morgennachricht \(Einstellung\)\)/);
   assert.doesNotMatch(r.prompt, /Rehydration fuer diese Einheit/);
-  assert.equal(r.text, "Starke 90 Minuten, sauber im Grundlagenbereich. Wie hat es sich angefühlt?");
+  assert.equal(r.text, "Starke 90 Minuten, sauber im Grundlagenbereich. Wie war die Strecke?");
   assert.equal(r.notiz, r.text, "dieselbe Fassung steht an der Einheit");
 });
 

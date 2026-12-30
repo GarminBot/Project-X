@@ -11,7 +11,7 @@
 //
 // Die Regel aus den Trainingsgrundlagen (Planvolumen aus dem Ist):
 //
-//   - Der Bezug ist der reale Schnitt der letzten vier ganzen Kalenderwochen.
+//   - Der Bezug ist der reale Schnitt seiner letzten normalen Wochen (naechster Absatz).
 //   - Geplant wird hoechstens dieser Schnitt plus 10 % je Woche (unter vier
 //     Stunden plus 30 Minuten je Woche), Schritt fuer Schritt bis zum
 //     Wochenziel — und nicht darueber. Das Wochenziel ist die Zielgroesse, nicht
@@ -22,6 +22,28 @@
 //     rund 60 % dessen, was vor der Pause trainiert wurde, und steigt um 10 % je
 //     Woche. Das ist die strengere Grenze, und sie gilt.
 //
+// ── NORMALE WOCHEN (Fynn, 28.12.2026, aus der Praxis) ───────────────────────
+// «Referenz für die 10% ist der Schnitt der letzten 3–5 normalen Wochen. Krankheitswochen werden
+// ausgeklammert.» Bis dahin zaehlten genau die vier Kalenderwochen davor: eine Krankheitswoche mit
+// einem einzigen Spaziergang im Laufschritt drueckte den Schnitt um einen Viertel, und der Athlet
+// musste danach vom tiefsten Punkt aus wieder steigern. Jetzt zaehlen die normalen der letzten vier,
+// und sind es keine drei, die davor (hoechstens acht Wochen weit). Nicht normal ist:
+//   - krank: ein Krankheitszeichen in der Woche UND weniger als ueblich trainiert;
+//   - Ausfall: weniger als 60 % des Ueblichen, ohne krank zu sein. Auf dem Weg zu vier normalen
+//     Wochen hoechstens zwei davon. Sind es mehr, ist der tiefere Umfang sein neuer, und alles zaehlt.
+// «Ueblich» ist der Median seiner gesunden Wochen. Findet er keine drei normalen, kommen die staerksten
+// der uebrigen dazu: an zwei Wochen allein haengt kein Schnitt, wenn es mehr gibt. Hat er gesagt, dass er
+// trainierte und nur nicht alles aufzeichnete (`ohnePauseBis`), ist eine tiefe Woche bis dahin eine Luecke
+// in den Daten: sie zaehlt nicht, und sie bremst auch nichts.
+//
+// Direkt nach einer Ausfallwoche beginnt er beim Schnitt selbst, die Steigerung kommt eine Woche
+// spaeter («einen Schritt im Mesozyklus zurück»). Waren es mehr als zwei Wochen am Stueck, krank oder
+// ausgefallen, kommt der Umfang schrittweise zurueck («Längere Ausfälle brauchen einen längeren
+// Aufbau», `schrittweise`). Nach einer Krankheit sind es zwei Stufen, auf den Tag gerechnet
+// (`minutenImAufbau`): waehrend des Wiedereinstiegs 60 % (oberhalb des Halses 70 %), noch einmal so
+// lange 90 % (100 %), dann wieder die Steigerung. Diese Grenze gilt auch gegen eine Vorgabe und im
+// Lager: die Gesundheit steht ueber jeder Abmachung.
+//
 // ── DIE BEZUGSWOCHE ─────────────────────────────────────────────────────────
 // Der Schnitt gehoert zur Woche, die geprueft wird, nicht zum Tag der Pruefung.
 // Am Sonntag ist die laufende Woche gelaufen: die naechste Woche ist dann Schritt 1
@@ -31,13 +53,14 @@
 //
 // ── WIE GEZAEHLT WIRD ───────────────────────────────────────────────────────
 // Minuten der echten Einheiten (zusammengefuehrt, jede reale Einheit einmal),
-// ohne Stretching, Mobilitaet und Spaziergaenge (lib/lastfrei.ts). Ein fester
+// ohne Stretching, Mobilitaet und Spaziergaenge (lib/lastfrei.ts) und ohne Tage
+// auf der Piste (lib/pistentag.ts, R-156). Ein fester
 // Termin oder eine Krafteinheit, die im Plan stand und nicht als ausgefallen
 // gemeldet ist, zaehlt mit dem Teil ihrer geplanten Dauer, den keine Aufzeichnung
 // derselben Sportart deckt: ein Vereinstraining ohne Uhr ist trotzdem Training,
 // und die Motos der Uhr (Fahrzeit) sind nicht der ganze Fahrtag.
 //
-// Eine Woche zaehlt nur mit einer Aufzeichnung zum Schnitt (Ferien, Krankheit, Uhr
+// Eine Woche zaehlt nur mit einer Aufzeichnung zum Schnitt (Ferien, Uhr
 // vergessen, ausgefallener Sync): sie sagt sonst nichts darueber, was der Athlet
 // verkraftet. Ebenso wenig zaehlen Entlastungswochen des Zyklus und Trainingslager.
 // Mit weniger als zwei Wochen mit Daten gibt es keinen Schnitt.
@@ -49,12 +72,21 @@
 //
 // Reine Rechnung, ohne Datenbank. Alle Zahlen sind Startwerte (kalibrierbar).
 
+import type { Rueckkehr } from "./krankheit";
+import type { LastJeSportart } from "./lastJeSportart";
 import { istLastfreiTitel, istLastfrei } from "./lastfrei";
+import { trainierteMinuten, type Aufzeichnung } from "./messfehler";
+import { zaehltZumUmfang } from "./pistentag";
 import { sportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
-/** So viele ganze Kalenderwochen vor der Bezugswoche bilden den Schnitt. */
+const U = STARTWERTE.umfang;
+
+/** So viele ganze Kalenderwochen vor der Bezugswoche bilden den Schnitt, wenn sie normal waren. */
 export const SCHNITT_WOCHEN = 4;
+/** So weit zurueck sucht er nach normalen Wochen: so viele Wochen muss laden, wer den Schnitt rechnet. */
+export const SCHNITT_FENSTER_WOCHEN = U.fensterWochen;
 /** Mit weniger Wochen, in denen ueberhaupt trainiert wurde, gibt es keinen Schnitt. */
 export const MIN_WOCHEN_MIT_DATEN = 2;
 /** Die Rampe je Woche ab vier Stunden Schnitt (kalibrierbar). */
@@ -90,14 +122,18 @@ export type UmfangEinheit = {
   type: string;
   title?: string | null;
   durationMin: number;
-  /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (Strava elapsed_time, activities.gesamt_min). */
+  /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (activities.gesamt_min). */
   gesamtMin?: number | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts). Pflicht, damit keine Rechnung sie still weglaesst. */
+  distanceKm: number | null | undefined;
+  avgHr: number | null | undefined;
+  garminDetail: unknown;
 };
 
 /**
- * Wie viel der Stopps zaehlt: hoechstens ein Viertel der Bewegungszeit (kalibrierbar). Strava
- * liefert als Dauer die Bewegungszeit, die Planzeile meint die ganze Dauer — eine Stadtfahrt
- * von 90 Minuten zeichnet Strava mit rund 78 auf. Ohne Ausgleich sank die Grenze (Schnitt +10 %)
+ * Wie viel der Stopps zaehlt: hoechstens ein Viertel der Bewegungszeit (kalibrierbar). Manche
+ * Quellen liefern als Dauer die Bewegungszeit, die Planzeile meint die ganze Dauer — eine
+ * Stadtfahrt von 90 Minuten steht dort mit rund 78. Ohne Ausgleich sank die Grenze (Schnitt +10 %)
  * Woche fuer Woche, obwohl der Athlet genau den Plan fuhr (Pruefer-Befund zu Etappe 2). Der
  * Deckel haelt eine Kaffeepause von einer Stunde draussen.
  */
@@ -105,11 +141,12 @@ export const STOPP_ANTEIL_MAX = 0.25;
 
 /**
  * Die Minuten einer Aufzeichnung fuer den Wochenumfang: die Gesamtzeit, wenn die Quelle sie
- * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit (Garmin,
- * Apple, aeltere Strava-Zeilen) die Dauer wie bisher.
+ * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit
+ * (heute alle Quellen, siehe activities.gesamt_min) die Dauer wie bisher.
  */
-export function umfangsMinuten(e: { durationMin: number; gesamtMin?: number | null }): number {
-  const bewegt = Math.max(0, e.durationMin || 0);
+export function umfangsMinuten(e: Aufzeichnung & { gesamtMin?: number | null }): number {
+  // Ohne die Zeit, in der die Uhr nach dem Training weiterlief.
+  const bewegt = Math.max(0, trainierteMinuten(e) || 0);
   if (typeof e.gesamtMin !== "number" || !(e.gesamtMin > bewegt)) return bewegt;
   return Math.min(e.gesamtMin, Math.round(bewegt * (1 + STOPP_ANTEIL_MAX)));
 }
@@ -127,19 +164,30 @@ export type UmfangPlanZeile = {
   herkunft?: string | null;
 };
 
+/** Warum eine Woche nicht zum Schnitt zaehlt. */
+export type WochenGrund = "ohne" | "ausserhalb" | "krank" | "ausfall" | "luecke";
+
 export type WochenSchnitt = {
   /** Der Schnitt in Minuten je Woche — null, wenn er sich nicht rechnen laesst. */
   minuten: number | null;
-  /** Die vier Wochen (Montag) mit ihren Minuten, auch die, die nicht zaehlen. */
-  wochen: { montag: string; minuten: number; zaehlt: boolean }[];
-  /** Wie viele davon zaehlen (mit Daten). */
+  /** Die letzten vier Wochen (Montag) mit ihren Minuten, auch die, die nicht zaehlen — und weiter zurueck bis zur aeltesten, die zaehlt. */
+  wochen: { montag: string; minuten: number; zaehlt: boolean; grund?: WochenGrund }[];
+  /** Wie viele davon zaehlen. */
   mitDaten: number;
+  /** So viele Wochen direkt davor fielen aus (krank, Ausfall, gar kein Training): die erste Woche danach steigert noch nicht. */
+  ausfall?: number;
+  /** Mehr als zwei Wochen am Stueck krank oder ausgefallen: so viel trainierte er in der letzten davon. Von dort geht es schrittweise zurueck. */
+  zuletzt?: number;
+  /** Nur neue Konten ohne genug Aufzeichnungen (lib/aufnahme.ts): seine Angabe, oder das untere Ende seiner Stufe. */
+  quelle?: "angabe" | "start";
 };
 
-const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
-const minutenVonZeile = (z: UmfangPlanZeile) =>
-  z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) ? 0 : Math.max(0, z.durationMin ?? 0);
-const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix";
+const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") || !zaehltZumUmfang(e) ? 0 : umfangsMinuten(e));
+/** Die Minuten einer Planzeile. Ruhetag, ausgefallen, Lastfreies und ein Tag auf der Piste zaehlen null. */
+export const minutenVonZeile = (z: UmfangPlanZeile) =>
+  z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) || !zaehltZumUmfang({ title: z.title }) ? 0 : Math.max(0, z.durationMin ?? 0);
+/** Laesst sich in der Planung nicht kuerzen. Ein Rennen ist so lang, wie es ist. */
+const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf";
 
 /** Die Tage mit einer echten Aufzeichnung (ohne Lastfreies): nur Wochen mit einer davon zaehlen zum Schnitt. */
 export function aufzeichnungsTage(einheiten: readonly UmfangEinheit[]): Set<string> {
@@ -187,41 +235,135 @@ export function bezugsMontag(heute: string): string {
 
 const wochenZwischen = (von: string, bis: string) => Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${von}T00:00:00Z`)) / (7 * 86_400_000));
 
+const TAGE: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+const minutenAb = (proTag: ReadonlyMap<string, number>, montag: string) => TAGE.reduce((s, t) => s + (proTag.get(shiftIsoDate(montag, t)) ?? 0), 0);
+const mittel = (wochen: readonly { minuten: number }[]) => (wochen.length >= MIN_WOCHEN_MIT_DATEN ? Math.round(wochen.reduce((s, w) => s + w.minuten, 0) / wochen.length) : null);
+const median = (werte: readonly number[]): number => {
+  const s = [...werte].sort((a, b) => a - b);
+  return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
+};
+
 /**
- * Der reale Schnitt der vier ganzen Kalenderwochen vor der Woche von `bezug`.
+ * Der reale Schnitt seiner letzten normalen Wochen vor der Woche von `bezug` (Dateikopf, NORMALE WOCHEN).
  * `ausserhalb`: Wochen, die nicht zaehlen, obwohl trainiert wurde (Trainingslager,
  * Entlastungswoche). `aufgezeichnet`: die Tage mit einer Aufzeichnung — fehlt sie, zaehlt
- * jede Woche mit Minuten.
+ * jede Woche mit Minuten. `krank`: war er an diesem Tag krank oder erst im Wiedereinstieg?
+ * `ohnePauseBis` (profile.fundament): bis dahin hat er nach eigenen Worten trainiert, nur nicht alles aufgezeichnet.
  */
 export function wochenSchnitt(
   proTag: ReadonlyMap<string, number>,
   bezug: string,
-  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string> } = {},
+  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string>; krank?: (tag: string) => boolean; ohnePauseBis?: string | null } = {},
 ): WochenSchnitt {
   const vor = wochenMontag(bezug);
-  const wochen: WochenSchnitt["wochen"] = [];
-  for (let i = SCHNITT_WOCHEN; i >= 1; i--) {
-    const montag = shiftIsoDate(vor, -7 * i);
-    let minuten = 0;
-    let mitAufzeichnung = opts.aufgezeichnet == null;
-    for (let t = 0; t < 7; t++) {
-      const d = shiftIsoDate(montag, t);
-      minuten += proTag.get(d) ?? 0;
-      if (opts.aufgezeichnet?.has(d)) mitAufzeichnung = true;
+  // Die neuste Woche zuerst.
+  const alle = Array.from({ length: SCHNITT_FENSTER_WOCHEN }, (_, i) => {
+    const montag = shiftIsoDate(vor, -7 * (i + 1));
+    const tage = TAGE.map((t) => shiftIsoDate(montag, t));
+    const minuten = Math.round(minutenAb(proTag, montag));
+    const belegt = minuten > 0 && (opts.aufgezeichnet == null || tage.some((d) => opts.aufgezeichnet!.has(d)));
+    const grund = !belegt ? "ohne" : opts.ausserhalb?.(montag) === true ? "ausserhalb" : null;
+    return { montag, minuten, grund: grund as WochenGrund | null, krank: tage.some((d) => opts.krank?.(d) === true) };
+  });
+  const letzte = alle.slice(0, SCHNITT_WOCHEN);
+  // Ohne eine einzige belegte Woche in den letzten vier sagt auch eine aeltere nichts mehr ueber heute.
+  const frisch = letzte.some((w) => w.grund !== "ohne");
+  // Eine Luecke in den Daten misst sich an seinen staerksten Wochen: bei vier lueckenhaften ist ihr Median selbst zu tief.
+  const starke = alle.filter((w) => w.grund == null && !w.krank).map((w) => w.minuten).sort((a, b) => b - a).slice(0, U.normaleWochen);
+  const luecke = (w: { montag: string; minuten: number; krank: boolean }) =>
+    opts.ohnePauseBis != null && w.montag <= opts.ohnePauseBis && !w.krank && starke.length >= MIN_WOCHEN_MIT_DATEN && w.minuten < median(starke) * U.ausfallAnteil;
+  for (const w of alle) if (w.grund == null && luecke(w)) w.grund = "luecke";
+  const moeglich = alle.filter((w) => w.grund == null);
+  const gesund = moeglich.filter((w) => !w.krank);
+  const ueblich = gesund.length >= MIN_WOCHEN_MIT_DATEN ? median(gesund.map((w) => w.minuten)) : null;
+  const tief = (w: { minuten: number }) => ueblich != null && w.minuten < ueblich * U.ausfallAnteil;
+  if (ueblich != null) {
+    let gefunden = 0;
+    let uebersprungen = 0;
+    for (const w of gesund) {
+      if (gefunden === SCHNITT_WOCHEN) break;
+      if (tief(w)) uebersprungen++;
+      else gefunden++;
     }
-    wochen.push({ montag, minuten: Math.round(minuten), zaehlt: minuten > 0 && mitAufzeichnung && opts.ausserhalb?.(montag) !== true });
+    for (const w of moeglich) {
+      if (w.krank ? w.minuten < ueblich : tief(w) && uebersprungen <= U.ausfallWochenMax) w.grund = w.krank ? "krank" : "ausfall";
+    }
   }
-  const mit = wochen.filter((w) => w.zaehlt);
+  const normal = alle.filter((w) => w.grund == null);
+  const nah = normal.filter((w) => letzte.includes(w));
+  const uebrige = alle.filter((w) => w.grund === "krank" || w.grund === "ausfall").sort((a, b) => b.minuten - a.minuten);
+  const zaehlen = !frisch ? [] : nah.length >= U.normaleWochen ? nah : [...normal, ...uebrige].slice(0, U.normaleWochen);
+  const bis = Math.max(SCHNITT_WOCHEN, ...zaehlen.map((w) => alle.indexOf(w) + 1));
+
+  let ausfall = 0;
+  while (alle[ausfall]?.grund != null && alle[ausfall].grund !== "ausserhalb" && tief(alle[ausfall]) && !luecke(alle[ausfall]) && !zaehlen.includes(alle[ausfall])) ausfall++;
+  // Entlastung, Lager und eine Woche ohne Aufzeichnung sagen nicht, ob er schwaecher war: die zaehlen hier nicht mit.
+  const aussagend = alle.filter((w) => w.grund !== "ausserhalb" && w.grund !== "luecke" && (w.grund !== "ohne" || w.krank));
+  const amStueck = aussagend.findIndex((w) => w.grund == null);
   return {
-    minuten: mit.length >= MIN_WOCHEN_MIT_DATEN ? Math.round(mit.reduce((s, w) => s + w.minuten, 0) / mit.length) : null,
-    wochen,
-    mitDaten: mit.length,
+    minuten: mittel(zaehlen),
+    wochen: alle
+      .slice(0, bis)
+      .reverse()
+      .map((w) => ({ montag: w.montag, minuten: w.minuten, zaehlt: zaehlen.includes(w), ...(w.grund && !zaehlen.includes(w) ? { grund: w.grund } : {}) })),
+    mitDaten: zaehlen.length,
+    ...(ausfall > 0 ? { ausfall } : {}),
+    ...(amStueck > U.ausfallWochenMax ? { zuletzt: aussagend[0].minuten } : {}),
   };
 }
 
-/** Wie viele Rampen-Schritte eine Woche von der Bezugswoche entfernt ist: die Bezugswoche 1, die naechste 2 … */
-export function schritteBis(montag: string, heute: string): number {
-  return Math.max(1, wochenZwischen(bezugsMontag(heute), wochenMontag(montag)) + 1);
+/**
+ * Der Schnitt EINER Sportart ueber dieselben Wochen, die fuer den ganzen Umfang zaehlen (lib/lastJeSportart.ts).
+ * Wer in einer davon nur Rad fuhr, lief in ihr null Minuten.
+ */
+export function schnittUeber(proTag: ReadonlyMap<string, number>, gesamt: WochenSchnitt): WochenSchnitt {
+  const wochen = gesamt.wochen.map((w) => ({ ...w, minuten: Math.round(minutenAb(proTag, w.montag)) }));
+  return { minuten: mittel(wochen.filter((w) => w.zaehlt)), wochen, mitDaten: gesamt.mitDaten, ...(gesamt.ausfall ? { ausfall: gesamt.ausfall } : {}) };
+}
+
+/** Was die Steigerung aufhaelt: ausgefallene Wochen direkt davor, oder der Aufbau nach einer Krankheit. */
+export type AufbauLage = { ausfall?: number; rueckkehr?: readonly Rueckkehr[] };
+
+/**
+ * Wie viele Rampen-Schritte eine Woche vom Schnitt entfernt ist: die Bezugswoche 1, die naechste 2 …
+ * Direkt nach einer Ausfallwoche beginnt es bei 0 (hoechstens der Schnitt selbst), und nach einer
+ * Krankheit kommt der erste Schritt in der ersten ganzen Woche nach dem Aufbau.
+ */
+export function schritteBis(montag: string, heute: string, lage: AufbauLage = {}): number {
+  const woche = wochenMontag(montag);
+  const bezug = bezugsMontag(heute);
+  const erste = woche < bezug ? woche : bezug;
+  const nachAufbau = (lage.rueckkehr ?? []).map((r) => wochenMontag(shiftIsoDate(r.ende, 6))).reduce((a, b) => (a > b ? a : b), "");
+  if (nachAufbau > erste) return woche < nachAufbau ? 0 : wochenZwischen(nachAufbau, woche) + 1;
+  return wochenZwischen(erste, woche) + (lage.ausfall ? 0 : 1);
+}
+
+/** Kommt der Umfang in dieser Woche nach einer Krankheit in Stufen zurueck? Das geht jeder anderen Regel vor. */
+export function imAufbau(montag: string, rueckkehr: readonly Rueckkehr[] | undefined): Rueckkehr[] {
+  return (rueckkehr ?? []).filter((r) => r.von <= shiftIsoDate(montag, 6) && r.ende > montag);
+}
+
+/** Der Anteil am ueblichen Tag, den eine Stufe traegt. */
+const anteilAm = (tag: string, r: Rueckkehr): number => (tag < r.von || tag >= r.ende ? 1 : tag < r.ab ? r.davor : tag < r.stufe2 ? r.anteile[0] : r.anteile[1]);
+
+/**
+ * Die Minuten, die eine Woche im Aufbau nach einer Krankheit traegt, auf den Tag gerechnet: jeder Tag
+ * seinen Anteil an einem Siebtel des Schnitts. Vor der Freigabe zaehlt, was wirklich war (oft nichts).
+ * Eine kurze lockere Einheit geht ab der Freigabe immer. Null, wenn die Woche nicht dazugehoert.
+ */
+export function minutenImAufbau(montag: string, k: Pick<UmfangKontext, "heute" | "vergangenProTag" | "rueckkehr">, schnitt: number): number | null {
+  const stufen = imAufbau(montag, k.rueckkehr);
+  if (stufen.length === 0) return null;
+  const ab = stufen.map((r) => r.ab).reduce((a, b) => (a > b ? a : b));
+  let gemacht = 0;
+  let erlaubt = 0;
+  for (const t of TAGE) {
+    const d = shiftIsoDate(montag, t);
+    if (d < ab && d < k.heute) gemacht += k.vergangenProTag.get(d) ?? 0;
+    else erlaubt += (Math.min(...stufen.map((r) => anteilAm(d, r))) * schnitt) / 7;
+  }
+  const mindestens = shiftIsoDate(montag, 6) >= ab ? STARTWERTE.lastJeSportart.kuerzesteLockereMin : 0;
+  return Math.round(gemacht + Math.max(erlaubt, mindestens));
 }
 
 /** Das Hoechste, was eine Woche `schritte` Wochen nach dem Schnitt tragen darf. */
@@ -243,8 +385,13 @@ export type UmfangKontext = {
   vergangenProTag: ReadonlyMap<string, number>;
   /** Ist die Woche ab diesem Montag eine Entlastungswoche des Zyklus? */
   entlastungAm?: (montag: string) => boolean;
-  /** Lager, Rennserie, Krankheit: eine eigene Besetzung, keine Pruefung. */
+  /**
+   * Lager, Rennserie, Krankheit: eine eigene Besetzung, keine Pruefung. Der Aufbau nach einer
+   * Krankheit (`rueckkehr`) geht dem vor: dort wird die Grenze seiner Stufe geprueft.
+   */
   ausgenommenAm?: (montag: string) => boolean;
+  /** Die Stufen, in denen der Umfang nach einer Krankheit zurueckkommt (lib/krankheit.ts). */
+  rueckkehr?: readonly Rueckkehr[];
   /** Das Wochenziel des Profils in Minuten: bis dorthin steigt die Rampe, darueber nicht. */
   wochenzielMin?: number | null;
   /**
@@ -259,29 +406,66 @@ export type UmfangKontext = {
    * Label ausdruecklich mitgibt (umfangsVerstoesse, dritter Parameter).
    */
   benanntEntlastung?: string | null;
+  /** Dieselbe Frage fuer jede Sportart mit Stossbelastung einzeln (lib/lastJeSportart.ts, R-128). */
+  jeSportart?: LastJeSportart | null;
+  /**
+   * Die Minuten einer Woche, die sein Trainer oder er selbst vorgegeben hat (lib/makroplan.ts, R-127):
+   * eine ausdrueckliche Vorgabe geht der Lastbegrenzung vor. Ob die Woche sie einhaelt, prueft der
+   * Makroplan; hier ist sie die Grenze, und nichts wird gekuerzt.
+   */
+  vorgabeMin?: (montag: string) => number | null;
+  /**
+   * Eine Woche, die er nach der Rueckfrage mit mehr Minuten wollte, als die Rechnung hergibt
+   * (lib/bestaetigteWoche.ts): ihr Stand ist die Grenze. Niemand kuerzt sie von sich aus, und fuer noch
+   * mehr braucht es ein neues Ja. Null ohne sein Ja und im Aufbau nach einer Krankheit.
+   */
+  bestaetigt?: (montag: string) => number | null;
 };
+
+/**
+ * Nach mehreren schwachen Wochen am Stueck (`WochenSchnitt.zuletzt`): in der ersten Woche 60 % des
+ * Schnitts, oder 30 % mehr als zuletzt, wenn das weiter ist; dann je Woche 30 % dazu, und vom Schnitt
+ * an die normale Steigerung. Dieselben Schritte wie nach einer Krankheit, nur an dem gemessen, was er
+ * in dieser Zeit noch trainiert hat.
+ */
+export function schrittweise(schnitt: number, zuletzt: number, woche: number): number {
+  const schritt = U.zurueckSchritt * schnitt;
+  const erste = Math.max(U.zurueckAb * schnitt, zuletzt + schritt);
+  const bisSchnitt = Math.max(0, Math.ceil((schnitt - erste) / schritt));
+  return woche < bisSchnitt ? Math.round(erste + woche * schritt) : erlaubteMinuten(schnitt, woche - bisSchnitt + 1);
+}
 
 export type WochenGrenze = {
   grenze: number;
   /** Der Schnitt, an dem die Rampe haengt (null im Wiedereinstieg ohne eigenen Schnitt). */
   schnitt: number | null;
-  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Wiedereinstieg. */
-  grund: "rampe" | "ziel" | "wiedereinstieg";
+  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Weg zurueck nach mehreren schwachen Wochen, der Wiedereinstieg nach einer Pause, der Aufbau nach einer Krankheit — oder seine Vorgabe oder sein Ja nach der Rueckfrage. */
+  grund: "rampe" | "ziel" | "schrittweise" | "wiedereinstieg" | "krankheit" | "vorgabe" | "bestaetigt";
+  /** Hoechstens der Schnitt selbst: direkt davor fielen Wochen aus, die Steigerung kommt erst danach. */
+  ohneSteigerung?: boolean;
+  /** Nur bei einer Vorgabe und nach seinem Ja: was ohne sie gaelte. Der Coach nennt ihm beide Zahlen, wenn sie weit auseinanderliegen. */
+  ohneVorgabe?: number | null;
 };
+
+/** Der Schnitt, an dem die Woche ab `montag` haengt. */
+export const schnittFuer = (montag: string, k: UmfangKontext): WochenSchnitt => (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt));
 
 /** Die Grenze fuer die Woche ab `montag` — null, wenn sich keine rechnen laesst. */
 export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | null {
-  const bezug = bezugsMontag(k.heute);
-  const abBezug = montag >= bezug;
-  const s = abBezug ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt);
+  const s = schnittFuer(montag, k);
   let out: WochenGrenze | null = null;
   if (s.minuten != null && s.minuten > 0) {
-    out = { grenze: erlaubteMinuten(s.minuten, abBezug ? wochenZwischen(bezug, montag) + 1 : 1), schnitt: s.minuten, grund: "rampe" };
+    const schritte = schritteBis(montag, k.heute, { ausfall: s.ausfall, rueckkehr: k.rueckkehr });
+    out = { grenze: erlaubteMinuten(s.minuten, schritte), schnitt: s.minuten, grund: "rampe", ...(schritte === 0 ? { ohneSteigerung: true } : {}) };
     const ziel = k.wochenzielMin;
     if (ziel != null && ziel > 0) {
       // Bis zum Wochenziel, nicht darueber. Liegt der Schnitt schon darueber, bleibt er.
       const deckel = Math.round(Math.max(ziel, s.minuten));
       if (out.grenze > deckel) out = { ...out, grenze: deckel, grund: "ziel" };
+    }
+    if (s.zuletzt != null) {
+      const stufe = schrittweise(s.minuten, s.zuletzt, Math.max(0, wochenZwischen(bezugsMontag(k.heute), montag)));
+      if (stufe < out.grenze) out = { grenze: stufe, schnitt: s.minuten, grund: "schrittweise" };
     }
   }
   const w = k.wiedereinstieg;
@@ -292,8 +476,20 @@ export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | nul
       if (out == null || deckel < out.grenze) out = { grenze: deckel, schnitt: s.minuten, grund: "wiedereinstieg" };
     }
   }
-  return out;
+  const stufe = s.minuten ? minutenImAufbau(montag, k, s.minuten) : null;
+  if (stufe != null && (out == null || stufe <= out.grenze)) out = { grenze: stufe, schnitt: s.minuten, grund: "krankheit" };
+  const vorgabe = k.vorgabeMin?.(montag);
+  if (vorgabe == null || vorgabe <= 0) {
+    const seine = k.bestaetigt?.(montag);
+    return out && seine != null && seine > out.grenze ? { grenze: seine, schnitt: s.minuten, grund: "bestaetigt", ohneVorgabe: out.grenze } : out;
+  }
+  // Im Aufbau nach einer Krankheit hebt keine Vorgabe die Stufe auf.
+  if (out && stufe != null && out.grenze < vorgabe) return out;
+  return { grenze: vorgabe, schnitt: s.minuten, grund: "vorgabe", ohneVorgabe: out?.grenze ?? null };
 }
+
+/** Das Hoechste einer Entlastungswoche, oder was er nach der Rueckfrage mehr wollte. */
+export const entlastungBis = (montag: string, schnitt: number, k: UmfangKontext): number => Math.max(Math.round(schnitt * ENTLASTUNG_HOECHSTENS), k.bestaetigt?.(montag) ?? 0);
 
 export type UmfangsVerstoss = {
   montag: string;
@@ -313,6 +509,61 @@ export type UmfangsVerstoss = {
 };
 
 const kurzDatum = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+const prozent = (anteil: number) => `${Math.round(anteil * 100)} %`;
+
+/** Die Stufen nach einer Krankheit als Halbsatz: «bis und mit 19.01. rund 60 % davon, bis und mit 26.01. rund 90 %, dann wieder die normale Steigerung». */
+export function aufbauText(r: Rueckkehr, heute: string): string {
+  const bis = (tag: string, anteil: number, wovon = "") => (heute < tag ? `bis und mit ${kurzDatum(shiftIsoDate(tag, -1))} rund ${prozent(anteil)}${wovon}, ` : "");
+  return `${bis(r.stufe2, r.anteile[0], " seines Schnitts")}${bis(r.ende, r.anteile[1], heute < r.stufe2 ? "" : " seines Schnitts")}dann wieder die normale Steigerung`;
+}
+
+/** So viel darf je Woche hoechstens dazukommen. */
+const mehrJeWoche = (schnitt: number): string => (schnitt < KLEINER_SCHNITT_MIN ? `+${RAMPE_KLEIN_MIN} Min` : `+${prozent(RAMPE_ANTEIL)}`);
+
+/** Jede Woche hinter dem Schnitt, und warum eine nicht zaehlt. */
+const wochenDahinter = (s: WochenSchnitt): string =>
+  s.wochen.map((w) => `${kurzDatum(w.montag)} ${w.minuten}${w.zaehlt ? "" : ` zaehlt nicht${w.grund ? `, ${GRUND_WORT[w.grund]}` : ""}`}`).join("; ");
+
+/** Woher eine Grenze kommt, als Halbsatz im Befund. */
+function woher(g: WochenGrenze, montag: string, k: UmfangKontext): string {
+  const schnitt = `realer Schnitt seiner letzten normalen Wochen ${g.schnitt} Min`;
+  if (g.grund === "wiedereinstieg") return `Wiedereinstieg: rund 60 % des Umfangs vor der Pause, +10 % je Woche`;
+  if (g.grund === "krankheit") return `Aufbau nach der Krankheit, ${schnitt}: ${imAufbau(montag, k.rueckkehr).map((r) => aufbauText(r, k.heute)).join("; ")}`;
+  if (g.grund === "schrittweise") return `schrittweise zurueck nach mehreren Wochen mit wenig Training, ${schnitt}`;
+  if (g.grund === "vorgabe") return `so vorgegeben`;
+  if (g.grund === "bestaetigt") return `so viel hat er nach der Rueckfrage bestaetigt, gerechnet waeren es hoechstens ${g.ohneVorgabe} Min`;
+  if (g.grund === "ziel") return `${schnitt}, bis zum Wochenziel von ${k.wochenzielMin} Min und nicht darueber`;
+  if (g.ohneSteigerung) return `${schnitt}, noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag`;
+  return `${schnitt}, ${mehrJeWoche(g.schnitt ?? 0)} je Woche`;
+}
+
+/** Der Umfang, von dem aus gerechnet wird, mit den Wochen dahinter, und wie es von dort weitergeht. */
+export type Grundlage = { basis: string; weiter: string };
+
+/**
+ * Worauf die Grenze einer Woche beruht: die Antwort auf «von welcher Woche aus rechnest du das?»
+ * (lib/wochenStand.ts grundlageText). Null bei einer Vorgabe und ohne Schnitt.
+ */
+export function grundlageDerGrenze(grund: WochenGrenze["grund"] | "entlastung", montag: string, k: UmfangKontext): Grundlage | null {
+  if (grund === "vorgabe") return null;
+  if (grund === "wiedereinstieg" && k.wiedereinstieg)
+    return { basis: `sein Umfang vor der Pause, ${k.wiedereinstieg.vorher}`, weiter: `davon zu Beginn rund ${prozent(WIEDEREINSTIEG_START_ANTEIL)}, dann je Woche +${prozent(RAMPE_ANTEIL)}` };
+  const s = schnittFuer(montag, k);
+  if (!s.minuten) return null;
+  const basis =
+    s.quelle === "angabe"
+      ? `seine eigene Angabe, zuletzt rund ${s.minuten} (für einen Schnitt fehlen noch Aufzeichnungen)`
+      : s.quelle
+        ? `das untere Ende seiner Stufe, ${s.minuten} (wie viel er bisher trainierte, ist unbekannt)`
+        : `der Schnitt seiner letzten normalen Wochen, ${s.minuten} (${wochenDahinter(s)})`;
+  const weiter =
+    grund === "entlastung"
+      ? `davon in der Entlastungswoche höchstens ${prozent(ENTLASTUNG_HOECHSTENS)}`
+      : grund === "krankheit"
+        ? `nach der Krankheit ${imAufbau(montag, k.rueckkehr).map((r) => aufbauText(r, k.heute)).join("; ")}`
+        : `${grund === "schrittweise" ? `zurück dorthin in Schritten von rund ${prozent(U.zurueckSchritt)} davon je Woche, danach` : "dazu"} je Woche höchstens ${mehrJeWoche(s.minuten)}`;
+  return { basis, weiter };
+}
 
 type WochenTeile = { vorbei: number; geplant: number; fest: number };
 
@@ -375,17 +626,20 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
   const montage = [...new Set(zeilen.filter((z) => z.date >= k.heute).map((z) => wochenMontag(z.date)))].sort();
   const out: UmfangsVerstoss[] = [];
   for (const montag of montage) {
-    if (k.ausgenommenAm?.(montag) === true) continue;
+    const aufbau = imAufbau(montag, k.rueckkehr).length > 0;
+    if (!aufbau && k.ausgenommenAm?.(montag) === true) continue;
+    // Die Stunden sind vorgegeben: an ihnen misst der Makroplan die Woche (lib/makroplan.ts makroBefunde).
+    if (!aufbau && k.vorgabeMin?.(montag) != null) continue;
     const teile = wochenTeile(zeilen, k, montag);
     if (teile == null) continue;
     const woche = teile.vorbei + teile.geplant;
     const ab = `Woche ab ${kurzDatum(montag)}`;
-    const entlastung = k.entlastungAm?.(montag) === true || benannt === montag;
+    // Im Aufbau nach einer Krankheit ruht der Zyklus (Trainingsgrundlagen, Abschnitt 11.3).
+    const entlastung = !aufbau && (k.entlastungAm?.(montag) === true || benannt === montag);
     if (entlastung) {
-      const s = montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt);
-      const b = s.minuten;
+      const b = schnittFuer(montag, k).minuten;
       if (b == null || b <= 0) continue;
-      const hoechstens = Math.round(b * ENTLASTUNG_HOECHSTENS);
+      const hoechstens = entlastungBis(montag, b, k);
       const ziel = `${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`;
       const warum = k.entlastungAm?.(montag) === true ? "Entlastungswoche des Zyklus" : "der Plan nennt sie Entlastung";
       if (woche > hoechstens + UMFANG_SPIEL_MIN) {
@@ -417,12 +671,6 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
     const g = grenzeFuer(montag, k);
     if (g == null || woche <= g.grenze + UMFANG_SPIEL_MIN) continue;
     const hart = kuerzbar(teile, g.grenze);
-    const herkunft =
-      g.grund === "wiedereinstieg"
-        ? `Wiedereinstieg: rund 60 % des Umfangs vor der Pause, +10 % je Woche`
-        : g.grund === "ziel"
-          ? `realer Schnitt der letzten vier Wochen ${g.schnitt} Min, bis zum Wochenziel von ${k.wochenzielMin} Min und nicht darueber`
-          : `realer Schnitt der letzten vier Wochen ${g.schnitt} Min, ${(g.schnitt ?? 0) < KLEINER_SCHNITT_MIN ? `+${RAMPE_KLEIN_MIN} Min je Woche` : `+${Math.round(RAMPE_ANTEIL * 100)} % je Woche`}`;
     out.push({
       montag,
       art: "zuViel",
@@ -430,10 +678,10 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
       grenze: g.grenze,
       hart,
       text: hart
-        ? `${ab}: ${woche} Min geplant — hoechstens ${g.grenze} Min (${herkunft}).` +
+        ? `${ab}: ${woche} Min geplant — hoechstens ${g.grenze} Min (${woher(g, montag, k)}).` +
           (teile.vorbei > 0 ? ` Davon sind ${teile.vorbei} Min schon trainiert, es bleiben hoechstens ${Math.max(0, g.grenze - teile.vorbei)} Min.` : "") +
           ` Kuerze lockere Einheiten oder die lange Einheit; Ankereinheiten, Termine und harte Einheiten bleiben.`
-        : `${ab}: ${woche} Min — ueber der Grenze von ${g.grenze} Min (${herkunft}), allein durch das, was feststeht (${festText(teile)}). Kein zweiter Versuch; sag dem Athleten, dass die Woche so voll ist.`,
+        : `${ab}: ${woche} Min — ueber der Grenze von ${g.grenze} Min (${woher(g, montag, k)}), allein durch das, was feststeht (${festText(teile)}). Kein zweiter Versuch; sag dem Athleten, dass die Woche so voll ist.`,
     });
   }
   return out;
@@ -447,10 +695,16 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
 export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochenzielStunden?: number | null): string {
   const zeilen: string[] = [];
   for (let montag = wochenMontag(von); montag <= bis; montag = shiftIsoDate(montag, 7)) {
-    if (k.ausgenommenAm?.(montag) === true) continue;
-    if (k.entlastungAm?.(montag) === true) {
-      const b = (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt)).minuten;
-      if (b != null && b > 0) zeilen.push(`- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`);
+    const aufbau = imAufbau(montag, k.rueckkehr).length > 0;
+    if (!aufbau && k.ausgenommenAm?.(montag) === true) continue;
+    if (!aufbau && k.entlastungAm?.(montag) === true && k.vorgabeMin?.(montag) == null) {
+      const b = schnittFuer(montag, k).minuten;
+      const seine = k.bestaetigt?.(montag);
+      if (b != null && b > 0)
+        zeilen.push(
+          `- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ` +
+            (seine != null && seine > Math.round(b * ENTLASTUNG_HOECHSTENS) ? `hoechstens ${seine} Min${ZUSATZ.bestaetigt}` : `${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`),
+        );
       continue;
     }
     const g = grenzeFuer(montag, k);
@@ -459,18 +713,27 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
     let vorbei = 0;
     for (let d = montag; d < k.heute && d <= shiftIsoDate(montag, 6); d = shiftIsoDate(d, 1)) vorbei += k.vergangenProTag.get(d) ?? 0;
     vorbei = Math.round(vorbei);
-    const grund = g.grund === "wiedereinstieg" ? " (Wiedereinstieg)" : g.grund === "ziel" ? " (Wochenziel)" : "";
+    const grund = g.ohneSteigerung && g.grund === "rampe" ? " (noch ohne Steigerung)" : ZUSATZ[g.grund];
     zeilen.push(
-      `- Woche ab ${kurzDatum(montag)}: hoechstens ${g.grenze} Min${grund}` +
+      `- Woche ab ${kurzDatum(montag)}: ${g.grund === "vorgabe" ? "" : "hoechstens "}${g.grenze} Min${grund}` +
         (vorbei > 0 ? `, davon schon trainiert ${vorbei} Min — fuer den Rest der Woche bleiben hoechstens ${Math.max(0, g.grenze - vorbei)} Min` : ""),
     );
   }
   if (zeilen.length === 0) return "";
   const b = k.schnitt.minuten;
   const schnitt =
-    b != null && b > 0
-      ? `Realer Schnitt der letzten vier ganzen Wochen: ${b} Min je Woche (${k.schnitt.wochen.map((w) => `${kurzDatum(w.montag)} ${w.minuten}${w.zaehlt ? "" : " zaehlt nicht"}`).join(", ")}; Wochen ohne Aufzeichnung, Entlastungswochen und Trainingslager zaehlen nicht).`
+    b != null && b > 0 && k.schnitt.quelle
+      ? k.schnitt.quelle === "angabe"
+        ? `Nach seiner Angabe trainierte er zuletzt rund ${b} Min je Woche; Aufzeichnungen fuer einen Schnitt gibt es noch nicht.`
+        : `Sein Umfang ist unbekannt: gerechnet wird ab ${b} Min je Woche, dem unteren Ende seiner Stufe. Behaupte nicht, das sei sein bisheriger Umfang.`
+      : b != null && b > 0
+      ? `Realer Schnitt seiner letzten normalen Wochen: ${b} Min je Woche (${wochenDahinter(k.schnitt)}).`
       : `Ein realer Schnitt laesst sich noch nicht rechnen.`;
+  const ausgefallen = k.schnitt.ausfall ? ` Direkt davor ${k.schnitt.ausfall === 1 ? "lag eine Woche" : `lagen ${k.schnitt.ausfall} Wochen`} deutlich darunter: die erste Woche bleibt beim Schnitt, gesteigert wird danach.` : "";
+  const nachKrankheit = (k.rueckkehr ?? [])
+    .filter((r) => r.ende > k.heute)
+    .map((r) => ` Nach der Krankheit kommt der Umfang in Stufen zurueck${r.ab > k.heute ? ` (gerechnet, als waere er ab ${kurzDatum(r.ab)} beschwerdefrei)` : ""}: ${aufbauText(r, k.heute)}.`)
+    .join("");
   const ziel =
     wochenzielStunden && wochenzielStunden > 0
       ? ` Das Wochenziel von ${wochenzielStunden} h ist die Zielgroesse: bis dorthin steigt der Umfang Schritt fuer Schritt, darueber nicht — es ist nicht die Planmenge.`
@@ -478,12 +741,31 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
   const wieder = k.wiedereinstieg ? ` Im Wiedereinstieg beginnt der Umfang bei rund 60 % der ${k.wiedereinstieg.vorher} Min vor der Pause und steigt um 10 % je Woche.` : "";
   return (
     `\n\n## Wochenumfang (gerechnet) — aus dem, was der Athlet wirklich trainiert\n` +
-    `${schnitt}${ziel}${wieder}\n` +
+    `${schnitt}${ausgefallen}${nachKrankheit}${ziel}${wieder}\n` +
     `${zeilen.join("\n")}\n` +
     `Gezaehlt wird die Dauer jeder Einheit ausser Ruhetag, Stretching, Mobilitaet und Spaziergang; in der laufenden Woche zaehlt vor heute, was trainiert wurde. ` +
     `Eine Woche, die du Entlastung oder Regeneration nennst, liegt 30–35 % unter dem Schnitt — sonst heisst sie nicht so.`
   );
 }
+
+/** Der Grund einer Grenze hinter ihrer Zahl, im Auftrag an die Planung. */
+const ZUSATZ: Record<WochenGrenze["grund"], string> = {
+  rampe: "",
+  ziel: " (Wochenziel)",
+  schrittweise: " (schrittweise zurueck nach mehreren Wochen mit wenig Training)",
+  wiedereinstieg: " (Wiedereinstieg)",
+  krankheit: " (Aufbau nach der Krankheit, geht jeder Vorgabe vor)",
+  vorgabe: " (so vorgegeben, siehe Makroplan)",
+  bestaetigt: " (so viel hat er nach der Rueckfrage bestaetigt: deswegen wird nichts kuerzer, und es kommt nichts dazu)",
+};
+
+const GRUND_WORT: Record<WochenGrund, string> = {
+  ohne: "nichts aufgezeichnet",
+  ausserhalb: "Entlastung oder Trainingslager",
+  krank: "krank",
+  ausfall: "deutlich unter dem Ueblichen",
+  luecke: "er trainierte, zeichnete aber nicht alles auf",
+};
 
 /** Behauptet dieser Name eine Entlastungswoche? */
 export function nenntEntlastung(name: string | null | undefined): boolean {

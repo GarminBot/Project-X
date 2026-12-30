@@ -22,6 +22,8 @@ import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { decktTerminAb, fixTerminAus, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 import { sessionTypAusText } from "./gating";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { zaehltZumUmfang } from "./pistentag";
+import { ordneRenntag, type Renntage } from "./renntagPlan";
 
 /** Das Minimum, das ein Plan-Eintrag mitbringen muss. */
 export type NormalisierbarerTag = {
@@ -83,6 +85,8 @@ export type NormalisierungsBericht = {
   skelettErgaenzt: string[];
   /** Wettkampftage, die sonst als Ruhetag gefuellt worden waeren. */
   wettkampfErgaenzt: string[];
+  /** Renntage, deren Zeilen der Code auf EINE Rennzeile gebracht hat (lib/renntagPlan.ts). */
+  renntagGeordnet: string[];
   /** Zeilen, deren Wochentags-Label nicht zum Datum passte. */
   tageKorrigiert: string[];
   /** Tage, an denen AM/PM nach 8.4 getauscht wurde (Prioritaets-Einheit zuerst). */
@@ -224,6 +228,11 @@ export function normalisierePlan(
      */
     wettkampfTage?: Map<string, string>;
     /**
+     * Die Rennen und was die Regel zum Aufwaermen ueber den Athleten braucht (R-155): ein Renntag ist EINE
+     * Zeile, das Rennen, mit dem Einlaufen in ihrem Text.
+     */
+    renntage?: Renntage;
+    /**
      * Gemeinsame Termine im Fenster — Verabredungen mit einem Trainingspartner
      * und Clublaeufe (AUFTRAG-TRAININGSPARTNER.md 3.1). Sie werden wie ein
      * fixer Skelett-Termin behandelt: fehlt am Tag eine Einheit, die sie
@@ -238,6 +247,7 @@ export function normalisierePlan(
   const bericht: NormalisierungsBericht = {
     ruhetageErgaenzt: [],
     wettkampfErgaenzt: [],
+    renntagGeordnet: [],
     fixErgaenzt: [],
     skelettErgaenzt: [],
     reihenfolgeGetauscht: [],
@@ -274,7 +284,18 @@ export function normalisierePlan(
     // aus dem DATUMS-LABEL (Date.UTC auf Jahr/Monat/Tag), nicht aus einem
     // Zeitpunkt — der Wochentag eines Kalendertags ist ueberall derselbe.
     const tag = weekdayShortZurich(datum) as Wochentag;
-    const amTag = raus.filter((w) => w.date === datum);
+    let amTag = raus.filter((w) => w.date === datum);
+
+    // Ein Renntag zuerst: danach gelten fuer die eine Rennzeile dieselben Regeln wie fuer jede andere.
+    if (opts.renntage) {
+      const geordnet = ordneRenntag(amTag, datum, opts.renntage, i < fuelleBis);
+      if (geordnet !== amTag) {
+        (amTag.length === 0 ? bericht.wettkampfErgaenzt : bericht.renntagGeordnet).push(datum);
+        for (const w of amTag) if (!geordnet.includes(w)) raus.splice(raus.indexOf(w), 1);
+        for (const w of geordnet) if (!amTag.includes(w)) raus.push(w);
+        amTag = geordnet;
+      }
+    }
 
     // ── Regel 0: das Wochentags-Label folgt dem Datum ─────────────────────
     //
@@ -367,7 +388,8 @@ export function normalisierePlan(
       // dabei auf den Morgen (Pruefer-Befund 26.10.2026). Vereinbarte
       // (gepinnte) Zeilen bleiben, wie immer.
       if (hatAusschluss(opts.skelett, tag, "doppel")) {
-        const eigene = amTag.filter((x) => x.id == null);
+        // Ein Rennen weicht keinem Termin: es ist die Einheit des Tages.
+        const eigene = amTag.filter((x) => x.id == null && x.sessionTyp !== "wettkampf");
         for (const w of eigene) {
           raus.splice(raus.indexOf(w), 1);
           amTag.splice(amTag.indexOf(w), 1);
@@ -436,7 +458,7 @@ export function normalisierePlan(
           date: datum,
           day: tag,
           title: wettkampf,
-          detail: "Wettkampf aus deinem Kalender — der Tag gehoert ihm, keine zusaetzliche Einheit.",
+          detail: "Wettkampf aus deinem Kalender. Der Tag gehört ihm, dazu kommt keine weitere Einheit.",
           watchEligible: false,
           sessionTyp: "fix",
           durationMin: 90,
@@ -493,7 +515,7 @@ function erzwingeReihenfolge(workouts: NormalisierbarerTag[], bericht: Normalisi
 
   for (const [datum, paar] of proTag) {
     if (paar.length !== 2) continue;
-    if (paar.some((w) => w.sessionTyp === "fix")) continue; // fremder Termin, feste Uhrzeit
+    if (paar.some((w) => w.sessionTyp === "fix" || w.sessionTyp === "wettkampf")) continue; // fremder Termin oder Rennen, feste Uhrzeit
 
     const morgens = paar.find((w) => w.slot === "am");
     const abends = paar.find((w) => w.slot === "pm");
@@ -658,7 +680,7 @@ export function fehlenderFixTermin(
  * eine niedrige Summe nicht faelschlich nach wenig Training aussieht.
  */
 export function wochenSummen(
-  workouts: { date: string; durationMin?: number | null; sessionTyp?: string | null }[],
+  workouts: { date: string; title?: string | null; durationMin?: number | null; sessionTyp?: string | null }[],
 ): { montag: string; minuten: number; einheiten: number; ohneDauer: number; tage: number }[] {
   const proWoche = new Map<string, { minuten: number; einheiten: number; ohneDauer: number; tage: Set<string> }>();
   for (const w of workouts) {
@@ -669,7 +691,7 @@ export function wochenSummen(
     // vollstaendig geplant ist.
     e.tage.add(w.date);
     proWoche.set(mo, e);
-    if (w.sessionTyp === "ruhe") continue;
+    if (w.sessionTyp === "ruhe" || !zaehltZumUmfang({ title: w.title })) continue;
     e.einheiten += 1;
     if (typeof w.durationMin === "number" && w.durationMin > 0) e.minuten += w.durationMin;
     else e.ohneDauer += 1;

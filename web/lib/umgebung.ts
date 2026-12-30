@@ -31,7 +31,7 @@
 // lib/time.ts dahinter.
 import { PREISE } from "./abo";
 // Rein (vergleicht nur zwei Werte) — dieselbe Regel, nach der die
-// Marketing-Zentrale einen eigenen Bot annimmt oder nicht.
+// App fuer Freigaben einen eigenen Bot annimmt oder nicht.
 import { gleicherTelegramBot } from "./marketing/telegramBot";
 
 /** Wie schlimm ist es, wenn der Wert fehlt? */
@@ -225,6 +225,7 @@ export const VARIABLEN = [
   eintrag("STRAVA_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Strava-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
   eintrag("GARMIN_CLIENT_ID", "Anbieter", "kanal", "Offizielle Garmin-Anbindung (Developer Program) — ohne sie bleibt nur der Weg über die Garmin-Zugangsdaten."),
   eintrag("GARMIN_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des offiziellen Garmin-Zugangs — ohne sie bricht der Rückweg ab."),
+  eintrag("GARMIN_PUSH_SECRET", "Anbieter", "kanal", "Letzter Teil der Adresse, an die Garmin neue Daten schickt (/api/webhooks/garmin/…) — ohne sie kommt über die offizielle Anbindung keine Aktivität und kein Schlaf an."),
   eintrag("GOOGLE_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Google-Kalender."),
   eintrag("GOOGLE_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Google-Zugangs — ohne sie bricht der Kalender-Anschluss beim Rückweg ab."),
   eintrag("MICROSOFT_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Outlook-Kalender."),
@@ -393,12 +394,12 @@ export const VARIABLEN = [
     "feinjustierung",
     "Nicht gesetzt = Probezeit ohne Wirkung. Erst mit 1 ruhen Coach und Nachrichten nach der Probezeit (14 Tage, Konten von vor dem 05.11.2026: 30) ohne Abo — nur zusammen mit den Stripe-Schlüsseln setzen.",
   ),
-  // ── Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────
+  // ── Werbekonten und Freigabe-Bot (/admin/einstellungen) ─────────────────
   eintrag(
     "MARKETING_GOOGLE_CLIENT_ID",
     "Marketing",
     "kanal",
-    "OAuth-Client des eigenen Cloud-Projekts „Sniixx Marketing“. Ohne ihn lässt sich Google (Ads, Search Console) auf /admin/marketing nicht verbinden — die Rollen arbeiten dann ohne Suchdaten.",
+    "OAuth-Client des eigenen Cloud-Projekts „Sniixx Marketing“. Ohne ihn lässt sich Google Ads auf /admin/einstellungen nicht verbinden — Werbekosten fehlen dann in den Finanzen.",
     endetMit(".apps.googleusercontent.com"),
   ),
   eintrag(
@@ -429,20 +430,14 @@ export const VARIABLEN = [
     "MARKETING_TELEGRAM_BOT_TOKEN",
     "Marketing",
     "feinjustierung",
-    "Eigener Telegram-Bot für Freigaben, Bilder und Rückmeldungen der Marketing-Zentrale. Ohne ihn kommt das alles wie bisher über den Bot des Coachs. Nach dem Setzen auf /admin/marketing/einstellungen „Marketing-Bot verbinden“.",
+    "Eigener Telegram-Bot für Freigaben (neue Bewertungen, markierte Instagram-Beiträge). Ohne ihn kommen sie über den Bot des Coachs. Nach dem Setzen auf /admin/einstellungen „Marketing-Bot verbinden“.",
     telegramToken,
-  ),
-  eintrag(
-    "MARKETING_BILD_SCHLUESSEL",
-    "Marketing",
-    "feinjustierung",
-    "Signiert die Bild-Adressen für Instagram und Meta. Ohne ihn wird aus ENCRYPTION_KEY abgeleitet — ein Wechsel macht alle alten Bild-Adressen ungültig.",
   ),
   eintrag(
     "STRAVA_KAPAZITAET",
     "Marketing",
     "feinjustierung",
-    "Wie viele Athleten Strava ohne Review zulässt (Vorgabe 10, die Zahl „Athlete Capacity“ unter strava.com/settings/api). Ist kein Platz mehr frei, bieten /verbindungen und die Chat-Karte Strava neuen Athleten nicht mehr an. 0 = unbegrenzt, sobald die Review durch ist. Die Marketing-Zentrale bremst Wachstum, wenn weniger als 3 Plätze frei sind.",
+    "Wie viele Athleten Strava ohne Review zulässt (Vorgabe 10, die Zahl „Athlete Capacity“ unter strava.com/settings/api). Ist kein Platz mehr frei, bieten /verbindungen und die Chat-Karte Strava neuen Athleten nicht mehr an. 0 = unbegrenzt, sobald die Review durch ist.",
   ),
   eintrag(
     "SENTRY_DSN",

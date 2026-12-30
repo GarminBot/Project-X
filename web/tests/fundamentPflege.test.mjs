@@ -32,11 +32,12 @@ globalThis.fetch = async (url) => {
 
 const { pflegeFundament } = await import("../lib/fundamentPflege.ts");
 const { waechterGemeldet, WAECHTER_MELDUNG } = await import("../lib/fundamentWaechterStand.ts");
-const { fundamentHinweise, fundamentSteuerungAus } = await import("../lib/fundament.ts");
+const { endeBedingung, fundamentHinweise, fundamentLage, fundamentSteuerungAus, naechstePruefung } = await import("../lib/fundament.ts");
 const { fundamentMeldung } = await import("../lib/zustandstexte.ts");
 const { ohneDokumentVerweise } = await import("../lib/internesWissen.ts");
-const { executeSettingsTool } = await import("../lib/settingsTool.ts");
-const { getAthleteProfile } = await import("../lib/repo.ts");
+const { executeSettingsTool, SETTINGS_TOOL } = await import("../lib/settingsTool.ts");
+const { getActivities, getAthleteProfile, vermerkeVersand } = await import("../lib/repo.ts");
+const { planRefreshNeed } = await import("../lib/plan.ts");
 const { datumLang } = await import("../lib/freischaltung.ts");
 const { probezeitCacheLeeren } = await import("../lib/probezeit.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
@@ -105,11 +106,38 @@ const meldungen = async (id, kind) => db.select().from(sentNotifications).where(
 
 // ── Was der Athlet liest — ohne Datenbank ─────────────────────────────────────
 
+const ENDE = { bedingung: endeBedingung("wiedereinstieg", "laufsport"), pruefungText: "Montag, 21. Dezember 2026" };
+const KEINE_PAUSE = " Hast du in dieser Zeit trainiert, nur ohne Aufzeichnung, dann sag es mir, und ich plane normal weiter.";
+
+test("die Bremse nennt ihre Bedingung und den Tag der naechsten Pruefung (Auftrag 22.12.2026, Abschnitt 9)", () => {
+  // Donnerstag, 5. November: zwei Wochen ohne Intensitaet bis zum 18., gezaehlt ab Montag, 23.,
+  // vier ganze Wochen, also zum ersten Mal am 21. Dezember geprueft. Danach jede Woche.
+  const wieder = { art: "wiedereinstieg", beginn: "2026-11-05" };
+  assert.equal(naechstePruefung(wieder, "2026-11-10"), "2026-12-21");
+  assert.equal(naechstePruefung(wieder, "2026-12-20"), "2026-12-21");
+  assert.equal(naechstePruefung(wieder, "2026-12-21"), "2026-12-28", "am Pruefungstag selbst der naechste");
+  assert.equal(naechstePruefung(wieder, "2027-01-06"), "2027-01-11");
+  assert.equal(naechstePruefung({ art: "einsteiger", beginn: "2026-11-02" }, "2026-11-10"), "2026-11-30", "ohne die zwei Wochen");
+  // Es ist derselbe Tag, an dem die Lage ihr Fenster zum ersten Mal hat.
+  for (const eintrag of [{ ...wieder, quelle: "daten", pauseWochen: 16 }, { art: "einsteiger", beginn: "2026-11-02", quelle: "einrichtung" }]) {
+    const tag = naechstePruefung(eintrag, eintrag.beginn);
+    const lage = (heute) =>
+      fundamentLage({ eintrag, level: eintrag.art === "einsteiger" ? "einsteiger" : "amateur", sport: "laufsport", setupAm: "2026-01-05", heute, trainingsTage: [], einhaltung: null, einheiten: null, reizDaten: null, settings: null });
+    assert.equal(lage(shiftIsoDate(tag, -1)).fenster, null, `${eintrag.art}: am Tag davor noch nicht`);
+    assert.ok(lage(tag).fenster, `${eintrag.art}: an diesem Tag`);
+    assert.match(lage(shiftIsoDate(tag, -1)).text, new RegExp(`Erste Pruefung: Mo ${tag.slice(8, 10)}\\.${tag.slice(5, 7)}\\.${tag.slice(0, 4)}\\.`));
+  }
+  assert.match(endeBedingung("wiedereinstieg", "laufsport"), /^du vier Wochen am Stück mindestens 85 % der geplanten Einheiten gemacht hast, dein Puls .* und du die Schwelleneinheit jeder Woche gut verträgst$/);
+  assert.match(endeBedingung("einsteiger", "radsport"), /die Tempo-Einheiten gut verträgst$/);
+  // Wo nur das erste Kriterium gilt, wird nichts versprochen, was wir dort nicht messen.
+  for (const s of ["mx", "fussball", "fitness"]) assert.doesNotMatch(endeBedingung("wiedereinstieg", s), /Puls|Schwelle|Tempo/, s);
+});
+
 test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnummer und ohne das Dokument", () => {
   const alle = [
-    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: 16, lockerBisText: "Donnerstag, 19. November 2026" }),
-    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: 16 }),
-    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: null }),
+    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: 16, lockerBisText: "Donnerstag, 19. November 2026", ende: ENDE }),
+    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: 16, ende: ENDE }),
+    fundamentMeldung("fundament-beginn", { art: "wiedereinstieg", pauseWochen: null, ende: ENDE }),
     fundamentMeldung("fundament-ende", { art: "einsteiger", grund: "kriterien" }),
     fundamentMeldung("fundament-ende", { art: "wiedereinstieg", grund: "kriterien" }),
     fundamentMeldung("fundament-ende", { art: "einsteiger", grund: "ohne-antwort" }),
@@ -126,12 +154,15 @@ test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnumme
     assert.equal(ohneDokumentVerweise(t), t, "der Filter beim Schreiben findet nichts");
   }
   // Was sie zusagen.
-  assert.match(alle[0], /^Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit Donnerstag, 19\. November 2026 nur locker, danach eine Schwelleneinheit pro Woche/);
+  // Der Code kennt nur die Aufzeichnungen. Er behauptet keine Pause und sagt, was zu tun ist, wenn es keine war.
+  assert.match(alle[0], /^Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training starten wir mit einer Fundamentphase: bis und mit Donnerstag, 19\. November 2026 nur locker, danach eine Schwelleneinheit pro Woche/);
+  for (const t of alle.slice(0, 2)) assert.ok(t.endsWith(KEINE_PAUSE), t);
   assert.doesNotMatch(alle[1], /nur locker/, "liegen die zwei lockeren Wochen hinter ihm, sagt sie sie nicht an");
   assert.match(alle[1], /starten wir mit einer Fundamentphase: eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau\./);
   // Laufen kennt keine Blockwoche mehr (lib/grundmodell.ts): die Meldung verspricht keine.
   assert.doesNotMatch(alle[1], /Blockwoche/);
   assert.match(alle[2], /^Willkommen zurück! Nach der langen Pause/);
+  for (const t of alle.slice(0, 3)) assert.ok(t.includes(`Sie endet, sobald ${ENDE.bedingung}. Das prüfe ich an deinen Daten, zum ersten Mal am Montag, 21. Dezember 2026.`), t);
   assert.match(alle[3], /Ich führe dich ab heute als Amateur\.$/, "der Einsteiger hoert vom Level");
   assert.doesNotMatch(alle[4], /Amateur/, "der Wiedereinsteiger nicht — sein Level aendert sich nicht");
   assert.match(alle[5], /Ich hatte dich gefragt, ob wir sie verlängern sollen, und keinen Grund dafür gehört\./);
@@ -147,35 +178,40 @@ test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnumme
 test("/plan zeigt, was die Planpflege gespeichert hat: die laufende Phase, den faelligen Entscheid, den Waechter", () => {
   const wieder = { art: "wiedereinstieg", beginn: vor(5), quelle: "daten", pauseWochen: 16 };
   const s = fundamentSteuerungAus({ eintrag: wieder, level: "amateur", setupAm: vor(300), heute: HEUTE });
-  const h = fundamentHinweise({ steuerung: s, eintrag: wieder, waechterGemeldet: false });
+  const h = fundamentHinweise({ steuerung: s, eintrag: wieder, waechterGemeldet: false, heute: HEUTE, sport: "laufsport" });
   assert.equal(h.length, 1);
+  const tagKurz = (iso) => `Montag, ${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.`;
+  assert.ok(h[0].text.endsWith(`Sie endet, sobald ${ENDE.bedingung}. Nächste Prüfung: ${tagKurz(naechstePruefung(wieder, HEUTE))}`), h[0].text);
   assert.equal(h[0].dringend, false);
   assert.match(h[0].text, /in der Fundamentphase nach deiner Pause: bis .* nur lockere Einheiten, danach eine Schwelleneinheit pro Woche\./);
 
   // Ein vermerkter Entscheid ist dringend und nennt den Tag, an dem die Phase ohne Antwort endet.
   const neuling = { art: "einsteiger", beginn: vor(190), quelle: "einrichtung", entscheid: { seit: vor(3), grund: "sechs-monate" } };
   const sn = fundamentSteuerungAus({ eintrag: neuling, level: "einsteiger", setupAm: vor(190), heute: HEUTE });
-  const hn = fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: false });
+  const hn = fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: false, heute: HEUTE });
+  assert.doesNotMatch(hn[0].text, /Nächste Prüfung/, "mit einem faelligen Entscheid zaehlt dessen Frist");
   assert.deepEqual(hn.map((x) => [x.art, x.dringend]), [["info", false], ["warnung", true]]);
   assert.match(hn[1].text, /Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern\? Sag es dem Coach im Chat\. Ohne Antwort endet sie am /);
   // Das Datum traegt seinen Punkt, der Satz keinen zweiten (Sichtpruefung 11.11.2026: "22.11..").
   assert.equal(hn[1].text.endsWith(`endet sie am ${["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][new Date(`${shiftIsoDate(vor(3), 14)}T12:00:00Z`).getUTCDay()]}, ${Number(shiftIsoDate(vor(3), 14).slice(8, 10))}.${Number(shiftIsoDate(vor(3), 14).slice(5, 7))}.`), true, hn[1].text);
-  for (const x of fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: true })) assert.doesNotMatch(x.text, /\.\./, x.text);
+  for (const x of fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: true, heute: HEUTE })) assert.doesNotMatch(x.text, /\.\./, x.text);
   // Eine Verlaengerung nach dem Entscheid nimmt ihn weg.
   const verlaengert = { ...neuling, verlaengerungen: [{ am: vor(1), bis: shiftIsoDate(HEUTE, 30), grund: "laeuft planmaessig" }] };
-  assert.equal(fundamentHinweise({ steuerung: sn, eintrag: verlaengert, waechterGemeldet: false }).length, 1);
+  const hv = fundamentHinweise({ steuerung: sn, eintrag: verlaengert, waechterGemeldet: false, heute: HEUTE });
+  assert.equal(hv.length, 1);
+  assert.match(hv[0].text, /Nächste Prüfung: Montag, /, "verlaengert laeuft die Pruefung weiter");
 
   // Der Waechter gilt auch ohne Phase.
   const ohne = fundamentSteuerungAus({ eintrag: null, level: "amateur", setupAm: vor(300), heute: HEUTE });
-  assert.deepEqual(fundamentHinweise({ steuerung: ohne, eintrag: null, waechterGemeldet: false }), []);
-  const w = fundamentHinweise({ steuerung: ohne, eintrag: null, waechterGemeldet: true });
+  assert.deepEqual(fundamentHinweise({ steuerung: ohne, eintrag: null, waechterGemeldet: false, heute: HEUTE }), []);
+  const w = fundamentHinweise({ steuerung: ohne, eintrag: null, waechterGemeldet: true, heute: HEUTE });
   assert.equal(w.length, 1);
   assert.equal(w[0].dringend, true);
   for (const x of [...h, ...hn, ...w]) assert.doesNotMatch(x.text, /R-\d|Abschnitt|\b(fuer|ueber|laeuft|faellig)\b/);
 
   // Verdrahtet: /plan liest nur den gespeicherten Stand und laedt den Versand nicht mit.
   const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
-  assert.match(seite, /fundamentHinweise\(\{\s*steuerung: pruef\.fundament,\s*eintrag: profile\.fundament,\s*waechterGemeldet: await waechterGemeldet\(user\.sub\),\s*\}\)/);
+  assert.match(seite, /fundamentHinweise\(\{\s*steuerung: pruef\.fundament,\s*eintrag: profile\.fundament,\s*waechterGemeldet: await waechterGemeldet\(user\.sub\),\s*heute: today,\s*sport: profile\.sport,\s*\}\)/);
   assert.match(seite, /from "@\/lib\/fundamentWaechterStand"/);
   assert.doesNotMatch(seite, /fundamentPflege/);
   assert.doesNotMatch(readFileSync(new URL("../lib/fundamentWaechterStand.ts", import.meta.url), "utf8"), /^import (?!.*from "\.\/repo")/m, "nur repo");
@@ -226,13 +262,72 @@ test("Beginn aus den Daten: lange Pause nach dem Kontostart, Rueckkehr vor fuenf
   assert.equal(msgs.length, 1);
   assert.equal(
     msgs[0],
-    `Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau. ` +
-      `Sie endet, sobald du wieder sicher im Training stehst — das sehe ich an deinen Daten, nicht am Kalender.`,
+    `Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau. ` +
+      `Sie endet, sobald ${endeBedingung("wiedereinstieg", (await getAthleteProfile(id)).sport)}. Das prüfe ich an deinen Daten, zum ersten Mal am ${datumLang(naechstePruefung({ art: "wiedereinstieg", beginn: vor(5) }, HEUTE))}.` +
+      KEINE_PAUSE,
+  );
+  // Der Neuaufbau danach nennt seinen Grund: geaendert hat der Planlauf etwas, nicht der Athlet.
+  const danach = { ...(await getAthleteProfile(id)), coachIntroCompleted: true, planLastRegeneratedAt: new Date(Date.now() - 3_600_000) };
+  assert.equal(
+    planRefreshNeed(danach, "2099-01-01", HEUTE).athlet,
+    "Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.",
   );
   // Die naechste Nacht: der Eintrag ist da, die Pause ist nicht mehr neu — nichts.
   const r2 = await pflege(id);
   assert.equal(r2.geaendert, false, JSON.stringify(r2));
   assert.equal((await nachrichten(id)).length, 1);
+});
+
+// Am 27.12.2026 widersprach jemand der Pause, der Coach gab ihm recht, und der naechste Planlauf begann
+// damit die Phase: das Werkzeug lehnte «beenden» ab, solange keine lief.
+test("widerspricht er der Pause, beginnt keine Phase, und niemand spricht ihn nochmals darauf an", async () => {
+  const { buildAthleteContext } = await import("../lib/coach.ts");
+  const kontext = async (id, gespraech, compact = true, letztePlanung = {}) =>
+    buildAthleteContext({
+      profile: await getAthleteProfile(id), memory: [], activities: await getActivities(id, 500), healthDays: [], zyklusTage: [], races: [], plan: [], mahlzeitenFenster: [],
+      compact, ...(gespraech ? { verbundeneApps: new Set() } : {}), ...letztePlanung,
+    });
+  const sagen = (id) => executeSettingsTool(id, { reasoning: "Er widerspricht der Pause.", fundament: { aktion: "keinePause", grund: "dreimal pro Woche gelaufen, ohne Uhr" } });
+
+  const id = await konto({ setupVorTagen: 220 });
+  await laeufe(id, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.match(await kontext(id, true), /LANGE PAUSE ERKANNT[\s\S]*aktion 'keinePause'/, "der Coach weiss, wie er es festhaelt");
+  for (const compact of [true, false]) assert.doesNotMatch(await kontext(id, false, compact), /keinePause/, "Nachrichten von sich aus und die Planung haben das Werkzeug nicht");
+  assert.ok(SETTINGS_TOOL.input_schema.properties.fundament.properties.aktion.enum.includes("keinePause"));
+  assert.match(await sagen(id), /war keine Pause[\s\S]*neu erstellt/);
+  assert.equal((await pflege(id)).geaendert, false);
+  assert.deepEqual(await nachrichten(id), []);
+  const danach = await kontext(id, true);
+  assert.match(danach, /## Wiedereinstieg \(.*\)\nNicht aktiv\. In den Aufzeichnungen fehlen 115 Tage/);
+  assert.match(danach, /## Fundamentphase \(.*\)\nKeine Fundamentphase\. Level: amateur\.\n/);
+  assert.doesNotMatch(danach, /LANGE PAUSE ERKANNT|keinePause/);
+
+  // Und wenn er erst nach der Meldung widerspricht: die Phase endet und beginnt nicht wieder.
+  const spaet = await konto({ setupVorTagen: 220 });
+  await laeufe(spaet, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.equal((await pflege(spaet)).geaendert, true);
+  // Was unter der falschen Pause geplant wurde, gibt der naechsten Planung die Grenze nicht weiter.
+  const phase = { label: "Wiedereinstieg – Grundlage", focus: "Im Wiedereinstieg bleibt der Umfang klein. Kraft zweimal." };
+  const letzte = { currentPhase: phase, macroOutlook: [{ weekOffset: 0, ...phase }, { weekOffset: 1, label: "Aufbau", focus: "Umfang hält an der Grenze von rund 180 Min." }] };
+  const vorher = await kontext(spaet, false, false, letzte);
+  assert.match(vorher, /— Phase: Wiedereinstieg – Grundlage, Im Wiedereinstieg bleibt der Umfang klein\. Kraft zweimal\.\n/);
+  assert.match(vorher, /Ausblick bis 4 Wochen[^\n]*\n- Woche \+0: Wiedereinstieg – Grundlage[^\n]*\n- Woche \+1: Aufbau — Umfang hält an der Grenze von rund 180 Min\./);
+  assert.match(await sagen(spaet), /die Fundamentphase ist beendet/);
+  const nachher = await kontext(spaet, false, false, letzte);
+  assert.match(nachher, /— Phase: Grundlage, Kraft zweimal\.\n/);
+  assert.doesNotMatch(nachher, /Ausblick bis 4 Wochen|180 Min/);
+  // Der kurze Wiedereinstieg endet nach sechs Wochen, die Fundamentphase laeuft weiter: beides gilt noch.
+  const lang = await konto({ setupVorTagen: 300, fundament: { art: "wiedereinstieg", beginn: vor(50), quelle: "daten", pauseWochen: 16 } });
+  await laeufe(lang, [...alleZwei(290, 165), ...alleZwei(50, 1)]);
+  const laeuftWeiter = await kontext(lang, false, false, letzte);
+  assert.match(laeuftWeiter, /## Wiedereinstieg \(.*\)\nNicht aktiv/);
+  assert.match(laeuftWeiter, /\n- Woche \+1: Aufbau — Umfang hält an der Grenze von rund 180 Min\./);
+  assert.match(laeuftWeiter, /— Phase: Wiedereinstieg – Grundlage, Im Wiedereinstieg bleibt der Umfang klein\. Kraft zweimal\.\n/);
+  assert.deepEqual((await getAthleteProfile(spaet)).fundament, {
+    art: "wiedereinstieg", beginn: vor(5), quelle: "daten", pauseWochen: 16, ohnePauseBis: HEUTE, ende: { am: HEUTE, grund: "athlet" },
+  });
+  assert.equal((await pflege(spaet)).geaendert, false);
+  assert.equal((await nachrichten(spaet)).length, 1);
 });
 
 test("scheitert die Zustellung, steht die Meldung trotzdem im Chat — der Zustand ist da schon geschrieben", async () => {
@@ -248,7 +343,7 @@ test("scheitert die Zustellung, steht die Meldung trotzdem im Chat — der Zusta
     assert.match(r.text ?? "", /fundament-beginn nicht zugestellt \(.+\) — steht im Chat/, JSON.stringify(r));
     const msgs = await nachrichten(id);
     assert.equal(msgs.length, 1, "genau einmal im Chat");
-    assert.match(msgs[0], /^Willkommen zurück! Nach 16 Wochen Pause/);
+    assert.match(msgs[0], /^Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training/);
   } finally {
     delete process.env.TELEGRAM_BOT_TOKEN;
   }
@@ -325,6 +420,46 @@ test("der Waechter: zwoelf Wochen gemessen ohne Reiz melden einmal; ein Schwelle
   assert.match(r3.text ?? "", /Waechter zurueckgesetzt \(wieder ein Reiz\)/, JSON.stringify(r3));
   assert.equal(await waechterGemeldet(id), false);
   assert.equal((await meldungen(id, WAECHTER_MELDUNG.kind)).length, 0, "ein spaeterer Anlass darf wieder melden");
+});
+
+// Der Zehn-Tage-Waechter (lib/qualitaetsWaechterPflege.ts) laeuft im selben Planlauf nach der Pflege hier.
+const qualitaet = async (id) => {
+  const { pflegeQualitaetsWaechter } = await import("../lib/qualitaetsWaechterPflege.ts");
+  return pflegeQualitaetsWaechter(id, { profile: await getAthleteProfile(id), heute: HEUTE, belastungsWarnung: false, races: [], rennserien: [], plan: [] });
+};
+
+test("bis gestern ohne Aufzeichnung trainiert: beide Waechter schweigen, und was schon gemeldet war, faellt weg (28.12.2026)", async () => {
+  // Drei Tage nach der ersten Aufzeichnung seit Monaten bekam jemand «seit zwoelf Wochen» und «seit 28 Tagen
+  // keine Einheit an der Schwelle», einen Tag nach der Klarstellung, dass es keine Pause war.
+  const { QUALITAETS_MELDUNG } = await import("../lib/qualitaetsWaechter.ts");
+  const fundament = { art: "wiedereinstieg", beginn: vor(5), quelle: "daten", pauseWochen: 16, ende: { am: vor(1), grund: "athlet" }, ohnePauseBis: vor(1) };
+  const id = await konto({ setupVorTagen: 220, performanceSettings: { thresholdPaceMinPerKm: 4.5 }, fundament });
+  await laeufe(id, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.deepEqual([(await pflege(id)).text, await qualitaet(id)], [null, null]);
+  assert.deepEqual(await nachrichten(id), []);
+
+  // Stehen die Meldungen schon (vor der Klarstellung oder aus dem Fehler vom 28.12.), nimmt der naechste Lauf sie zurueck.
+  for (const m of [WAECHTER_MELDUNG, QUALITAETS_MELDUNG]) await vermerkeVersand(id, m.kind, [m.dedupKey]);
+  assert.equal(await waechterGemeldet(id), true);
+  assert.match((await pflege(id)).text ?? "", /Waechter zurueckgesetzt \(Luecke in der Aufzeichnung\)/);
+  assert.equal(await waechterGemeldet(id), false, "/plan zeigt die Warnung nicht weiter");
+  assert.match((await qualitaet(id)) ?? "", /zurueckgesetzt \(kein Anlass mehr\)/);
+  assert.equal((await meldungen(id, QUALITAETS_MELDUNG.kind)).length, 0);
+  assert.deepEqual(await nachrichten(id), []);
+});
+
+test("ein Anlass, ein Hinweis: nach dem Zwoelf-Wochen-Hinweis schweigt der Zehn-Tage-Waechter", async () => {
+  const ohneReiz = async () => {
+    const id = await konto({ setupVorTagen: 120, performanceSettings: { thresholdPaceMinPerKm: 4.5 } });
+    await laeufe(id, alleZwei(110, 2));
+    return id;
+  };
+  // Allein haette er denselben Anlass (nachts wartet die Meldung aufs Tagesfenster).
+  assert.match((await qualitaet(await ohneReiz())) ?? "", /^Qualitaets-Waechter.*seit 28 Tagen kein Reiz/);
+  const id = await ohneReiz();
+  assert.match((await pflege(id)).text ?? "", /Waechter gemeldet/);
+  assert.equal(await qualitaet(id), null);
+  assert.deepEqual(await nachrichten(id), [fundamentMeldung("fundament-waechter", { art: "wiedereinstieg" })]);
 });
 
 test("laeuft eine Phase, nennt der Waechter sie; eine begruendete Verlaengerung gibt ihn frei", async () => {

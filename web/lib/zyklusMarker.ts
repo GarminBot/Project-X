@@ -2,7 +2,8 @@
 // unregelmaessige/seltene/verlaengerte Zyklen, Zwischenblutungen,
 // Schwangerschaft, Stillzeit, Verhuetung. Sie liegen — nur mit Einwilligung
 // (lib/healthkit/verarbeite.ts) — im Tresor und wurden bis hierher von
-// niemandem gelesen.
+// niemandem gelesen. Die Schwangerschaft kommt auch aus Garmin Connect
+// (merkeZyklus, lib/garminEingang.ts) und liegt an derselben Stelle.
 //
 // Was sie fuer den Coach heissen (Athletinnen-Dokument, RF-08/RF-16):
 //   - Schwangerschaft, Stillzeit, hormonelle Verhuetung: die Menstruation ist
@@ -47,6 +48,8 @@ export type ZyklusMarker = {
   verlaengert: boolean;
   zwischenblutung: boolean;
   schwanger: boolean;
+  /** Bis wann die juengste eingetragene Schwangerschaft reicht, auch wenn sie vorbei ist (ISO-Datum). */
+  schwangerBis: string | null;
   stillend: boolean;
   /** Klartext der Verhuetungsform, null ohne Eintrag. */
   verhuetung: string | null;
@@ -54,9 +57,11 @@ export type ZyklusMarker = {
   hormonell: boolean;
   /** Juengster Eintrag (ISO-Datum). */
   stand: string | null;
+  /** Aus welchen Diensten die Eintraege stammen. */
+  quellen: string[];
 };
 
-export type MarkerSample = { type: string; startAt: Date; endAt: Date; categoryValue: number | null };
+export type MarkerSample = { type: string; startAt: Date; endAt: Date; categoryValue: number | null; quelle?: "Apple Health" | "Garmin" };
 
 function tag(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -85,12 +90,14 @@ export function zyklusMarkerAus(samples: MarkerSample[], heute: string): ZyklusM
     verlaengert: hat(C + "ProlongedMenstrualPeriods"),
     zwischenblutung: hat(C + "PersistentIntermenstrualBleeding") || hat(C + "IntermenstrualBleeding"),
     schwanger: laeuft(C + "Pregnancy"),
+    schwangerBis: imFenster.filter((s) => s.type === C + "Pregnancy").map((s) => tag(s.endAt)).sort().at(-1) ?? null,
     stillend: laeuft(C + "Lactation"),
     verhuetung: verhuetungSample ? (VERHUETUNG[verhuetungSample.categoryValue ?? 0] ?? "nicht naeher angegeben") : null,
     hormonell: verhuetungSample ? HORMONELL.has(verhuetungSample.categoryValue ?? 1) : false,
     stand,
+    quellen: [...new Set(imFenster.map((s) => s.quelle ?? "Apple Health"))].sort(),
   };
-  const irgendwas = m.unregelmaessig || m.selten || m.verlaengert || m.zwischenblutung || m.schwanger || m.stillend || m.verhuetung != null;
+  const irgendwas = m.unregelmaessig || m.selten || m.verlaengert || m.zwischenblutung || m.schwangerBis != null || m.stillend || m.verhuetung != null;
   return irgendwas ? m : null;
 }
 
@@ -106,5 +113,5 @@ export function renderZyklusMarker(m: ZyklusMarker | null | undefined): string {
   if (m.verlaengert) t.push("verlaengerte Perioden");
   if (m.zwischenblutung) t.push("Zwischenblutungen");
   if (t.length === 0) return "";
-  return `Zyklus-Eintraege der Athletin (Apple Health${m.stand ? `, Stand ${m.stand}` : ""}): ${t.join(", ")}.`;
+  return `Zyklus-Eintraege der Athletin (${m.quellen.join(" und ")}${m.stand ? `, Stand ${m.stand}` : ""}): ${t.join(", ")}.`;
 }

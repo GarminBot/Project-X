@@ -5,7 +5,8 @@ import { Abschnitt, Kennzahlen } from "@/components/analytics/klartext/Rahmen";
 import { PCT_FTP } from "@/lib/uhr/zielUmrechnung";
 import { gapGiltFuer, zielpaceBand, pacingFaktor, paceText } from "@/lib/gap";
 import {
-  LAUF_20MIN_FAKTOR,
+  LAUF_20MIN_FAKTOR_PULS,
+  LAUF_20MIN_FAKTOR_TEMPO,
   RAD_20MIN_FAKTOR,
   RAD_MSK_FAKTOR,
   WATT_ZONEN,
@@ -20,7 +21,7 @@ import {
   radFeldtest,
   segmentTrend,
 } from "@/lib/werkzeuge";
-import { Feld, Fussnote, Hinweistext, eingabe } from "./Rechner";
+import { Feld, Fussnote, Hinweistext, eingabe, vorbelegtVon } from "./Rechner";
 
 /**
  * Ausdauer-Rechner: Feldtest (3.2), Watt-Zonen, Anstieg, Steigungs-Pace
@@ -83,7 +84,7 @@ export function FeldtestRechner({
 
         {disz === "lauf" ? (
           <>
-            <Feld label="Test" hilfe={variante === "30" ? "30 Minuten, gewertet werden nur die letzten 20." : "20 Minuten ganz gewertet, mal 0.98."}>
+            <Feld label="Test" hilfe={variante === "30" ? "30 Minuten, gewertet werden nur die letzten 20." : `20 Minuten ganz gewertet: Tempo mal ${LAUF_20MIN_FAKTOR_TEMPO}, Puls mal ${LAUF_20MIN_FAKTOR_PULS}.`}>
               <select value={variante} onChange={(e) => setVariante(e.target.value as "30" | "20")} className={eingabe}>
                 <option value="30">30 Minuten (letzte 20 gewertet)</option>
                 <option value="20">20 Minuten (ganz gewertet)</option>
@@ -117,8 +118,8 @@ export function FeldtestRechner({
           lauf ? (
             <Kennzahlen
               zellen={[
-                { label: "Schwellenpace", wert: fmtZeit(lauf.schwellenpaceSek), einheit: "min/km", notiz: variante === "20" ? `Tempo × ${LAUF_20MIN_FAKTOR}` : "letzte 20 Minuten" },
-                { label: "Schwellenpuls", wert: lauf.lthr != null ? String(lauf.lthr) : null, einheit: "bpm", leerGrund: "kein Puls eingegeben", notiz: variante === "20" ? `× ${LAUF_20MIN_FAKTOR}` : "letzte 20 Minuten" },
+                { label: "Schwellenpace", wert: fmtZeit(lauf.schwellenpaceSek), einheit: "min/km", notiz: variante === "20" ? `Tempo × ${LAUF_20MIN_FAKTOR_TEMPO}` : "letzte 20 Minuten" },
+                { label: "Schwellenpuls", wert: lauf.lthr != null ? String(lauf.lthr) : null, einheit: "bpm", leerGrund: "kein Puls eingegeben", notiz: variante === "20" ? `× ${LAUF_20MIN_FAKTOR_PULS}` : "letzte 20 Minuten" },
               ]}
             />
           ) : (
@@ -205,15 +206,22 @@ export function WattZonenRechner({ ftpStart, herkunft }: { ftpStart: number | nu
 /** Anstieg aus Watt, Gewicht und Gefaelle — Physik, windstill, Standardwerte. */
 export function AnstiegRechner({
   ftpStart,
+  ftpQuelle,
   gewichtStart,
+  gewichtQuelle,
   untergrund,
 }: {
   ftpStart: number | null;
+  /** Quellenname der vorbelegten FTP; null, wenn er sie selbst eingetragen hat. */
+  ftpQuelle: string | null;
   gewichtStart: number | null;
+  gewichtQuelle: string | null;
   untergrund: "strasse" | "mtb";
 }) {
-  const [watt, setWatt] = useState(ftpStart ? String(Math.round(ftpStart * 0.9)) : "220");
-  const [fahrer, setFahrer] = useState(gewichtStart ? String(Math.round(gewichtStart)) : "75");
+  const wattStart = ftpStart ? String(Math.round(ftpStart * 0.9)) : "220";
+  const fahrerStart = gewichtStart ? String(Math.round(gewichtStart)) : "75";
+  const [watt, setWatt] = useState(wattStart);
+  const [fahrer, setFahrer] = useState(fahrerStart);
   const [rad, setRad] = useState(untergrund === "mtb" ? "12" : "8");
   const [steigung, setSteigung] = useState("8");
   const [laenge, setLaenge] = useState("5");
@@ -230,6 +238,7 @@ export function AnstiegRechner({
     <Abschnitt
       id="anstieg"
       titel="Anstieg und Watt je Kilo"
+      nennung={vorbelegtVon({ quelle: ftpQuelle, unveraendert: watt === wattStart }, { quelle: gewichtQuelle, unveraendert: fahrer === fahrerStart })}
       satz="Wie lange du für einen Anstieg brauchst, wenn du eine Leistung hältst — und was sie je Kilo bedeutet."
     >
       <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -349,7 +358,7 @@ export function BrickRechner() {
           <Hinweistext>Minuten für Laufen und Rad eingeben.</Hinweistext>
         )}
         <Fussnote>
-          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert aus 15.4, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
+          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
         </Fussnote>
       </div>
     </Abschnitt>

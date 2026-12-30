@@ -35,6 +35,8 @@ const tag = (i) => {
   return d.toISOString().slice(0, 10);
 };
 
+// Mit Brustgurt: ohne geprueften Puls gibt es keinen EF (R-130, tests/pulsPruefung.test.mjs).
+const GURT = { sensoren: ["Pulssensor"] };
 // Flach: 10 km in 60 min bei Puls 150 → 0.001111 km/min je Schlag.
 const flach = (i, extra = {}) => ({
   date: tag(i),
@@ -44,6 +46,7 @@ const flach = (i, extra = {}) => ({
   distanceKm: 10,
   avgHr: 150,
   elevationGainM: 40,
+  garminDetail: GURT,
   ...extra,
 });
 // Huegelig: gleicher Puls, 30 Hm/km, 72 min fuer 10 km → 16.7 % tieferer EF.
@@ -52,7 +55,7 @@ const huegel = (i, extra = {}) => flach(i, { durationMin: 72, elevationGainM: 30
 // Die FALSCHE Fassung (vor R-80): dieselbe Reihe, nur ohne Gelaende-Grenze.
 function reiheOhneGrenze(einheiten) {
   return einheiten.map((a) => {
-    const k = berechneExecution({ ...a, avgWatts: a.avgWatts ?? null, normalizedWatts: a.normalizedWatts ?? null, garminDetail: null }, null);
+    const k = berechneExecution({ ...a, avgWatts: a.avgWatts ?? null, normalizedWatts: a.normalizedWatts ?? null, garminDetail: GURT }, null);
     return { date: a.date, sport: "run", efficiencyFactor: k.efficiencyFactor, efBasis: k.efBasis, lockereEinheit: true };
   });
 }
@@ -101,26 +104,27 @@ test("R-80: unbekannte Hoehe zaehlt als flach, Garmins Detail als Rueckfall", ()
   const ohneHoehe = flach(0, { elevationGainM: null });
   assert.notEqual(efReihe([ohneHoehe], null)[0].efficiencyFactor, null);
   // Nur Garmins Detail kennt die Hoehe: die Grenze greift trotzdem.
-  const nurDetail = flach(0, { elevationGainM: null, durationMin: 72, garminDetail: { hoehenmeter: 320 } });
+  const nurDetail = flach(0, { elevationGainM: null, durationMin: 72, garminDetail: { ...GURT, hoehenmeter: 320 } });
   assert.equal(efReihe([nurDetail], null)[0].efficiencyFactor, null);
 });
 
 test("R-80: die Drift wird am Berg nicht bewertet, und der Coach liest warum", () => {
-  // Vier Runden, die zweite Haelfte deutlich langsamer bei gleichem Puls.
+  // Vier Runden, die zweite Haelfte deutlich langsamer bei gleichem Puls. Eine lange lockere Einheit:
+  // kuerzer gibt es keine Drift (tests/drift.test.mjs).
   const runden = [
-    { sekunden: 900, paceMinProKm: 6.0, puls: 150 },
-    { sekunden: 900, paceMinProKm: 6.0, puls: 150 },
-    { sekunden: 900, paceMinProKm: 7.2, puls: 150 },
-    { sekunden: 900, paceMinProKm: 7.2, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 10.0, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 10.0, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 12.2, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 12.2, puls: 150 },
   ];
-  const basis = { type: "running", durationMin: 60, distanceKm: 9, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { runden } };
+  const basis = { type: "running", title: "Longrun locker", durationMin: 100, distanceKm: 9, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { ...GURT, runden } };
   const flachDrift = berechneExecution({ ...basis, hoehenmeter: 40 }, null);
   assert.ok(flachDrift.decouplingPct > 5, "flach: die Drift wird gemeldet");
   assert.ok(flachDrift.hinweise.some((h) => h.startsWith("Aerobe Drift ")));
 
   const amBerg = berechneExecution({ ...basis, hoehenmeter: 450 }, null);
   assert.equal(amBerg.decouplingPct, null, "am Berg keine Drift-Zahl");
-  assert.ok(!amBerg.hinweise.some((h) => /meist Hitze|Ermuedung/.test(h)), "keine Deutung als Hitze oder Ermuedung");
+  assert.ok(!amBerg.hinweise.some((h) => /meist Hitze|Ermüdung/.test(h)), "keine Deutung als Hitze oder Ermuedung");
   assert.ok(amBerg.hinweise.some((h) => /nicht bewertet/.test(h) && /50 Hm\/km/.test(h)), amBerg.hinweise.join(" | "));
 });
 
@@ -193,7 +197,7 @@ test("R-80: der Puls-Abgleich nach der Einheit vergleicht nur flach mit flach", 
 
     // Gegenrechnung mit der Mischgrundlage: dort waere es unauffaellig.
     const mischSchnitt = reiheOhneGrenze(bisher).reduce((s, e) => s + e.efficiencyFactor, 0) / bisher.length;
-    const ef = berechneExecution({ ...langsamer, avgWatts: null, normalizedWatts: null, garminDetail: null }, null).efficiencyFactor;
+    const ef = berechneExecution({ ...langsamer, avgWatts: null, normalizedWatts: null }, null).efficiencyFactor;
     assert.ok(Math.abs((ef - mischSchnitt) / mischSchnitt) * 100 < 8, "mit der Mischgrundlage waere der Fall unauffaellig");
   });
 });

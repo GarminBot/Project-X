@@ -3,9 +3,9 @@
  * Banner, „wenn jemand unsere seite öffnet“ — Entwurf A, „Hinweis“).
  *
  * Kein „Wir verwenden Cookies“: die Seite setzt keins. Er sagt, was sie
- * tatsaechlich tut — kommt jemand ueber einen Link, merkt sie sich fuer den
- * Tab, woher (public/bewegung.js, Punkt 4) — und laesst das abschalten. Das
- * ist, was Art. 45c FMG verlangt: ueber die Bearbeitung informieren und
+ * tatsaechlich tut — sie zaehlt Besuche (Punkt 8 in public/bewegung.js, seit
+ * 22.12.2026) und merkt sich fuer den Tab, ueber welchen Link jemand kommt
+ * (Punkt 4) — und laesst beides abschalten. Das ist, was Art. 45c FMG verlangt: ueber die Bearbeitung informieren und
  * darauf hinweisen, dass man sie ablehnen kann. „Nicht merken“ ist deshalb
  * kein Schmuck, sondern die Ablehnung.
  *
@@ -23,7 +23,8 @@ export default function Hinweis() {
           <strong className="font-semibold">Diese Seite setzt keine Cookies</strong> und keine Werbe-Tracker.
         </p>
         <p className="mt-1 text-[14px] leading-[1.5] text-grau">
-          Kommst du über einen Link, merkt sie sich bis zum Schliessen des Tabs, woher — damit wir nur Werbung bezahlen, die etwas bringt.{" "}
+          Sie zählt Besuche und merkt sich bis zum Schliessen des Tabs, über welchen Link du kommst — damit wir nur Werbung bezahlen, die etwas bringt.
+          „Nicht merken“ schaltet beides ab.{" "}
           <a href="/datenschutz" className="link text-tinte">
             Datenschutz
           </a>

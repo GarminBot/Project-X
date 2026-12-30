@@ -16,10 +16,12 @@
 import { redirect } from "next/navigation";
 import { deriveNutritionTargetsAction } from "@/lib/actions";
 import Erklaerung from "@/components/Erklaerung";
+import GarminNennung from "@/components/GarminNennung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { requireExistingUser } from "@/lib/auth";
 import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
-import { getNutritionSummary, type NutritionSummary } from "@/lib/nutritionStore";
+import { bedarfKoerperQuellen, getNutritionSummary, type NutritionSummary } from "@/lib/nutritionStore";
+import { EIGENE_ANGABEN, KEINE_QUELLEN, ausGarminDaten, quellenAusNamen, vereineQuellen } from "@/lib/garminNennung";
 import { getAthleteProfile } from "@/lib/repo";
 import { todayIsoIn } from "@/lib/time";
 import { ernaehrungSchlagzeile, tausender } from "@/lib/ernaehrungKlartext";
@@ -76,7 +78,11 @@ export default async function ErnaehrungPage() {
   // Ohne Coach der Stand bis zum Ende des Syncs (lib/sichtgrenze.ts): kein
   // Tagesbedarf aus dem Training von heute, und keiner wird nachgezogen.
   const sicht = await ladeSicht(user.sub);
-  const [summary, profile] = await Promise.all([getNutritionSummary(user.sub, { sicht }), getAthleteProfile(user.sub)]);
+  const [summary, profile, quellenKoerper] = await Promise.all([
+    getNutritionSummary(user.sub, { sicht }),
+    getAthleteProfile(user.sub),
+    bedarfKoerperQuellen(user.sub, sicht),
+  ]);
   // Wie Dashboard, /plan und /analytics: vor dem Abschluss der Einrichtung gibt
   // es hier nichts — auch nicht für ein Konto, das nur Sniixx in KI-Apps nutzt.
   if (!profile.coachIntroCompleted) redirect(await zielOhneEinrichtung(user.sub, profile));
@@ -92,6 +98,11 @@ export default async function ErnaehrungPage() {
   const kopf = ernaehrungSchlagzeile({ heute: summary.today, bedarf });
   const heuteEintraege = summary.days.length > 0 ? summary.days[summary.days.length - 1].eintraege : [];
   const quellen = [...new Set(heuteEintraege.map((e) => e.quelle))];
+  // Im Bedarf stecken Gewicht, Schritte und die Einheiten von heute: kommen sie
+  // von einer Garmin-Uhr, steht das bei der Zahl (lib/garminNennung.ts). Einmal
+  // unter der Schlagzeile fuer die ganze Seite, denn schon sie nennt den Bedarf —
+  // und unten noch einmal bei "Dein Bedarf".
+  const nennungBedarf = ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, quellenKoerper, bedarf ? summary.quellenHeute : KEINE_QUELLEN));
 
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-9">
@@ -107,6 +118,7 @@ export default async function ErnaehrungPage() {
           </span>{" "}
           {kopf.rest}
         </h1>
+        <GarminNennung text={bedarf || summary.baseTargets ? nennungBedarf : null} className="mt-2" />
         <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-muted">
           Fotografiere dein Essen, erzähl es dem Coach oder lass Cronometer liefern — alles landet hier, und der Bedarf
           richtet sich nach dem, was du heute trainierst.
@@ -160,6 +172,7 @@ export default async function ErnaehrungPage() {
           id="wochenplan"
           titel="Wochenplan"
           meta={essplan ? zeitraumText(essplan.start) : undefined}
+          nennung={ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, essplan?.grundlage.quellen ?? KEINE_QUELLEN))}
           satz={
             essplan
               ? `Sieben Tage, abgestimmt auf dein Training${essplan.grundlage.proteinZielG != null ? ` — Proteinziel ${essplan.grundlage.proteinZielG} g pro Tag (${essplan.grundlage.proteinHerkunft})` : ""}. Energie und Trinkmenge sind aus den Einheiten jedes Tages gerechnet.`
@@ -223,6 +236,8 @@ export default async function ErnaehrungPage() {
               ? `Kalender-Tage in deiner Zeitzone. Als Massstab der Balken gilt dein ruhiger Tag (${tausender(summary.baseTargets.calories)} kcal) — an Trainingstagen darf es darüber liegen.`
               : "Kalender-Tage in deiner Zeitzone. Ein Tag klappt auf, wenn etwas erfasst ist."
           }
+          // Die Zeilen zeigen nur Summen: wessen Tagesbilanz darin steckt, saehe man erst aufgeklappt.
+          nennung={ausGarminDaten(quellenAusNamen(summary.days.flatMap((d) => d.eintraege.map((e) => e.quelle))), "Garmin Connect")}
         >
           {summary.week.entries === 0 ? (
             <Leer text="In den letzten 7 Tagen wurde nichts erfasst." />
@@ -238,6 +253,7 @@ export default async function ErnaehrungPage() {
           id="bedarf"
           titel="Dein Bedarf"
           meta={summary.baseTargets ? "vom Coach abgeleitet" : undefined}
+          nennung={summary.baseTargets ? nennungBedarf : null}
           satz="Ein Basiswert für einen ruhigen Tag, und daraus jeden Tag neu der Bedarf für genau dieses Training — mit Gewicht, Grösse und Alter aus deinem Profil gerechnet, ohne sie geschätzt."
         >
           {summary.baseTargets ? (

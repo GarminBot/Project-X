@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { tagesStand, standAnhang, ohneZuordnungSatz, standHeuteZeile } = await import("../lib/tagesStand.ts");
+const { tagesStand, standAnhang, ohneZuordnungSatz, standHeuteZeile, nochTraining } = await import("../lib/tagesStand.ts");
 const { heuteUndMorgenGeplant } = await import("../lib/coach.ts");
 const { todayIsoIn, shiftIsoDate } = await import("../lib/time.ts");
 
@@ -48,6 +48,18 @@ test("der gemeldete Fall: anderer Titel, dieselbe Einheit — ERLEDIGT an der Pl
   const text = heuteUndMorgenGeplant([lauf()], [], ZONE, [akt()]);
   assert.match(text, /HEUTE .*Lockerer Dauerlauf — 50 Min, grundlage → ERLEDIGT \(aufgezeichnet: Morning Run 9\.8 km, 52 Min\)/);
   assert.doesNotMatch(text, /noch keine Aufzeichnung/);
+});
+
+test("Renntag: das Einlaufen ist nicht das Rennen, ersetzt es aber auch nicht", () => {
+  const rennen = lauf({ title: "Gippingen Stauseelauf 7.53 km", sessionTyp: "wettkampf" });
+  const ein = akt({ title: "Einlaufen: Gippingen Stauseelauf", distanceKm: 2.4, durationMin: 14 });
+  const vorher = heuteUndMorgenGeplant([rennen], [], ZONE, [ein]);
+  assert.match(vorher, /→ noch keine Aufzeichnung davon, erst vom Aufwärmen: Einlaufen: Gippingen Stauseelauf 2\.4 km, 14 Min/);
+  assert.doesNotMatch(vorher, /ersetzt|keiner geplanten Einheit/, "sonst fragt er vor dem Start, ob das Rennen ausfaellt");
+  const nachher = heuteUndMorgenGeplant([rennen], [], ZONE, [ein, akt({ distanceKm: 7.58, durationMin: 30 })]);
+  assert.match(nachher, /→ ERLEDIGT \(aufgezeichnet: .*Morning Run 7\.58 km, 30 Min/);
+  assert.doesNotMatch(nachher, /keiner geplanten Einheit/);
+  assert.equal(standHeuteZeile({ datum: HEUTE, plan: [rennen], aktivitaeten: [ein] }), null, "gemacht ist noch nichts");
 });
 
 test("ohne Uhr, aber als erledigt gemeldet ('mark') — steht als ERLEDIGT da", () => {
@@ -147,6 +159,19 @@ test("tagesStand: unklar bei zwei gleichartigen Einheiten und einer Aufzeichnung
   assert.deepEqual(stand.einheiten.map((s) => s.status), ["unklar", "unklar"]);
   assert.match(standAnhang(stand.einheiten[0]), /UNKLAR, ob erledigt: Morning Run 9\.8 km, 52 Min — an dem Tag waren 2 Einheiten geplant/);
   assert.equal(ohneZuordnungSatz(stand), "", "die Aufzeichnung ist zugeordnet, nur nicht eindeutig");
+});
+
+test("nochTraining: gemacht, gemeldet oder nur noch Dehnen heisst nein; ohne Plan laesst es sich nicht sagen", () => {
+  const dehnen = { date: HEUTE, day: "Mi", title: "Stretching", durationMin: 30, watchSport: null, sessionTyp: "z1z2", slot: "pm" };
+  const ruhetag = { date: HEUTE, day: "Mi", title: "Ruhetag", durationMin: 0, watchSport: null, sessionTyp: "ruhe", slot: null };
+  const noch = (plan, aktivitaeten = []) => nochTraining({ datum: HEUTE, plan, aktivitaeten });
+  assert.equal(noch([lauf()]), true);
+  assert.equal(noch([lauf()], [akt()]), false);
+  assert.equal(noch([lauf(), dehnen], [akt()]), false, "das Dehnen am Abend ist kein Training");
+  assert.equal(noch([lauf({ slot: "am" }), kraft({ slot: "pm" })], [akt()]), true, "die Kraft kommt noch");
+  assert.equal(noch([lauf({ outcome: "ausgefallen" })]), false);
+  assert.equal(noch([ruhetag]), false);
+  assert.equal(noch([lauf({ date: MORGEN })], [akt()]), null);
 });
 
 test("tagesStand: eine als erledigt gemeldete Einheit beansprucht keine fremde Sportart", () => {

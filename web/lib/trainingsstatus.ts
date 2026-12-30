@@ -69,6 +69,8 @@ export function bestimmeTrainingsstatus(p: {
   letzteAktivitaet: string | null;
   /** Urteil aus lib/overload.ts. */
   ueberlastung: "ok" | "beobachten" | "reduzieren";
+  /** Warum gekuerzt wird, mit der Zahl (OverloadVerdict.grund). */
+  grund?: string | null;
   /** Taper fuer ein A/B-Rennen aktiv (raceStatus, Phase != "keiner"). */
   taper: boolean;
 }): Trainingsstatus {
@@ -89,7 +91,7 @@ export function bestimmeTrainingsstatus(p: {
   }
 
   // Die Ueberlastungs-Pruefung ueberstimmt jeden Trend (5.4).
-  if (p.ueberlastung === "reduzieren") return status("ueberlastung", "laut Überlastungs-Prüfung");
+  if (p.ueberlastung === "reduzieren") return status("ueberlastung", p.grund?.replace(/\.$/, "") ?? "laut Überlastungs-Prüfung");
 
   const tsbHeute = heutePunkt.tsb;
   const tsbDelta = tsbHeute - punktVor(serie, TSB_TREND_TAGE).tsb;

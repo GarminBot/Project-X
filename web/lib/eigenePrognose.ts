@@ -61,6 +61,15 @@
 //    11.6 km als laengstem Lauf zeigt (Fynn, 23.09.2026: HM 1:53:10 ->
 //    M 4:21:33). Ausgebildete Laeufer liegen bei 1.06 (Riegel).
 //
+// ── EIN TEST ZAEHLT WIE EINE LEISTUNG (R-133, 26.12.2026) ──────────────────
+// Der letzte Lauftest mit Protokoll (performance_settings.testVerlauf) ist ein eigener
+// Kandidat fuer den Tempo-Anker: auf dem Laufband, im Labor oder nur im Chat gemeldet
+// steht er in keiner Aufzeichnung. Es gilt der hoehere Wert aus Test und bester Leistung.
+// Eine schwache Einheit senkt die Prognose damit nie, und ein Rennen nach dem Test hebt sie.
+//
+// ── JEDE ZEIT HAT EINE SPANNE ──────────────────────────────────────────────
+// (lib/prognoseSpanne.ts). Der Coach nennt die Spanne, und ein Ziel wird an ihr gemessen.
+//
 // ── GEEICHT, NICHT ANGEPASST ───────────────────────────────────────────────
 // Gegen echte Zahlen gehalten (23.09.2026, nur lesend): Fynns Strava-
 // Prognose (20:22 / 45:37 / 1:53:10 / 4:21:33) und Garmins Prognose dreier
@@ -74,7 +83,9 @@
 import type { GarminRunde } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { MANUAL_SOURCE } from "./sourcePriority";
+import { spanneUm, tempoText, vollGelaufen, zeitspanneText, type Zeitspanne } from "./prognoseSpanne";
 import { PROGNOSE_DISTANZEN, type PrognoseKey, type PrognoseTag } from "./prognoseVerlauf";
+import { STARTWERTE } from "./startwerte";
 import { formatWert } from "./svgChart";
 import { shiftIsoDate } from "./time";
 import { classifySport } from "./trainingLoad";
@@ -239,10 +250,25 @@ export type VorbereiteterLauf = {
   boden: Record<PrognoseKey, Leistung | null>;
 };
 
+/** Ein Lauftest mit Protokoll als Leistung (lib/fortschrittspfad.ts lauftestsAus). */
+export type Lauftest = {
+  datum: string;
+  /** «20-Minuten-Test», «Laktattest» … */
+  label: string;
+  km: number;
+  sek: number;
+  /** Die Schwelle, die der Test ergab, mit der heutigen Umrechnung (min/km). */
+  schwellePace: number;
+  /** Ist er diese Leistung am Stueck gelaufen? Ein Laktattest misst nur das Tempo. */
+  gelaufen: boolean;
+};
+
 export type VorbereiteteLaeufe = {
   laeufe: VorbereiteterLauf[];
   /** Geburtsjahr fuer die Altersformel des Maximalpulses. */
   geburtsjahr: number | null;
+  /** Die Lauftests mit Protokoll, aelteste zuerst. */
+  tests?: readonly Lauftest[];
 };
 
 // ── Aufbereiten ────────────────────────────────────────────────────────────
@@ -317,7 +343,7 @@ function leistungenAus(l: PrognoseLauf): Leistung[] {
  * Hoehenmeter kommen aus der Zwillingszeile, wenn sie dort fehlen (Strava
  * liefert oft keinen Puls, Garmin schon).
  */
-export function bereiteLaeufeVor(laeufe: PrognoseLauf[], geburtsjahr: number | null): VorbereiteteLaeufe {
+export function bereiteLaeufeVor(laeufe: PrognoseLauf[], geburtsjahr: number | null, tests: readonly Lauftest[] = []): VorbereiteteLaeufe {
   const nurLauf = laeufe.filter((l) => classifySport(l.type) === "run" && l.distanceKm > 0);
   const gruppen = groupLikelyDuplicateActivities(nurLauf);
   const vorbereitet: VorbereiteterLauf[] = gruppen.map((g) => {
@@ -361,7 +387,7 @@ export function bereiteLaeufeVor(laeufe: PrognoseLauf[], geburtsjahr: number | n
     };
   });
   vorbereitet.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { laeufe: vorbereitet, geburtsjahr };
+  return { laeufe: vorbereitet, geburtsjahr, tests };
 }
 
 // ── Rechnen fuer einen Tag ─────────────────────────────────────────────────
@@ -374,8 +400,9 @@ export type Anker = {
    * puls: keine harte Leistung — der Puls schaetzt hoeher als die Zeit.
    * schnellster: keine harte Leistung und keine Puls-Schaetzung, die hoeher
    *   laege — die Zeit ist dann eine Untergrenze.
+   * test: der letzte Lauftest mit Protokoll, besser als jede Aufzeichnung im Fenster.
    */
-  art: "hart" | "puls" | "schnellster";
+  art: "hart" | "puls" | "schnellster" | "test";
   datum: string;
   titel: string;
   wo: string;
@@ -390,6 +417,8 @@ export type Anker = {
   abzug: number;
   /** Nur bei art "puls": die Schaetzung und wie viele Laeufe sie traegt. */
   pulsSchaetzung: { vdot: number; laeufe: number } | null;
+  /** Nur bei art "test": die Schwelle daraus, und ob er die Leistung am Stueck gelaufen ist. */
+  test?: { schwellePace: number; gelaufen: boolean };
 };
 
 export type DistanzPrognose = {
@@ -397,6 +426,9 @@ export type DistanzPrognose = {
   label: string;
   km: number;
   sekunden: number;
+  /** Die Spanne darum (lib/prognoseSpanne.ts), schnell <= sekunden <= langsam. */
+  schnell: number;
+  langsam: number;
   /** Die Zeit ohne Ausdauerabschlag — was das Tempo allein hergaebe. */
   ohneAbschlagSek: number;
   /** Faktor auf den Leistungswert (1 = kein Abschlag). */
@@ -412,6 +444,8 @@ export type Ausdauer = {
   zielWochenKm: number;
   /** Ueber wie viele Tage die Wochenkilometer gemittelt sind (70-182). */
   tageWochenKm: number;
+  /** Der erste Lauf im Fenster, wenn er weniger als WOCHEN_KM_TAGE_MIN Tage her ist: dann stehen im Schnitt Tage, ueber die niemand etwas weiss. */
+  erstSeit: string | null;
   laengsterKm: number;
   zielLangKm: number;
   langeLaeufe: number;
@@ -481,7 +515,10 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
   const bisHeute = v.laeufe.filter((l) => l.date <= heute);
   const imFenster = bisHeute.filter((l) => tageZwischen(heute, l.date) < ANKER_TAGE);
   const zaehlend = imFenster.filter((l) => l.km >= 1).length;
-  if (zaehlend < MIN_LAEUFE) {
+  // Der juengste Test, nicht der beste: ein neuer Test loest den alten ab. Was er damals im Test
+  // gelaufen ist, zaehlt als Leistung weiter, sofern es aufgezeichnet ist.
+  const test = [...(v.tests ?? [])].reverse().find((t) => t.datum <= heute && tageZwischen(heute, t.datum) < ANKER_TAGE) ?? null;
+  if (zaehlend < MIN_LAEUFE && !test) {
     return {
       ok: false,
       laeufeImFenster: zaehlend,
@@ -505,7 +542,9 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
     const wert = l.beste.vdot * abzugFuer(l.date);
     if (!beste || wert > beste.wert) beste = { lauf: l, wert };
   }
-  if (!beste) {
+  const testVdot = test ? vdotAusLeistung(test.km, test.sek) : 0;
+  const testWert = test && testVdot >= 15 && testVdot <= 85 ? testVdot * abzugFuer(test.datum) : null;
+  if (!beste && testWert == null) {
     return {
       ok: false,
       laeufeImFenster: zaehlend,
@@ -515,12 +554,17 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
 
   const hartGelaufen = hfMax != null && imFenster.some((l) => l.hoechsterLeistungsPuls != null && l.hoechsterLeistungsPuls / hfMax.wert >= HART_AB);
   const pulsBekannt = imFenster.some((l) => l.hoechsterLeistungsPuls != null);
+  // Meist steht der Test selbst in den Aufzeichnungen (die 20 Minuten als Runde). Dann bleibt die
+  // Aufzeichnung der Anker: der Test verdraengt sie erst, wenn er klar besser ist. Ohne eine harte
+  // Aufzeichnung (kein Puls) reicht Gleichstand, denn beim Test ist bekannt, dass er voll war.
+  const vorsprung = STARTWERTE.prognose.testVorsprung;
+  const nimmTest = testWert != null && (!beste || testWert > beste.wert * (1 + vorsprung) || (!hartGelaufen && testWert >= beste.wert * (1 - vorsprung)));
 
   // Puls-Schaetzung nur, wenn nichts hart gelaufen ist — sonst ist die Zeit
   // die bessere Wahrheit (an Produktionsdaten: die Puls-Schaetzung lag bei Fynn 8 %
   // unter seinem gelaufenen Test, bei einem Trail-Laeufer sogar bei der Haelfte).
   let pulsSchaetzung: { vdot: number; laeufe: number } | null = null;
-  if (!hartGelaufen && hfMax != null) {
+  if (!nimmTest && !hartGelaufen && hfMax != null) {
     let summe = 0;
     let gewicht = 0;
     let n = 0;
@@ -540,7 +584,7 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
   // Alle Leistungen waren nachweislich locker und der Puls kann nicht
   // schaetzen: die Zeit waere eine Untergrenze, von der wir WISSEN, dass sie
   // zu langsam ist. Dann lieber keine Zahl.
-  if (!hartGelaufen && pulsBekannt && hfMax != null && !pulsSchaetzung) {
+  if (!nimmTest && !hartGelaufen && pulsBekannt && hfMax != null && !pulsSchaetzung) {
     return {
       ok: false,
       laeufeImFenster: zaehlend,
@@ -548,22 +592,44 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
     };
   }
 
-  const nimmPuls = pulsSchaetzung != null && pulsSchaetzung.vdot > beste.wert;
-  const vdot = nimmPuls ? (pulsSchaetzung as { vdot: number }).vdot : beste.wert;
-  const b = beste.lauf.beste as Leistung;
-  const anker: Anker = {
-    art: hartGelaufen ? "hart" : nimmPuls ? "puls" : "schnellster",
-    datum: beste.lauf.date,
-    titel: beste.lauf.title,
-    wo: b.wo,
-    km: b.km,
-    sek: b.sek,
-    puls: b.puls,
-    pulsAnteil: b.puls != null && hfMax ? b.puls / hfMax.wert : null,
-    vdotLeistung: b.vdot,
-    abzug: 1 - abzugFuer(beste.lauf.date),
-    pulsSchaetzung: nimmPuls ? pulsSchaetzung : null,
-  };
+  let vdot: number;
+  let anker: Anker;
+  if (nimmTest || !beste) {
+    // Ohne `beste` ist der Test da (die Pruefung oben), mit nimmTest ohnehin.
+    const t = test as Lauftest;
+    vdot = testWert as number;
+    anker = {
+      art: "test",
+      datum: t.datum,
+      titel: t.label,
+      wo: "Test",
+      km: t.km,
+      sek: t.sek,
+      puls: null,
+      pulsAnteil: null,
+      vdotLeistung: testVdot,
+      abzug: 1 - abzugFuer(t.datum),
+      pulsSchaetzung: null,
+      test: { schwellePace: t.schwellePace, gelaufen: t.gelaufen },
+    };
+  } else {
+    const nimmPuls = pulsSchaetzung != null && pulsSchaetzung.vdot > beste.wert;
+    vdot = nimmPuls ? (pulsSchaetzung as { vdot: number }).vdot : beste.wert;
+    const b = beste.lauf.beste as Leistung;
+    anker = {
+      art: hartGelaufen ? "hart" : nimmPuls ? "puls" : "schnellster",
+      datum: beste.lauf.date,
+      titel: beste.lauf.title,
+      wo: b.wo,
+      km: b.km,
+      sek: b.sek,
+      puls: b.puls,
+      pulsAnteil: b.puls != null && hfMax ? b.puls / hfMax.wert : null,
+      vdotLeistung: b.vdot,
+      abzug: 1 - abzugFuer(beste.lauf.date),
+      pulsSchaetzung: nimmPuls ? pulsSchaetzung : null,
+    };
+  }
 
   // 2. Marathonform (Runalyze BasicEndurance).
   // Der erste Lauf INNERHALB des Fensters, nicht der erste geladene: sonst
@@ -576,6 +642,7 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
   const tageWochenKm = Math.min(WOCHEN_KM_TAGE, Math.max(WOCHEN_KM_TAGE_MIN, tageZwischen(heute, erster) + 1));
   const km = bisHeute.filter((l) => tageZwischen(heute, l.date) < tageWochenKm).reduce((s, l) => s + l.km, 0);
   const wochenKm = (km * 7) / tageWochenKm;
+  const erstSeit = tageZwischen(heute, erster) + 1 < WOCHEN_KM_TAGE_MIN ? erster : null;
   const vFuerZiel = Math.max(vdot, 25);
   const zielWochenKm = Math.pow(vFuerZiel, 1.135);
   const zielLangKm = Math.log(vFuerZiel / 4) * 12;
@@ -598,18 +665,24 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
   // 4. Danach der Deckel, von kurz nach lang — in DIESER Reihenfolge, damit
   //    ein angehobener Halbmarathon auch den Marathon mitzieht.
   const distanzen: DistanzPrognose[] = [];
+  // Was er gelaufen ist, je Lauf; ein am Stueck gelaufener Test zaehlt mit.
+  type Gelaufen = { datum: string; titel: string; km: number; sek: number; vdot: number };
+  const testLauf: Gelaufen | null = test?.gelaufen && testWert != null ? { datum: test.datum, titel: test.label, km: test.km, sek: test.sek, vdot: testVdot } : null;
   for (const d of PROGNOSE_DISTANZEN) {
     const dkm = DISTANZ_KM[d.key];
     const faktor = ausdauerFaktor(dkm, formProzent);
     let wert = vdot * faktor;
     let boden: DistanzPrognose["boden"] = null;
-    for (const l of imFenster) {
+    const gelaufen: Gelaufen[] = imFenster.flatMap((l) => {
       const x = l.boden[d.key];
-      if (!x) continue;
-      const w = Math.min(vdot, x.vdot * abzugFuer(l.date));
+      return x ? [{ datum: l.date, titel: l.title, km: x.km, sek: x.sek, vdot: x.vdot }] : [];
+    });
+    if (testLauf && testLauf.km >= BODEN_ANTEIL * dkm) gelaufen.push(testLauf);
+    for (const x of gelaufen) {
+      const w = Math.min(vdot, x.vdot * abzugFuer(x.datum));
       if (w > wert) {
         wert = w;
-        boden = { datum: l.date, titel: l.title, km: x.km, sek: x.sek, abzug: 1 - abzugFuer(l.date) };
+        boden = { datum: x.datum, titel: x.titel, km: x.km, sek: x.sek, abzug: 1 - abzugFuer(x.datum) };
       }
     }
     let sekunden = zeitFuerVdot(wert, dkm);
@@ -622,12 +695,20 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
         gedeckeltVon = davor.key;
       }
     }
+    const ohneAbschlagSek = Math.round(zeitFuerVdot(vdot, dkm));
+    // Die Spanne wird enger, wenn er die Strecke selbst so schnell gelaufen ist, und nach der
+    // schnellen Seite weiter, solange ueber seine Ausdauer zu wenig bekannt ist.
+    const belegt = gelaufen.some((x) => x.vdot * abzugFuer(x.datum) >= STARTWERTE.prognose.belegtAb * vdotAusLeistung(dkm, sekunden));
+    const voll = anker.art === "test" || vollGelaufen(anker.sek, anker.pulsAnteil);
+    const spanne = spanneUm({ km: dkm, sekunden: Math.round(sekunden), art: anker.art, voll, belegt, abzug: anker.abzug, ohneAbschlagSek: erstSeit ? ohneAbschlagSek : null });
     distanzen.push({
       key: d.key,
       label: d.label,
       km: dkm,
       sekunden: Math.round(sekunden),
-      ohneAbschlagSek: Math.round(zeitFuerVdot(vdot, dkm)),
+      schnell: spanne.schnell,
+      langsam: spanne.langsam,
+      ohneAbschlagSek,
       faktor,
       boden,
       gedeckeltVon,
@@ -641,11 +722,39 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
       vdot,
       anker,
       hfMax,
-      ausdauer: { wochenKm, zielWochenKm, tageWochenKm, laengsterKm, zielLangKm, langeLaeufe, formProzent },
+      ausdauer: { wochenKm, zielWochenKm, tageWochenKm, erstSeit, laengsterKm, zielLangKm, langeLaeufe, formProzent },
       distanzen,
       laeufeImFenster: zaehlend,
     },
   };
+}
+
+/**
+ * Dieselbe Prognose fuer eine beliebige Strecke: 7.5 km liegen zwischen 5 und 10. Zwischen zwei
+ * gerechneten Distanzen wird ueber die Logarithmen interpoliert (Riegels Form), an den vier
+ * Distanzen kommt genau die angezeigte Zahl heraus. Unter 5 km gilt derselbe Leistungswert. Ueber
+ * den Marathon hinaus gibt es keine Zahl: dort traegt die Rechnung nicht (gemessen an einem
+ * Ultralauf: ein Viertel daneben).
+ */
+export function prognoseFuerKm(p: EigenePrognose, km: number): Zeitspanne | null {
+  const d = p.distanzen;
+  const letzte = d[d.length - 1];
+  if (!letzte || !(km >= MIN_LEISTUNG_KM) || km > letzte.km * 1.02) return null;
+  const alsSpanne = (x: DistanzPrognose, faktor = 1): Zeitspanne => ({
+    km,
+    mitte: Math.round(x.sekunden * faktor),
+    schnell: Math.round(x.schnell * faktor),
+    langsam: Math.round(x.langsam * faktor),
+  });
+  const genau = d.find((x) => Math.abs(x.km - km) <= 0.005 * x.km);
+  if (genau) return alsSpanne(genau);
+  if (km < d[0].km) return alsSpanne(d[0], zeitFuerVdot(p.vdot, km) / zeitFuerVdot(p.vdot, d[0].km));
+  const i = d.findIndex((x) => x.km > km);
+  if (i < 0) return alsSpanne(letzte, Math.pow(km / letzte.km, FADE_MAX));
+  const [a, b] = [d[i - 1], d[i]];
+  const anteil = Math.log(km / a.km) / Math.log(b.km / a.km);
+  const zwischen = (x: number, y: number) => Math.round(Math.exp(Math.log(x) + anteil * (Math.log(y) - Math.log(x))));
+  return { km, mitte: zwischen(a.sekunden, b.sekunden), schnell: zwischen(a.schnell, b.schnell), langsam: zwischen(a.langsam, b.langsam) };
 }
 
 /** Die vier Zeiten in der Form, die Verlauf und Kennzahlen (lib/prognoseVerlauf.ts) lesen. */
@@ -677,6 +786,11 @@ const ganz = (x: number) => String(Math.round(x));
 
 /** Woher der Anker stammt, als ein Satz ("Runde 2 von «FTP-Test» am 17.08.: 4.79 km in 20:00, Ø Puls 184 (92 %)"). */
 export function ankerSatz(a: Anker): string {
+  if (a.art === "test" && a.test) {
+    return a.test.gelaufen
+      ? `dein ${a.titel} am ${kurzDatum(a.datum)}: ${kmText(a.km)} in ${zeit(a.sek)}`
+      : `dein ${a.titel} am ${kurzDatum(a.datum)}: Schwelle ${tempoText(a.test.schwellePace * 60)}/km`;
+  }
   const wo = a.wo === "ganzer Lauf" ? `«${a.titel}» am ${kurzDatum(a.datum)}` : `${a.wo} von «${a.titel}» am ${kurzDatum(a.datum)}`;
   const puls = a.puls != null ? `, Ø Puls ${ganz(a.puls)}${a.pulsAnteil != null ? ` (${ganz(a.pulsAnteil * 100)} % deines Maximalpulses)` : ""}` : "";
   return `${wo}: ${kmText(a.km)} in ${zeit(a.sek)}${puls}`;
@@ -690,7 +804,7 @@ export function eigenePrognoseGrundlage(p: EigenePrognose): string[] {
   const s: string[] = [];
   const a = p.anker;
   const alt = a.abzug > 0.0005 ? ` Die Leistung ist ${Math.round(tageZwischen(p.datum, a.datum) / 7)} Wochen alt und zählt deshalb ${(a.abzug * 100).toFixed(1).replace(/\.0$/, "")} % weniger.` : "";
-  if (a.art === "hart") {
+  if (a.art === "hart" || a.art === "test") {
     s.push(`Tempo: ${ankerSatz(a)}. Das entspricht einem Leistungswert (VDOT nach Daniels) von ${p.vdot.toFixed(1)}.${alt}`);
   } else if (a.art === "puls") {
     s.push(
@@ -712,13 +826,18 @@ export function eigenePrognoseGrundlage(p: EigenePrognose): string[] {
   // (letzte 180 Tage; …)" uebernahmen vier von zwoelf Modellen die Zahl als
   // aktuellen Wochenumfang und liessen die Klammer weg. Den aktuellen Umfang
   // nennen die Wochensummen unter den Trainings.
+  // Wer erst seit kurzem aufzeichnet, bekommt keinen Schnitt (24.12.2026): drei Wochen zu 32 km standen
+  // als "10 Laufkilometer pro Woche" da, und der Coach gab es so weiter.
+  const form = ganz(Math.max(0, au.formProzent));
   s.push(
-    `Ausdauer: im Schnitt der letzten ${au.tageWochenKm} Tage ${au.wochenKm.toFixed(1)} Laufkilometer pro Woche (für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${ganz(Math.max(0, au.formProzent))} %.`,
+    au.erstSeit
+      ? `Ausdauer: Läufe sind erst seit dem ${kurzDatum(au.erstSeit)} aufgezeichnet, längster ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Die Rechnung braucht ${WOCHEN_KM_TAGE_MIN} Tage und zählt die Zeit davor als Tage ohne Lauf: bist du vorher schon gelaufen, ist deine Marathonform höher als die gerechneten ${form} %.`
+      : `Ausdauer: im Schnitt der letzten ${au.tageWochenKm} Tage ${au.wochenKm.toFixed(1)} Laufkilometer pro Woche (für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${form} %.`,
   );
   const gebremst = p.distanzen.filter((d) => d.sekunden - d.ohneAbschlagSek >= 30);
   if (gebremst.length) {
     s.push(
-      `Was die Ausdauer kostet: ${gebremst.map((d) => `${d.label} ${zeit(d.sekunden)} statt ${zeit(d.ohneAbschlagSek)}`).join(", ")} — mit dem Tempo allein wäre mehr drin, der Umfang fehlt.`,
+      `Was die Ausdauer kostet: ${gebremst.map((d) => `${d.label} ${zeit(d.sekunden)} statt ${zeit(d.ohneAbschlagSek)}`).join(", ")} — mit dem Tempo allein wäre mehr drin, ${au.erstSeit ? `ob der Umfang wirklich fehlt, zeigt sich nach ${WOCHEN_KM_TAGE_MIN} Tagen Aufzeichnung` : "der Umfang fehlt"}.`,
     );
   }
   for (const d of p.distanzen) {
@@ -734,6 +853,11 @@ export function eigenePrognoseGrundlage(p: EigenePrognose): string[] {
     }
   }
   return s;
+}
+
+/** Die vier Spannen als eine Zeile ("5 km 20:20 bis 21:30 · 10 km 42:20 bis 45:10 · …"). */
+export function prognoseSpannenZeile(p: EigenePrognose): string {
+  return p.distanzen.map((d) => `${d.label} ${zeitspanneText(d)}`).join(" · ");
 }
 
 /** Die vier Zeiten als eine Zeile ("5 km 20:56 · 10 km 43:45 · …"). */
@@ -756,7 +880,11 @@ export function eigenePrognoseKontext(lage: EigenePrognoseLage | null, vorVierWo
   const kopf = "## Wettkampfprognose (unsere Rechnung aus den Läufen)";
   if (!lage.ok) return `${kopf}\n- Keine eigene Prognose: ${lage.grund}`;
   const p = lage.prognose;
-  const zeilen = [kopf, `- ${prognoseZeile(alsPrognoseTag(p))} (flache Strecke, Stand ${kurzDatum(p.datum)})`];
+  const zeilen = [
+    kopf,
+    `- ${prognoseZeile(alsPrognoseTag(p))} (flache Strecke, Stand ${kurzDatum(p.datum)})`,
+    `- Spanne: ${prognoseSpannenZeile(p)}. Nenn die Spanne, nicht nur die eine Zeit.`,
+  ];
   if (vorVierWochen?.ok) zeilen.push(`- Vor 4 Wochen: ${prognoseZeile(alsPrognoseTag(vorVierWochen.prognose))}`);
   for (const satz of eigenePrognoseGrundlage(p)) zeilen.push(`- ${satz}`);
   return zeilen.join("\n");

@@ -1,21 +1,19 @@
-// Die Datenbank-Seite von /admin/marketing/finanzen: die Zahlen lesen
+// Die Datenbank-Seite von /admin/finanzen: die Zahlen lesen
 // (gerechnet wird in lib/finanzen.ts) und die eigenen Buchungen schreiben —
 // die Server-Aktionen (lib/finanzenActions.ts) pruefen nur und rufen hierher.
 //
 // ── NUR FUER DEN BETREIBER ─────────────────────────────────────────────────
 //
-// Anders als lib/marketing/kennzahlenLaden.ts traegt diese Datei NAMEN: wer
-// bezahlt hat und was jedes Konto an Modellen kostet. Das ist Buchfuehrung
-// fuer die Seite und den CSV-Export des Inhabers. Nichts davon geht an eine
-// Marketing-Rolle oder ein Modell — tests/finanzen.test.mjs prueft, dass
-// lib/marketing/ diese Datei nicht laedt.
+// Diese Datei traegt NAMEN: wer bezahlt hat und was jedes Konto an Modellen
+// kostet. Das ist Buchfuehrung fuer die Seite und den CSV-Export des
+// Inhabers. Nichts davon geht an ein Modell — tests/finanzen.test.mjs prueft,
+// wer diese Datei laedt.
 //
 // ── WAS ZAEHLT ─────────────────────────────────────────────────────────────
 //
-// Jede echte Geldbewegung, auch von Betreiber- und Familienkonten: anders als
-// die Kennzahlen des Marketings (dort verfaelschten sie die Quoten) ist hier
-// jeder Franken ein Franken. Abo-Zahlungen stehen seit dem Start der
-// Marketing-Zentrale (09.10.2026) in marketing_zahlungen; Modellkosten eines
+// Jede echte Geldbewegung, auch von Betreiber- und Familienkonten: hier ist
+// jeder Franken ein Franken. Abo-Zahlungen stehen seit dem 09.10.2026 in
+// marketing_zahlungen; Modellkosten eines
 // geloeschten Kontos sind mit dem Konto weg (api_usage kaskadiert).
 //
 // Datumswerte kommen aus JavaScript (jetzt), nie aus SQL-now(): die
@@ -64,12 +62,27 @@ import {
 import { anbieterVon } from "./llm/modelle";
 import { leseOpenRouterVerbrauch } from "./llm/openrouterKonto";
 import { ladeEinstellungen } from "./marketing/einstellungen";
-import { istRolle, ROLLE_VON } from "./marketing/rollen";
 import { leseStripeSaldo } from "./stripe";
 import { dayRangeZurich, zurichDayKey } from "./time";
 
-/** Das Etikett der Marketing-Rollen in api_usage — derselbe Text wie MARKETING_LABEL_PRAEFIX in kennzahlenLaden.ts (dort mit der Bilanz verdrahtet). */
+/**
+ * Das Etikett der Marketing-Rollen in api_usage: marketing:<rolle>. Neue Zeilen
+ * kommen seit dem 28.12.2026 keine mehr (das Team laeuft ausserhalb der App);
+ * was es bis dahin gekostet hat, bleibt in der Buchhaltung — mit Namen.
+ */
 const AGENTEN_PRAEFIX = "marketing:";
+const AGENTEN_NAMEN: Record<string, string> = {
+  cmo: "CMO",
+  analyst: "Analyst",
+  google: "Google-Ads-Experte",
+  meta: "Meta-Ads-Experte",
+  seo: "SEO-Experte",
+  social: "Social-Media-Manager",
+  designer: "Designer",
+  recht: "Marke & Recht",
+  community: "Community & Partner",
+  lebenszyklus: "Lebenszyklus (E-Mail)",
+};
 const WHATSAPP_LABEL = "whatsapp_vorlage";
 /** Wie viele Monate die Uebersicht zeigt. */
 export const UEBERSICHT_MONATE = 12;
@@ -159,7 +172,7 @@ async function ladeVerbrauch(seit: Date | null, bis: Date): Promise<VerbrauchRoh
   }
   return rows.map((r) => {
     const art = r.art as VerbrauchRoh["art"];
-    const name = art === "modelle" ? namen.get(r.wer) ?? "Gelöschtes Konto" : art === "agenten" ? (istRolle(r.wer) ? ROLLE_VON[r.wer].name : r.wer) : "alle Konten";
+    const name = art === "modelle" ? namen.get(r.wer) ?? "Gelöschtes Konto" : art === "agenten" ? (Object.hasOwn(AGENTEN_NAMEN, r.wer) ? AGENTEN_NAMEN[r.wer] : r.wer) : "alle Konten";
     return { monat: r.monat, art, wer: r.wer, name, usd: Number(r.usd), aufrufe: Number(r.aufrufe), letzterTag: r.letzterTag };
   });
 }

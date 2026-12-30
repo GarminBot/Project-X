@@ -24,6 +24,7 @@
 
 import type { GarminActivityDetail } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
+import { wetterDerEinheit } from "./wetterPlausibel";
 
 /** Baustein 1, EFSA-Richtwert fuer sedentaere Erwachsene. */
 export const BASIS_ML_PRO_KG = { min: 30, max: 35 } as const;
@@ -43,7 +44,7 @@ export type Hitzeexposition = "keine" | "teilweise" | "voll" | "unbekannt";
 
 /** Baustein 2, gestaffelt nach Expositionsdauer (14.2.1). */
 const HITZE_STUFEN: Record<Exclude<Hitzeexposition, "keine">, { min: number; max: number; label: string }> = {
-  voll: { min: 500, max: 1000, label: "ueber 4 h in der Hitze" },
+  voll: { min: 500, max: 1000, label: "über 4 h in der Hitze" },
   teilweise: { min: 150, max: 350, label: "1-2 h in der Hitze" },
   unbekannt: { min: 150, max: 350, label: "1-2 h angenommen" },
 };
@@ -57,7 +58,7 @@ const HITZE_STUFEN: Record<Exclude<Hitzeexposition, "keine">, { min: number; max
  * der Effekt, den eine weitere Multiplikation vortaeuschen wuerde.
  */
 const TRAINING_STUFEN = [
-  { bisGrad: 25, min: 500, max: 750, label: "kuehl bis moderat" },
+  { bisGrad: 25, min: 500, max: 750, label: "kühl bis moderat" },
   { bisGrad: 32, min: 750, max: 1250, label: "warm" },
   { bisGrad: Infinity, min: 1500, max: 2500, label: "heiss" },
 ] as const;
@@ -130,7 +131,7 @@ export function trainingsZuschlag(
   return {
     minMl: runde50(stufe.min * stunden * faktor),
     maxMl: runde50(stufe.max * stunden * faktor),
-    label: schwuel ? `${stufe.label}, schwuel` : stufe.label,
+    label: schwuel ? `${stufe.label}, schwül` : stufe.label,
     stunden,
   };
 }
@@ -312,11 +313,14 @@ export async function bedingungFuerSession(p: {
 }): Promise<Trainingsbedingung> {
   const indoor = p.indoor ?? false;
 
-  const w = p.detail?.wetter;
-  if (!indoor && w && typeof w.tempC === "number" && Number.isFinite(w.tempC)) {
+  // Ueber lib/wetterPlausibel.ts: alte Zeilen des inoffiziellen Garmin-Wegs tragen
+  // Fahrenheit (23.12.2026). Bleibt nichts Glaubhaftes, fragt der Weg darunter
+  // den Wetterdienst.
+  const w = indoor ? null : wetterDerEinheit({ date: p.datum, garminDetail: p.detail });
+  if (w && typeof w.tempC === "number") {
     return {
       tempC: Math.round(w.tempC),
-      feuchtePct: typeof w.feuchte === "number" && Number.isFinite(w.feuchte) ? Math.round(w.feuchte) : null,
+      feuchtePct: w.feuchte != null ? Math.round(w.feuchte) : null,
       quelle: "session",
       indoor: false,
     };

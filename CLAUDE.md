@@ -4,7 +4,7 @@
 Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten), Marke „Sniixx Coach“, App unter app.sniixx.com, Website sniixx.com. Konzept: [KONZEPT.md](KONZEPT.md), Hosting: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - `web/` — die App: Next.js 16 („Middleware“ heisst `proxy.ts`; vor Code die Doku unter `node_modules/next/dist/docs/` lesen, siehe `web/AGENTS.md`), TypeScript, Tailwind, Postgres/Drizzle (Supabase, Zürich), Anmeldung über Supabase Auth, Modelle über OpenRouter (gewählt nur in `lib/modelRouting.ts`).
-- `site/` — die Website (statischer Export). `ios-sync/` — Sync-App für Apple Health und Health Connect. `marketing-arbeiter/`, `druck/`, `video/` — Marketing.
+- `site/` — die Website (statischer Export). `ios-sync/` — Sync-App für Apple Health und Health Connect. `marketing-arbeiter/` (Folien-Renderer), `druck/`, `video/` — Werbemittel. Das Marketing-Team läuft seit dem 28.12.2026 ausserhalb der App.
 
 ## Wo die Regeln stehen
 - **[REGELN.md](REGELN.md)** — alle Entscheidungen und Regeln im Wortlaut (bis 23.11.2026 stand das hier). Sie gelten weiter. Vor einer Änderung an einem Bereich dort nach Modul oder Stichwort suchen (`grep -n "planSanity" REGELN.md`).
@@ -25,11 +25,12 @@ Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten)
 ## Arbeitsweise
 - Deutsch (Schweiz, „ss“ statt „ß“), Entscheide kurz begründen — Fynn entwickelt mit. Dateien als UTF-8.
 - Dev: `cd web && npm run dev` (Port 3000), vorher lokale Postgres und `npm run db:migrate`. Secrets in `web/.env.local`, nie committen.
-- Tests: `cd web && npm test` (auf schwachen Rechnern `--test-concurrency=3`), Website `cd site && npm test`, Typecheck `npx tsc --noEmit`. Nach Änderungen an `app/api/**` bei einem 404 zuerst `rm -rf web/.next`.
+- Tests: `cd web && npm test` (alles, rund 17 Minuten) oder nur einzelne Dateien mit `npm test -- tests/abo.test.mjs`, Website `cd site && npm test`, Typecheck `npx tsc --noEmit`. Nach Änderungen an `app/api/**` bei einem 404 zuerst `rm -rf web/.next`.
 - **Gezielt oder voll** (Fynn, 09.12.2026): Bei einer kleinen Änderung laufen die zugehörigen Tests, dazu jede Testdatei, die eine geänderte Datei oder einen geänderten Namen nennt (grep in `web/tests`, Pflicht), und `tsc`. Die volle Suite läuft bei Schema/Migration, Planungslogik, Prompts und Athletentexten, Testhilfen und vor grösseren Merges. Ein CI dafür gibt es nicht. Details: REGELN.md, «Arbeitsweise».
 - Produktions-Logs über das Vercel-MCP (`get_runtime_errors`, `get_runtime_logs`).
 - Ehrlich trennen zwischen „gebaut und getestet“ und „nicht verifizierbar“. Bei Session-Ende committen und pushen.
 - **Eigene PRs selbst mergen, ohne zu fragen** (Fynn, 26.11. und 06.12.2026: „Merge in zukunft von alleine. Hiermitt erzeile ich dir die erlaubnis“): sobald auf dem aktuellen Stand alles grün ist, als Squash, danach die Produktion nachsehen. Bedingungen und Ausnahmen (Migration noch nicht in Produktion, etwas offen gelassen): REGELN.md, «Arbeitsweise».
+- **Modellwechsel nur mit Fynns Ja** (26.12.2026: „bevor du das ki modell änderst oder so etwas. frage mich zuerst … wegen den kosten“): nichts daran ändern, welches KI-Modell antwortet oder was ein Aufruf kostet, auch nicht automatisch im Code, bevor Fynn Modell und Kosten gesehen hat. Das Selbst-Mergen deckt das nicht.
 
 ## Wohin neue Einträge gehören
 - Eine Regel, die man sonst verletzt → in den passenden Abschnitt von REGELN.md.

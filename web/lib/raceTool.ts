@@ -16,7 +16,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, getRennserien, setRaceCancelled, setRaceCourse, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
+import { entferneRennstrecke, sendeRennstrecke } from "./garminStrecke";
+import { addRace, deleteRace, getAthleteProfile, getRaces, getRennserien, setRaceCancelled, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
 import { rennserieFehler, renntageDerSerie } from "./rennserie";
 import type { RennSegment, WettkampfDaten } from "@/db/schema";
 import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./rennDiagnostik";
@@ -26,9 +27,13 @@ import { streckensucheAngebracht } from "./streckenSuche";
 import { eckdatenGeaendert, planeNachStreckeNeu, stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 import { PFLICHTTERMIN_KIND } from "./pflichttermin";
+import { renntagAthlet, startzeitOffen, UHR_WAHLEN } from "./renntag";
+import { hatRenntagAngabe, setzeRenntag, zieheZielpaceNach, type RenntagEingabe } from "./renntagAblauf";
+import { rennantwort } from "./ziellage";
+import { zielzusatz } from "./ziellageLaden";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "resultat" | "zeitbudget" | "taktik";
+  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "strecke_auf_uhr" | "resultat" | "zeitbudget" | "taktik" | "renntag";
   id?: string;
   /** strecke_suchen: die Seite, die der Athlet genannt hat. */
   url?: string;
@@ -55,7 +60,7 @@ export type RaceToolInput = {
   komponenten?: { name: string; deltaSek: number; massnahme: string }[];
   /** taktik: die vorab fixierten Entscheidungen (16.5.5). Leere Liste loescht sie. */
   punkte?: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[];
-};
+} & RenntagEingabe;
 
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
@@ -66,16 +71,18 @@ export const RACE_TOOL: Anthropic.Tool = {
     "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
     "clear_course entfernt ein hinterlegtes Streckenprofil (GPX). " +
     "strecke_suchen holt die offizielle Strecke des Veranstalters selbst: sucht die Veranstalterseite, laedt die GPX-Datei, prueft sie gegen die offiziellen Zahlen (Distanz, Hoehenmeter) und hinterlegt sie samt Eckdaten — mit url die Seite, die der Athlet nennt. Bei A- und B-Rennen laeuft das nach dem Eintragen von selbst; auf Zuruf auch fuer C-Rennen und erneut. Nie Drittseiten, nie ungeprueft. " +
+    "strecke_auf_uhr schickt die hinterlegte Strecke auf seine Garmin-Uhr, nur auf seinen Wunsch. " +
     "update mit eckdaten = Distanz/Hoehenmeter, die der Athlet nennt (\"das Rennen hat 31 km und 2200 Hm\"), statt sie in die Notiz zu schreiben. " +
     "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
     "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
     "taktik = Renntaktik vorab fixieren (Pacing-Korridor, Satzplaene, Penalty-Regeln, Transition), danach nichts Neues in der Wettkampfwoche. " +
-    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Rennserie, Meisterschaft, Saison, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
+    "renntag = was am Renntag auf die Uhr kommt (uhr, zielPace) und wann er startet (startzeit). Ohne Wahl ist es nur das Einlaufen, das Rennen startet er selbst. Aendert den Plan nicht. " +
+    "Suchwoerter: Startzeit, Startschuss, Einlaufen, Zielpace auf die Uhr, Renntag, absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Rennserie, Meisterschaft, Saison, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "strecke_suchen", "resultat", "zeitbudget", "taktik"] },
-      id: { type: "string", description: "Bei update, delete, cancel, reinstate, clear_course und strecke_suchen: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
+      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "strecke_suchen", "strecke_auf_uhr", "resultat", "zeitbudget", "taktik", "renntag"] },
+      id: { type: "string", description: "Bei update, delete, cancel, reinstate, clear_course, strecke_suchen, strecke_auf_uhr und renntag: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
       url: { type: "string", description: "Nur strecke_suchen: die Seite des Veranstalters, wenn der Athlet sie nennt." },
       eckdaten: {
         type: "object",
@@ -92,7 +99,7 @@ export const RACE_TOOL: Anthropic.Tool = {
       date: { type: "string", description: "YYYY-MM-DD." },
       priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhoehepunkt, B = wichtig, C = Trainingswettkampf." },
       sport: { type: "string", enum: SPORTS.map((s) => s.id), description: "Ohne Angabe die Hauptsportart." },
-      note: { type: "string", description: "Distanz, Zielzeit, Ort." },
+      note: { type: "string", description: "Distanz, Zielzeit («Zielzeit 30:00»), Ort. Ersetzt die alte Notiz: Was bleiben soll, wieder mitschreiben." },
       kind: {
         type: "string",
         enum: ["wettkampf", "trainingslager", "rennserie", "pflichttermin"],
@@ -152,6 +159,14 @@ export const RACE_TOOL: Anthropic.Tool = {
           additionalProperties: false,
         },
       },
+      uhr: {
+        type: "string",
+        enum: [...UHR_WAHLEN],
+        description:
+          "renntag: einlaufen = nur das Einlaufen. zielpace = nur das Rennen mit seiner Zielpace, ohne das Einlaufen. ganz = Einlaufen und Rennen in einem Programm, also wenn er AUCH das Rennen will; beim HYROX alle Laeufe und Stationen als Liste. nichts = kein Programm. Nur auf seinen Wunsch aendern.",
+      },
+      zielPace: { type: "string", description: "renntag: seine Zielpace je km, \"4:00\" oder \"3:55-4:05\". Weglassen, wenn Zielzeit oder Pace schon am Rennen stehen." },
+      startzeit: { type: "string", description: "renntag, add, update: Startzeit des Rennens in Ortszeit, HH:MM. Nur wenn er sie nennt. renntag nur mit einem Leerstring hier loescht sie." },
       vorbereitung: {
         type: "string",
         enum: ["hoehe", "hitze_kurz", "hitze_lang", ""],
@@ -205,6 +220,14 @@ async function istRennserie(userId: string, id: string): Promise<boolean> {
 }
 
 export async function executeRaceTool(userId: string, input: RaceToolInput): Promise<string> {
+  // Startzeit oder Zielpace gleich mit update genannt: erst das Uebrige, dann der Renntag.
+  if (input.action === "update" && hatRenntagAngabe(input)) {
+    const { uhr, zielPace, startzeit, ...rest } = input;
+    const sonstNichts = Object.entries(rest).every(([k, v]) => k === "action" || k === "id" || v == null || v === "");
+    const davor = sonstNichts ? "" : `${await executeRaceTool(userId, rest)} `;
+    return davor + (await setzeRenntag(userId, input.id, { uhr, zielPace, startzeit }));
+  }
+
   // ── STRECKENPROFIL ENTFERNEN ─────────────────────────────────────────────
   //
   // Das HOCHLADEN bleibt bewusst im Browser: eine Marathon-GPX hat rund 40'000
@@ -214,10 +237,10 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   // (13.5/7.3) daran haengt.
   if (input.action === "clear_course") {
     if (!input.id) return "Zum Entfernen des Streckenprofils brauche ich die id des Wettkampfs aus dem Saisonkalender.";
-    const ok = await setRaceCourse(userId, input.id, null);
+    const { ok, hinweis } = await entferneRennstrecke(userId, input.id);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
-    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter «Plan» hochladen oder mit strecke_suchen holen.";
+    return `Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter «Plan» hochladen oder mit strecke_suchen holen.${hinweis ? ` ${hinweis}` : ""}`;
   }
 
   // ── STRECKE SELBST HOLEN (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2) ──
@@ -235,6 +258,12 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     }
     const a = await sucheUndSpeichere(userId, input.id, { zuruf: true, url: input.url?.trim() || null });
     return a.text || "Die Streckensuche lieferte nichts.";
+  }
+
+  if (input.action === "strecke_auf_uhr") {
+    if (!input.id) return "Zum Senden der Strecke brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    const a = await sendeRennstrecke(userId, input.id);
+    return a.ok ? a.text : `Senden fehlgeschlagen: ${a.text}`;
   }
 
   // ── ABSAGEN, NICHT LOESCHEN ──────────────────────────────────────────────
@@ -274,6 +303,8 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     }
     return `${wort} "${bestand.name}" am ${bestand.date} findet wieder statt. Tapering und Planung richten sich im Hintergrund wieder darauf aus.`;
   }
+
+  if (input.action === "renntag") return setzeRenntag(userId, input.id, input);
 
   // ── RENN-DATEN (R-60/R-65) ───────────────────────────────────────────────
   if (input.action === "resultat" || input.action === "zeitbudget" || input.action === "taktik") {
@@ -441,12 +472,20 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (Object.keys(felder).length === 0) {
       revalidatePath("/plan");
       if (!eckdatenText) return "Nichts angegeben, was sich ändern liesse.";
+      eckdatenText += await zieheZielpaceNach(userId, bestand);
       const neuGeplant = eckdatenNeu && (await planeNachStreckeNeu(userId, input.id, { grund: "Eckdaten der Strecke hinterlegt" }));
-      return `Wettkampf «${bestand.name}»:${eckdatenText}${neuGeplant ? " Der Plan wird im Hintergrund darauf ausgerichtet." : ""}`;
+      const zielText = await zielzusatz(userId, (z) => rennantwort(z, { name: bestand.name, date: bestand.date }));
+      return `Wettkampf «${bestand.name}»:${eckdatenText}${neuGeplant ? " Der Plan wird im Hintergrund darauf ausgerichtet." : ""}${zielText}`;
     }
     const ok = await updateRace(userId, input.id, felder);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
+    eckdatenText += await zieheZielpaceNach(userId, bestand);
+    // Strecke, Zielzeit oder Datum neu: Standort und Einteilung gerechnet zurueck (R-134).
+    const zielText =
+      neuesKind === "wettkampf" && (input.note !== undefined || input.eckdaten || input.date || input.name)
+        ? await zielzusatz(userId, (z) => rennantwort(z, { name: input.name ?? bestand.name, date: neuesStart }))
+        : "";
 
     // ── NUR BEI ECHTER AENDERUNG NEU PLANEN ────────────────────────────────
     //
@@ -474,13 +513,13 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
 
     if (planAendertSich) {
       deferPlanRegeneration(userId, "Wettkampf geändert", true);
-      return `Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}`;
+      return `Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}${zielText}`;
     }
     // Datum, Prio und Art gleich — aber neue Eckdaten im Fenster zaehlen (Phase 3).
     if (eckdatenNeu && (await planeNachStreckeNeu(userId, input.id, { grund: "Eckdaten der Strecke hinterlegt" }))) {
-      return `Wettkampf aktualisiert. Die Eckdaten der Strecke sind neu — der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}`;
+      return `Wettkampf aktualisiert. Die Eckdaten der Strecke sind neu — der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}${zielText}`;
     }
-    return `Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.${eckdatenText}`;
+    return `Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.${eckdatenText}${zielText}`;
   }
 
   // add
@@ -602,6 +641,12 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       todayIsoIn(zeitzoneOderZurich(profil.timezone)),
     );
   if (suchtStrecke) stosseStreckensucheAn(userId, neueId);
+  // Standort und Einteilung gerechnet zurueck (R-134), und was in der Notiz nicht zu lesen war.
+  const zielText = istLager ? "" : await zielzusatz(userId, (z) => rennantwort(z, { name: input.name!, date: input.date! }, { suchtStrecke }));
+  const renntag = !istLager && hatRenntagAngabe(input) ? ` ${await setzeRenntag(userId, neueId, input)}` : "";
+  // Einmal, hier: im Kontext jeder Nachricht wuerde der Coach jedes Mal danach fragen.
+  const eingetragen = { name: input.name, date: input.date, sport, note: input.note, kind: istLager ? "trainingslager" : "wettkampf" };
+  const startFehlt = !input.startzeit?.trim() && startzeitOffen(eingetragen, todayIsoIn(zeitzoneOderZurich(profil.timezone)), renntagAthlet(profil));
   return istLager
     ? `Trainingslager "${input.name}" vom ${input.date} bis ${input.endDate} eingetragen. ` +
         "Im Lager darf das Volumen 30-50 % ueber dem bisherigen Niveau liegen, danach folgt eine Abklingwoche. " +
@@ -614,5 +659,8 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
           : "") +
         (suchtStrecke
           ? " Die offizielle Strecke suche ich im Hintergrund und pruefe sie gegen die Angaben des Veranstalters — das Ergebnis kommt als eigene Nachricht."
-          : "");
+          : "") +
+        zielText +
+        renntag +
+        (startFehlt ? " Die Startzeit fehlt noch: frag ihn danach." : "");
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteRaceCourseAction, uploadRaceCourseAction } from "@/lib/actions";
+import { StreckeAufUhr } from "@/components/StreckeAufUhr";
+import SubmitButton from "@/components/SubmitButton";
+import { deleteRaceCourseAction, sendeRennstreckeAction, uploadRaceCourseAction } from "@/lib/actions";
 import { MAX_ZEICHEN, parseGpxPunkte, verdichte, type Streckenprofil } from "@/lib/gpx";
 import type { WettkampfEckdaten } from "@/db/schema";
 
@@ -64,10 +66,13 @@ export function CourseUpload({
   raceId,
   profil,
   eckdaten,
+  aufUhr = false,
 }: {
   raceId: string;
   profil?: Streckenprofil | null;
   eckdaten?: WettkampfEckdaten | null;
+  /** «Strecke auf die Uhr» anbieten (streckenMoeglich, lib/garminWeg.ts). */
+  aufUhr?: boolean;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, setLaeuft] = useState(false);
@@ -119,10 +124,15 @@ export function CourseUpload({
               <span className="text-amber-700 dark:text-amber-400"> · ohne Hoehendaten</span>
             )}
           </span>
-          <form action={deleteRaceCourseAction.bind(null, raceId)}>
-            <button type="submit" className="text-faint underline hover:text-rose-500">
+          <form
+            action={async () => {
+              const hinweis = await deleteRaceCourseAction(raceId);
+              setMeldung(hinweis ? { ok: false, text: hinweis } : null);
+            }}
+          >
+            <SubmitButton className="text-faint underline hover:text-rose-500" pendingText="Wird entfernt…">
               Strecke entfernen
-            </button>
+            </SubmitButton>
           </form>
         </div>
         {profil.fundort ? (
@@ -147,6 +157,7 @@ export function CourseUpload({
             ⚠️ Das Höhenprofil ist verrauscht — die Abschnittsangaben sind grobe Richtwerte.
           </p>
         )}
+        {aufUhr && <StreckeAufUhr senden={() => sendeRennstreckeAction(raceId)} />}
       </div>
     );
   }

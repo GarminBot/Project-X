@@ -6,7 +6,7 @@
 //
 // Danach wird die Website nachgezogen; nach der Antwort an den Browser, damit
 // der Tipp nicht auf GitHub wartet. Scheitert es, holt es der stuendliche Takt
-// nach (app/api/cron/marketing/route.ts).
+// nach (app/api/cron/stimmen/route.ts).
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";

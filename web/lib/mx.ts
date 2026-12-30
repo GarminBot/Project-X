@@ -15,8 +15,9 @@
 // Ueberlegung wie bei zyklusLage und currentCycleWeek).
 
 import type { Level, RacePriority, Sport } from "./framework";
-import { istErsatzTitel } from "./ersatzTitel";
+import { istErsatzTitel, istMxErsatzTitel } from "./ersatzTitel";
 import { sportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 
 /**
  * 16.4 — MX: Sharpening statt Ausdauer-Taper.
@@ -350,8 +351,9 @@ export function istVorbereitungstyp(v: unknown): v is Vorbereitungstyp {
 const ANDERE_SPORTART = /lauf|run|jog|rad|ride|cycl|bike|velo|schwimm|swim|kraft|strength|yoga|hyrox|fussball|football/;
 
 export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
-  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt (lib/ersatzTitel.ts).
-  if (istErsatzTitel(typOderTitel)) return false;
+  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt, und «MX-Ersatz» nennt ihn (lib/ersatzTitel.ts).
+  // Nur am Titel: im Text eines echten Fahrtags steht der Plan B, also auch dort das Wort Ersatz.
+  if (istErsatzTitel(typOderTitel) || istMxErsatzTitel(typOderTitel)) return false;
   const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
   // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
   // "Töff" ist das Schweizer Wort dafuer: ein von Hand erfasstes "Töff-Training"
@@ -387,12 +389,13 @@ export function istMxEinheit(typOderTitel: string, detail?: string | null): bool
  * Standardwert fuer eine Moto ohne Selbsteinschaetzung (MX_STANDARD_RPE) haette
  * derselbe Lauf die Last einer harten Streckeneinheit bekommen.
  *
- * Sagt der Typ nichts ("other", "Sonstiges"), entscheidet wie bisher der Titel.
+ * Sagt der Typ nichts ("other", "Sonstiges"), entscheidet wie bisher der Titel. Eine Aufzeichnung traegt den
+ * Titel der Planzeile, also auch «Harte Intervalle – MX-Ersatz» auf dem Ruderergometer.
  */
 export function istMxAufzeichnung(type: string, titel?: string | null): boolean {
   const familie = sportFamilie(type);
   if (familie === "mx") return true;
-  if (familie != null) return false;
+  if (familie != null || istMxErsatzTitel(titel)) return false;
   return istMxEinheit(type, titel);
 }
 
@@ -410,7 +413,7 @@ export function istMxRennen(typOderTitel: string, detail?: string | null): boole
  * praktikable Startannahme, keine belegte Formel". Wir nehmen die Mitte und
  * schreiben den Vorbehalt an die Konstante, statt ihn zu verschweigen.
  */
-export const MX_RENNEN_AUFSCHLAG = 0.25;
+export const MX_RENNEN_AUFSCHLAG = STARTWERTE.sportProfil.mxRennaufschlag;
 
 /**
  * Die Selbsteinschaetzung, mit der eine MX-Einheit OHNE Angabe gerechnet wird
@@ -418,7 +421,7 @@ export const MX_RENNEN_AUFSCHLAG = 0.25;
  * lieber einen Tag zu viel Erholung eingeplant als eine Streckeneinheit, die wie
  * eine lockere Ausfahrt zaehlt. Startwert, mit den Daten der Athleten zu eichen.
  */
-export const MX_STANDARD_RPE = 8;
+export const MX_STANDARD_RPE = STARTWERTE.sportProfil.mxRpeOhneAngabe;
 
 /**
  * Welcher Anteil eines GEPLANTEN Fahrtags reine Fahrzeit ist, wenn die Planzeile
@@ -443,7 +446,7 @@ export const MX_MOTOS = { min: 3, max: 4, minutenMin: 15, minutenMax: 30 } as co
 export const MX_WOCHE_AUFTRAG =
   `\n\nMX-WOCHE AUSSERHALB EINER RENNSERIE: die Fahrtage zaehlen zuerst, harte Tage insgesamt hoechstens 3. ` +
   `Bei 2-3 Fahrtagen sind Rad und Lauf nur Grundlage. Bei 1 Fahrtag kommt ein Qualitaetsreiz im Rad oder Lauf dazu (Schwelle und VO2max im Wechsel, mit Mindestdosis). ` +
-  `Ohne Fahrtag (Bike-Pause, Winter, Verletzung) uebernehmen Rad und Lauf die Reize nach Wochenstunden. Nie ein Qualitaetsreiz am Tag vor einem Fahrtag. ` +
+  `Ohne Fahrtag (Bike-Pause, Winter, Verletzung) uebernehmen Rad und Lauf die Reize nach Wochenstunden. Nie ein Qualitaetsreiz am Tag vor einem Fahrtag. Nie Kraft an einem Fahrtag; die Kraft der Woche liegt auf einem Tag ohne Motorrad. ` +
   `Jeder Fahrtag bekommt ein Tagesziel und Bausteine aus der MX-Bibliothek, ueber die Wochen rotierend und an der Schwaeche ausgerichtet; dieselbe Tagesstruktur hoechstens zweimal in Folge.`;
 
 export type MxDowngrade =

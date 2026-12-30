@@ -64,6 +64,15 @@ test("der Nachsatz sagt nur, was der Code weiss", () => {
   }
 });
 
+test("Den ersten Entwurf hat der Athlet nie gesehen: keine Korrektur, und Falsches geht nicht unveraendert durch", () => {
+  const falsch = { art: "umfang", satz: "Die Woche liegt bei 260 Minuten.", hinweis: "Gerechnet sind 220.", ersatz: "" };
+  for (const p of [{ planOffen: "behauptet" }, { aussagen: [falsch] }, { fragen: ["Bist du wieder gesund?", "Tut das Knie noch weh?"] }]) {
+    const notiz = N.nachfassNotiz(p);
+    assert.match(notiz, /hat der Athlet noch nicht bekommen[^]*ohne Korrektur, ohne Entschuldigung/, JSON.stringify(p));
+    assert.equal(notiz.includes(N.UNVERAENDERT), p.planOffen != null, JSON.stringify(p));
+  }
+});
+
 test("nachfassGrund fuer die Diagnose-Spur", () => {
   assert.equal(N.nachfassGrund({ planOffen: true, essGrund: null }), "plan");
   assert.equal(N.nachfassGrund({ planOffen: false, essGrund: "behauptet" }), "essen-behauptet");

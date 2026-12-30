@@ -9,7 +9,7 @@ const { schnellAntwort, istSchnellKandidat, fragtNach } = await import("../lib/e
 
 /** Der kleinste Zustand, den die Regeln lesen. */
 function zustand(teil = {}) {
-  return { activities: [], ...teil };
+  return { activities: [], healthDays: [], ...teil };
 }
 
 // ── Quittung oder Antwort? ──────────────────────────────────────────────────
@@ -235,6 +235,9 @@ test("/plan (nicht im Menue) bleibt: heute und morgen, je eine Zeile", () => {
 
 test("/status bleibt, wie er war", () => {
   assert.deepEqual(antwort("/status"), { art: "status", text: "Erholung 72/100 (gut) · Form -4, Fitness 41 · Belastungsverhältnis 1.1" });
+  // Kommen die Zahlen von einer Garmin-Uhr, steht das darunter (lib/coachQuelle.ts).
+  const mitUhr = { ...planZustand(), healthDays: [{ source: "Garmin", hrv: 62 }] };
+  assert.match(antwort("/status", mitUhr).text, /Belastungsverhältnis 1\.1\n\n\[\[quelle: Garmin-Geräten\]\]$/);
 });
 
 test("/hilfe nennt jeden Befehl aus dem Menue und /kalibrieren — aber nicht die Altlasten /plan und /help", () => {

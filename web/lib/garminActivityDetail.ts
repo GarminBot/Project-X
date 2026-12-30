@@ -37,13 +37,20 @@ import type {
   GarminActivityDetail,
   GarminKraftSatz,
   GarminRunde,
+  GarminRundeMehr,
   GarminWetter,
   GarminZonenMinuten,
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
+import { frequenzText } from "./einheitDetail";
+import { dauerText, rundenMass, rundeWerteText, schrittMittel, schrittText } from "./einheitWerte";
+import { hoehenText } from "./hoehenmeter";
+import { classifySport } from "./trainingLoad";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
+import { STARTWERTE } from "./startwerte";
+import { fahrenheitZuCelsius, temperaturDerEinheit, type GespeichertesWetter } from "./wetterPlausibel";
 
 // Wie viele noch unbearbeitete Einheiten ein Durchlauf hoechstens abarbeitet.
 // Bei 4-6 Anfragen pro Einheit sind das im schlimmsten Fall 18 Anfragen — das
@@ -72,9 +79,9 @@ const MAX_EINHEITEN_PRO_LAUF = 3;
  */
 const MAX_DETAIL_VERSUCHE = 3;
 
-// Mehr Runden als das speichert niemand sinnvoll aus (ein Marathon mit
-// Autolap hat 42). Deckelt die Groesse der jsonb-Spalte.
-const MAX_RUNDEN = 60;
+// Deckelt die Groesse der jsonb-Spalte. Dieselbe Grenze wie lib/corosFit.ts:
+// ein 30/15-Training mit drei Serien hat 82 Runden.
+const MAX_RUNDEN = 200;
 
 type Obj = Record<string, unknown>;
 const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -144,39 +151,27 @@ export function istRadEinheit(typ: string | null | undefined): boolean {
 }
 
 /**
- * Temperatur plausibel in Celsius bringen.
+ * Die Temperatur aus Garmins alter Wetter-Antwort, von Fahrenheit in °C.
  *
- * Garmins Wetter-Antwort liefert die Temperatur in der EINHEIT DES KONTOS —
- * bei einem auf imperiale Einheiten gestellten Konto also Fahrenheit, ohne
- * dass die Antwort das kenntlich macht. Ein Wert ueber der Grenze ist als
- * Aussentemperatur praktisch ausgeschlossen und damit sicher Fahrenheit;
- * darunter wird nichts angefasst.
+ * IMMER UMRECHNEN (23.12.2026). Bis dahin galt die Annahme, die Antwort komme in
+ * der Einheit des Kontos, und umgerechnet wurde nur ueber einer Grenze (45, seit
+ * dem 19.09.2026 40). Beides war falsch: dieser Endpunkt liefert auch
+ * metrischen Konten Fahrenheit. Im Dezember liegen die Rohwerte unter der Grenze,
+ * und in Produktion standen Einheiten bei −3 bis +4 °C mit «26 bis 39 °C».
  *
- * DIE GRENZE LAG BEI 45 UND HAT AM 19.09.2026 ZUGESCHLAGEN: Garmin meldete
- * fuer einen Lauf um 8:23 Uhr in Schruns exakt 45 — nicht groesser als 45,
- * also durchgelassen und als 45 °C gespeichert. Der Wetterdienst nannte fuer
- * denselben Morgen 9 °C, und 45 °F sind 7 °C. Der Wert ist nicht kosmetisch:
- * er speist den Fluessigkeitsbedarf (lib/hydration.ts), der daraufhin in die
- * oberste Stufe sprang und dem Athleten 3.9-5.5 Liter empfahl statt 2.7-3.4.
+ * WARUM DER BELEG VOM 19.09. DAS NICHT WIDERLEGTE: damals schien ein genereller
+ * Fehler ausgeschlossen, weil 38 von 40 gespeicherten Werten zwischen 9 und 31
+ * lagen. Gespeichert war aber der Wert NACH dieser Funktion: ein Septembertag
+ * mit 48 bis 88 °F lag ueber der Grenze und stand deshalb richtig umgerechnet da.
+ * Falsch waren genau die zwei Zeilen, die nicht umgerechnet wurden (beide 45).
  *
- * 40 STATT 45, weil die Aussage bei 40 staerker ist: ueber 40 °C Lufttempe-
- * ratur trainiert praktisch niemand, waehrend 40-45 °F (4-7 °C) ein voellig
- * normaler Morgen ist. Die Heuristik bleibt eine Heuristik — im Bereich
- * darunter kann sie Fahrenheit prinzipiell nicht erkennen. Deshalb zusaetz-
- * lich das Log: wird umgerechnet, steht der Rohwert in den Server-Logs, und
- * der naechste Zweifelsfall ist nachpruefbar statt eine Vermutung.
+ * Die alten Zeilen deutet lib/wetterPlausibel.ts beim Lesen. Der offizielle Weg
+ * (lib/garminFit.ts) liest °C aus der Datei und geht nicht hier durch.
  */
-const FAHRENHEIT_AB = 40;
-
-export function celsius(wert: number | null): number | null {
-  if (wert == null) return null;
-  if (wert > FAHRENHEIT_AB) {
-    const umgerechnet = Math.round(((wert - 32) * 5) / 9);
-    console.warn(`Garmin-Wetter: ${wert} als Fahrenheit gelesen -> ${umgerechnet} °C`);
-    return umgerechnet;
-  }
-  if (wert < -60) return null;
-  return Math.round(wert);
+export function celsius(fahrenheit: number | null): number | null {
+  if (fahrenheit == null) return null;
+  const c = fahrenheitZuCelsius(fahrenheit);
+  return c < -60 || c > 60 ? null : c;
 }
 
 /**
@@ -353,6 +348,9 @@ export async function fetchGarminActivityDetail(
       "averageRunningCadenceInStepsPerMinute",
       "averageBikingCadenceInRevPerMinute",
       "averageSwimCadenceInStrokesPerMinute",
+      // Vermutung, am 24.12.2026 ohne Zugang nicht pruefbar: die Uebersicht einer Einheit nennt sie wohl kuerzer als die Liste.
+      "averageRunCadence",
+      "averageBikeCadence",
       "averageCadence",
     ]);
     if (kadenz != null && kadenz > 0) detail.trittfrequenz = Math.round(kadenz);
@@ -571,14 +569,21 @@ function leseRunden(daten: unknown): GarminRunde[] {
   return ergebnis;
 }
 
-/** Wetter-Antwort lesen. Gibt null zurueck, wenn nichts Verwertbares dabei ist. */
-function leseWetter(daten: unknown): GarminWetter | null {
+/**
+ * Wetter-Antwort lesen. Gibt null zurueck, wenn nichts Verwertbares dabei ist.
+ *
+ * Die Marke `einheit: "C"` sagt den Lesern (lib/wetterPlausibel.ts), dass diese
+ * Zeile sicher umgerechnet ist. Ohne sie saehe eine echte Hitze im Dezember
+ * (Trainingslager) aus wie eine alte Fahrenheit-Zeile.
+ */
+export function leseWetter(daten: unknown): GarminWetter | null {
   if (!istObj(daten)) return null;
-  const wetter: GarminWetter = {};
+  const wetter: GespeichertesWetter = {};
   const temp = celsius(zahl(daten, ["temp", "temperature"], 2));
   if (temp != null) wetter.tempC = temp;
   const gefuehlt = celsius(zahl(daten, ["apparentTemp", "feelsLikeTemperature"], 2));
   if (gefuehlt != null) wetter.gefuehltC = gefuehlt;
+  if (temp != null || gefuehlt != null) wetter.einheit = "C";
   const feuchte = zahl(daten, ["relativeHumidity", "humidity"], 2);
   if (feuchte != null && feuchte >= 0 && feuchte <= 100) wetter.feuchte = Math.round(feuchte);
   // Wind als LESBARER TEXT statt zwei Zahlen: Garmin liefert Geschwindigkeit
@@ -830,7 +835,7 @@ export function renderZonenZeile(
   const kennung = [datum, titel].filter(Boolean).join(", ");
   // KEIN abgeleiteter Locker-Anteil mehr — siehe der Kommentar oben.
   const zusatz = einheit ? ` ${einheit} (Garmins Geraeteeinteilung)` : " Min (Garmins Geraeteeinteilung, nicht LIT/HIT nach Abschnitt 2)";
-  return `- Garmin-Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")}${zusatz}`;
+  return `- Garmin-Zonen${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")}${zusatz}`;
 }
 
 /**
@@ -850,7 +855,11 @@ export function renderZonenZeile(
  * bei jeder Nachricht bezahlt. Runden, Kalorien und Kraftsaetze bleiben
  * draussen — die holt das Live-Werkzeug auf Nachfrage.
  */
-export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefined): string {
+export function renderEinheitUrteil(
+  detail: GarminActivityDetail | null | undefined,
+  /** Datum, Typ und Titel, wo sie da sind: das Wetter gilt nicht unter Dach (lib/wetterPlausibel.ts). */
+  einheit: { date?: string | null; type?: string | null; title?: string | null } = {},
+): string {
   if (!detail) return "";
   const teile: string[] = [];
   const te = detail.trainingseffektAerob;
@@ -861,9 +870,10 @@ export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefi
     if (teAn != null && teAn > 0) teile.push(`anaerob ${teAn.toFixed(1)}/5`);
   }
   if (detail.maxHr != null) teile.push(`Max-Puls ${detail.maxHr} bpm`);
-  if (detail.hoehenmeter != null && detail.hoehenmeter >= 50) teile.push(`${detail.hoehenmeter} Hm`);
+  const hoehe = hoehenText({ type: einheit.type ?? "", title: einheit.title, garminDetail: detail });
+  if (hoehe) teile.push(hoehe);
   // Wetter nur, wenn es die Einheit wirklich beeinflusst hat.
-  const t = detail.wetter?.tempC;
+  const t = temperaturDerEinheit({ ...einheit, garminDetail: detail });
   if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);
   return teile.length ? `- Urteil der Uhr zur letzten Einheit: ${teile.join(", ")}` : "";
 }
@@ -880,35 +890,127 @@ export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefi
  *
  * Tempo ueber formatTempo, weil die Einheit an der Sportart haengt (die
  * 55-km/h-Lehre: eine Rad-Pace in min/km liest niemand richtig). Eine
- * einzelne Runde traegt nichts (das ist die Gesamtzeit), und ueber dem Deckel
- * wird gekappt statt geflutet — ein Marathon mit Autolap hat 42 Runden.
+ * einzelne Runde traegt nichts (das ist die Gesamtzeit).
+ *
+ * Bis zum 24.12.2026 standen hier hoechstens 16 Runden und dahinter
+ * "(+66 weitere)". Der Coach urteilte damit ueber ein Training mit 3x 13x 30/15
+ * nach den ersten acht Wiederholungen ("zu schnell angezogen") und sah die
+ * zweite und dritte Serie nicht. Bei einem Marathon endete sein Bild bei Kilometer 16.
  */
-const RUNDEN_MAX_IM_PROMPT = 16;
+const RUNDEN_EINZELN = 30;
+const RUNDENART = { aufwaermen: "Aufwärmen", belastung: "Belastung", pause: "Pause", cooldown: "Cool-down" } as const;
+/** Wer ausdruecklich nach den Runden fragt, bekommt die ganze Liste, solange sie lesbar bleibt. */
+export const RUNDEN_AUF_ANFRAGE = 100;
 
-export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null): string {
+/** `mitAllem`: je Runde auch Laufdynamik, Atmung, Maximalwerte ... (rundenMehr, lib/einheitWerte.ts). */
+export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null, einzelnBis = RUNDEN_EINZELN, mitAllem = false): string {
   const runden = detail?.runden ?? [];
   if (runden.length < 2) return "";
-  const mmss = (s: number) => {
-    const r = Math.round(s);
-    const h = Math.floor(r / 3600);
-    const m = Math.floor((r % 3600) / 60);
-    const rest = String(r % 60).padStart(2, "0");
-    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
+  const mehr = (mitAllem && detail?.rundenMehr) || [];
+  const gerafft = runden.length > einzelnBis ? rundenGerafft(runden, typ ?? "", mehr) : null;
+  if (gerafft) return `- Runden: ${gerafft}`;
+  const rest = runden.length > einzelnBis ? ` (+${runden.length - einzelnBis} weitere, hier nicht gezeigt)` : "";
+  const zeile = (r: GarminRunde, i: number) => {
+    const dazu = rundeWerteText(mehr[i], typ ?? "");
+    return `${i + 1}. ${rundeText(r, typ ?? "")}${dazu ? ` (${dazu})` : ""}`;
   };
-  const teile = runden.slice(0, RUNDEN_MAX_IM_PROMPT).map((r, i) => {
-    const stueck: string[] = [];
+  return `- Runden: ${runden.slice(0, einzelnBis).map(zeile).join(" | ")}${rest}`;
+}
+
+const gemessen = (x: number | null | undefined): x is number => x != null && x > 0;
+
+function rundeText(r: GarminRunde, typ: string): string {
+  return [
+    r.art ? RUNDENART[r.art] : "",
     // Ab ~950 m als Kilometer: "1.00 km" liest sich besser als "1003 m",
     // waehrend ein 400er-Intervall als "400 m" stehen bleibt.
-    if (r.distanzM != null && r.distanzM > 0)
-      stueck.push(r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`);
-    if (r.sekunden != null && r.sekunden > 0) stueck.push(mmss(r.sekunden));
-    if (r.paceMinProKm != null && r.paceMinProKm > 0) {
-      const tempo = formatTempo(r.paceMinProKm, typ ?? "");
-      if (tempo) stueck.push(tempo);
+    gemessen(r.distanzM) ? (r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`) : "",
+    gemessen(r.sekunden) ? dauerText(r.sekunden) : "",
+    gemessen(r.paceMinProKm) ? formatTempo(r.paceMinProKm, typ) : "",
+    gemessen(r.watt) && classifySport(typ) === "ride" ? `${Math.round(r.watt)} W` : "",
+    gemessen(r.puls) ? `${Math.round(r.puls)} bpm` : "",
+    gemessen(r.frequenz) ? frequenzText(r.frequenz, typ) : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Der Schnitt mehrerer Runden, nach Zeit gewichtet. Eine Groesse zaehlt nur, wenn die meisten Runden sie tragen. */
+function schnittText(runden: GarminRunde[], typ: string): string {
+  const mittel = (wert: (r: GarminRunde) => number | undefined): number | undefined => {
+    const paare = runden.flatMap((r) => {
+      const w = wert(r);
+      return gemessen(w) && gemessen(r.sekunden) ? [[w, r.sekunden]] : [];
+    });
+    if (paare.length * 2 <= runden.length) return undefined;
+    return paare.reduce((s, [w, sek]) => s + w * sek, 0) / paare.reduce((s, [, sek]) => s + sek, 0);
+  };
+  const kmProMin = mittel((r) => (gemessen(r.paceMinProKm) ? 1 / r.paceMinProKm : undefined));
+  return rundeText(
+    { paceMinProKm: kmProMin && 1 / kmProMin, watt: mittel((r) => r.watt), puls: mittel((r) => r.puls), frequenz: mittel((r) => r.frequenz) },
+    typ,
+  );
+}
+
+/** Runden gleicher Dauer oder Strecke zusammen (39x 0:30, 38x 0:15), mit Verlauf. null, wenn kein Muster da ist. */
+function rundenGerafft(alle: GarminRunde[], typ: string, mehr: GarminRundeMehr[] = []): string | null {
+  // Von Hand gedrueckt oder per GPS gemessen sitzt keine Runde ganz genau.
+  const gleich = (a: number | undefined, b: number | undefined, spiel: number) =>
+    gemessen(a) && gemessen(b) && Math.abs(a - b) <= Math.max(spiel, a * 0.02);
+  // Unter fuenf Sekunden war es ein doppelter Druck auf die Rundentaste.
+  let offen = alle.map((r, i) => ({ r, nr: i + 1 })).filter(({ r }) => !gemessen(r.sekunden) || r.sekunden >= 5);
+  const gruppen: { mass: number | null; text: (name: string) => string }[] = [];
+  const mass = rundenMass(alle, typ);
+  let zusammen = 0;
+  while (gruppen.length < 4) {
+    let beste: typeof offen = [];
+    let feld: "sekunden" | "distanzM" = "sekunden";
+    for (const { r } of offen) {
+      const zeit = offen.filter((x) => gleich(r.sekunden, x.r.sekunden, 1));
+      const weg = offen.filter((x) => gleich(r.distanzM, x.r.distanzM, 2));
+      if (zeit.length > beste.length) [beste, feld] = [zeit, "sekunden"];
+      if (weg.length > beste.length) [beste, feld] = [weg, "distanzM"];
     }
-    if (r.puls != null && r.puls > 0) stueck.push(`${Math.round(r.puls)} bpm`);
-    return `${i + 1}. ${stueck.join(", ")}`;
-  });
-  const rest = runden.length > RUNDEN_MAX_IM_PROMPT ? ` (+${runden.length - RUNDEN_MAX_IM_PROMPT} weitere)` : "";
-  return `- Runden: ${teile.join(" | ")}${rest}`;
+    if (beste.length < 3) break;
+    const gruppe = beste.map((x) => x.r);
+    const laenge = gruppe.map((r) => r[feld] ?? 0).sort((a, b) => a - b)[Math.floor(gruppe.length / 2)];
+    const schnitt = schnittText(gruppe, typ);
+    const art = gruppe.every((r) => r.art === gruppe[0].art) ? gruppe[0].art : undefined;
+    const technik = (g: typeof beste) => schrittText(schrittMittel(g.map((x) => mehr[x.nr - 1])));
+    const drittel = Math.round(gruppe.length / 3);
+    const verlauf = [beste.slice(0, drittel), beste.slice(drittel, -drittel), beste.slice(-drittel)].map((g) =>
+      [schnittText(g.map((x) => x.r), typ), technik(g)].filter(Boolean).join(", "),
+    );
+    const kopf = `${gruppe.length}x ${rundeText({ art, [feld]: laenge }, typ)}`;
+    const rest =
+      (schnitt ? `: Ø ${schnitt}${spanne(gruppe, typ)}` : "") +
+      (technik(beste) ? `, ${technik(beste)}` : "") +
+      (schnitt && gruppe.length >= 6 ? `, erstes bis letztes Drittel ${verlauf.join(" → ")}` : "");
+    gruppen.push({ mass: art ? null : gruppe.reduce((s, r) => s + mass(r), 0) / gruppe.length, text: (name) => kopf + name + rest });
+    zusammen += gruppe.length;
+    offen = offen.filter((x) => !beste.includes(x));
+  }
+  if (zusammen * 2 < alle.length) return null;
+  // Ohne Kennzeichnung der Uhr zaehlte das Modell die Pausen zu den schnellen Runden (Probe vom 24.12.2026).
+  const schnellste = Math.max(0, ...gruppen.map((x) => x.mass ?? 0));
+  const schnell = (m: number) => m * STARTWERTE.messen.wechselFaktor > schnellste;
+  const beides = schnellste > 0 && gruppen.some((x) => x.mass != null && !schnell(x.mass));
+  const teile = gruppen.map((x) => x.text(!beides || x.mass == null ? "" : schnell(x.mass) ? " (die schnellen)" : " (die langsamen dazwischen)"));
+  const lange = new Set([...offen].sort((a, b) => (b.r.sekunden ?? 0) - (a.r.sekunden ?? 0)).slice(0, 6));
+  if (offen.length) {
+    const rest = offen.length > lange.size ? `; dazu ${offen.length - lange.size} kürzere` : "";
+    teile.push(`einzeln: ${offen.filter((x) => lange.has(x)).map((x) => `Nr. ${x.nr} ${rundeText(x.r, typ)}`).join("; ")}${rest}`);
+  }
+  return `${alle.length}, gleich lange zusammengefasst: ${teile.join(" | ")}`;
+}
+
+/** Die schnellste und die langsamste Runde einer Gruppe, beim Rad mit Leistungsmesser die Watt. */
+function spanne(runden: GarminRunde[], typ: string): string {
+  for (const feld of ["watt", "paceMinProKm"] as const) {
+    const werte = runden.map((r) => r[feld]).filter(gemessen);
+    if (werte.length < 2) continue;
+    const [von, bis] = [Math.min(...werte), Math.max(...werte)].map((w) => rundeText({ [feld]: w }, typ));
+    if (von && von !== bis) return ` (${von} bis ${bis})`;
+  }
+  return "";
 }

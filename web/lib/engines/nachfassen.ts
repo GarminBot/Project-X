@@ -29,13 +29,35 @@
 // abgelehnt hat ("Erledigt — 1:15 ist hinterlegt"). Erkannt in
 // lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
 // (pruefeSpeicherBehauptung unten).
+//
+// Seit dem 23.12.2026 auch ein VERDORBENER Text (R-154, lib/ausgabeFilter.ts):
+// fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf. Dann gibt es
+// kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus. Ebenso eine
+// Behauptung ueber den Athleten, die nicht stimmt (lib/aussagenPruefung.ts): "du hast
+// 3/10 gemeldet" ohne eine Zahl von ihm (R-146), "12 Tage in Folge" bei vier (R-153).
+//
+// Seit dem 27.12.2026 auch, was ER sagt und nirgends wirkt (lib/engines/geraetFehlt.ts): «ich habe
+// aktuell kein Rad», und im Plan steht es weiter. Im Gedaechtnis allein haelt das die Planung nicht auf.
+//
+// Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139, lib/engines/gespraechsFaden.ts):
+// "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich." ohne Werkzeug.
+//
+// Und ein Messwert, den es angeblich nicht gibt (24.12.2026, lib/engines/nachsehen.ts): "die
+// Kadenz liefert mir deine Uhr nicht mit", ohne dass er nachgesehen haette.
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
 import type { Beschwerde } from "@/db/schema";
 import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
+import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
+import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
+import { mehrereZustandsfragenHinweis } from "./fragen";
+import { frageLuecke, type RadFrage } from "../radFrage";
+import { geraetFehlt, geraetLuecke, type GeraetStand } from "./geraetFehlt";
+import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
+import { nachsehenHinweis, type NichtNachgesehen } from "./nachsehen";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 import {
@@ -77,15 +99,26 @@ const ZEICHEN_ALLE = new RegExp(ZEICHEN.source, "gi");
 // Ohne Klammern zaehlt es nur, wenn sonst nichts dasteht ("Unverändert.").
 const NUR_DAS_WORT = /^[\s\W]*unver(?:ae|ä)ndert[\s\W]*$/i;
 
+/**
+ * Was er schreibt, liest der Athlet als erste Antwort: die davor hat er nie gesehen. Am 28.12.2026 kam
+ * zweimal «Ich muss mich korrigieren» an, zu einem Satz, den nur dieser Hinweis kannte.
+ */
+const NIE_GESEHEN =
+  "Deine vorige Antwort hat der Athlet noch nicht bekommen, und diesen Hinweis sieht er nie: schreib die neue, als waere sie die erste, " +
+  "ohne Korrektur, ohne Entschuldigung und ohne ein Wort ueber die vorige oder ueber diesen Hinweis.";
+
 /** Der Schluss jedes Nachsatzes — einmal, auch wenn Plan und Essen zusammen offen sind. */
 export const NACHFASS_SCHLUSS =
   `Ist nach diesem Hinweis nichts einzutragen UND stimmt deine vorige Antwort so, antworte NUR mit ${UNVERAENDERT} ` +
-  "— dann geht sie unveraendert an den Athleten. Behauptet sie etwas, das nicht passiert ist, schreib sie neu. " +
-  "Schreib dem Athleten nie ueber diesen Hinweis.";
+  `— dann geht sie unveraendert an den Athleten. Behauptet sie etwas, das nicht passiert ist, schreib sie neu. ${NIE_GESEHEN}`;
 
 type NachfassAnlass = {
   planOffen: PlanOffen;
   essGrund: EssNachfassGrund | null;
+  /** Er hat ein Angebot angenommen, und in diesem Zug lief dafuer kein Werkzeug (angebotUnerledigt). */
+  angebot?: Angebot | null;
+  /** Die Antwort erklaert einen Messwert fuer nicht vorhanden, nachgesehen hat er nicht (nichtNachgesehen). */
+  nachsehen?: NichtNachgesehen | null;
   /** Die Antwort behauptet einen Wiedereinstieg oder eine Fundamentphase, die gerechnet nicht laeuft (pruefePhasenBehauptung). */
   phase?: PhasenWiderspruch | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
@@ -94,18 +127,30 @@ type NachfassAnlass = {
   speicher?: SpeicherWiderspruch | null;
   /** Die Antwort erklaert eine Sportart ohne Eintrag fuer pausiert oder nennt eine Diagnose (pruefeBeschwerdeBehauptung). */
   beschwerde?: BeschwerdeWiderspruch | null;
+  /** Die Antwort stellt mehrere Fragen, deren Antwort eingetragen wird (mehrereZustandsfragen, R-140). */
+  fragen?: readonly string[] | null;
+  /** Die Antwort ist verdorben und muss neu geschrieben werden (neuErzeugen in lib/ausgabeFilter.ts). */
+  ausgabe?: NeuBefund | null;
+  /** Die Antwort behauptet etwas ueber den Athleten, das nicht stimmt (pruefeAussagen). */
+  aussagen?: readonly Falschaussage[] | null;
 };
 
 /** Der ganze Nachsatz fuer die Runde. */
 export function nachfassNotiz(p: NachfassAnlass): string {
   return [
-    p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen ? PLAN_NACHFASSEN : "",
+    p.angebot ? angebotNachfassHinweis(p.angebot) : "",
+    p.nachsehen ? nachsehenHinweis(p.nachsehen) : "",
+    // Das angenommene Angebot sagt schon, was zu tun ist: zweimal dasselbe verlangt niemand.
+    p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen && !p.angebot ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
     p.phase ? phasenNachfassHinweis(p.phase) : "",
     p.beschwerde ? beschwerdeNachfassHinweis(p.beschwerde) : "",
-    NACHFASS_SCHLUSS,
+    p.aussagen ? aussagenHinweis(p.aussagen) : "",
+    p.fragen ? mehrereZustandsfragenHinweis(p.fragen) : "",
+    p.ausgabe ? neuErzeugenHinweis(p.ausgabe) : "",
+    p.ausgabe || p.aussagen || p.fragen ? NIE_GESEHEN : NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
     .join("\n");
@@ -114,12 +159,17 @@ export function nachfassNotiz(p: NachfassAnlass): string {
 /** Fuer die Diagnose-Spur (coach_last_turn): warum nachgefasst wurde. */
 export function nachfassGrund(p: NachfassAnlass): string {
   return [
+    p.angebot ? "angebot" : "",
+    p.nachsehen ? "nachsehen" : "",
     p.planOffen === "behauptet" ? "plan-behauptet" : p.planOffen ? "plan" : "",
     p.essGrund ? `essen-${p.essGrund}` : "",
     p.skelett ? "skelett" : "",
     p.speicher ? speicherGrund(p.speicher) : "",
     p.phase ? "phase" : "",
     p.beschwerde ? beschwerdeGrund(p.beschwerde) : "",
+    p.fragen ? "fragen" : "",
+    p.ausgabe ? `ausgabe-${p.ausgabe.grund}` : "",
+    ...new Set((p.aussagen ?? []).map((a) => `aussage-${a.art}`)),
   ]
     .filter(Boolean)
     .join("+");
@@ -207,6 +257,8 @@ export type SpeicherStand = {
   profil(): Promise<{ zone: string; morgengruss: Morgengruss }>;
   /** Die Einheiten dieser Tage samt RPE. */
   einheiten(tage: string[]): Promise<EinheitMitRpe[]>;
+  /** Sein Tag, seine festen Regeln und der Plan. */
+  planUndRegeln(): Promise<GeraetStand>;
 };
 
 export type SpeicherZug = {
@@ -217,6 +269,8 @@ export type SpeicherZug = {
   /** Wann der Zug begann (turnLog.at). */
   beginn: Date;
   jetzt?: Date;
+  /** Der Coach hat gefragt, ob wieder ein Rad da ist (lib/radFrage.ts letzteRadFrage). */
+  radFrage?: RadFrage | null;
 };
 
 /**
@@ -286,6 +340,25 @@ export async function pruefeSpeicherBehauptung(
   // Eine zugesagte Zahl pro Woche ohne Wochenregel in diesem Zug (Fynn, 05.11.2026).
   const wochenzahl = zugesagteWochenzahl(antwortText);
   if (wochenzahl && !wochenregelGesetzt(zug.werkzeuge)) w.wochenzahl = { satz: wochenzahl };
+
+  // Ihm fehlt ein Geraet, und der Plan weiss nichts davon. Hier zaehlt, was ER geschrieben hat.
+  const fehlt = geraetFehlt(zug.athletenText);
+  if (fehlt && !fehlt.kurz) {
+    const luecke = await stand
+      .planUndRegeln()
+      .then((s) => geraetLuecke(fehlt, s))
+      .catch(() => null);
+    if (luecke) w.geraet = luecke;
+  }
+  // Auf die Frage am letzten Tag einer Sperre sagt er in eigenen Worten «noch nicht», und verlaengert hat sie niemand.
+  const { radFrage } = zug;
+  if (radFrage && !w.geraet) {
+    const luecke = await stand
+      .planUndRegeln()
+      .then((s) => frageLuecke(zug.athletenText, radFrage, s))
+      .catch(() => null);
+    if (luecke) w.geraet = luecke;
+  }
 
   return Object.keys(w).length > 0 ? w : null;
 }

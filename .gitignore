@@ -3,6 +3,10 @@ node_modules/
 .next/
 out/
 
+# Rohclips und Zwischenstaende der Reels aus echten Aufnahmen (video/CLIPS.md)
+video/clips/arbeit/
+__pycache__/
+
 # Secrets — API-Keys niemals ins Repo!
 .env
 .env.local

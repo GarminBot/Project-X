@@ -3,7 +3,7 @@
 // Rendert components/GarminPanel.tsx fuer einige Schnappschuesse und gibt das
 // HTML als JSON aus. Laeuft unter tsx, weil die Komponente JSX ist und
 // "@/"-Pfade nutzt — der Test-Loader des Projekts (tests/hook.mjs) kann beides
-// nicht (dasselbe Muster wie tests/marketingBildRender.mjs).
+// nicht (dasselbe Muster wie tests/finanzenRender.mjs).
 //
 // Kein Netz, keine Datenbank: die Komponente bekommt fertige Schnappschuesse,
 // und Garmin wird nie gefragt.

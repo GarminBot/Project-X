@@ -78,19 +78,30 @@ test("Nach dem Training: Essen und Trinken nach langer Einheit oder wenn heute n
   assert.equal(E.ernaehrungNachEinheit({ dauerMin: 40, heute: [e("Lauf", "z1z2", 40), e("Kraft", "kraft", 35)] }).ja, true);
 });
 
-test("Laenge: kurz heisst hoechstens vier Saetze, ohne Essensvorschlag ist der Morgengruss kuerzer", () => {
-  assert.match(LAENGEN_TEXTE.kurz, /hoechstens vier Saetze/);
+test("Laenge: kurz ist eine Mitteilung ohne Grenze, ohne Essensvorschlag ist der Morgengruss kuerzer", () => {
+  // Fynn, 22.12.2026: "soll kein token limit herschen, sondern einfach eine mitteilung an den bot".
+  assert.match(LAENGEN_TEXTE.kurz, /will kuerzere Antworten/);
   assert.match(LAENGEN_TEXTE.kurz, /keine Zusatzthemen/);
+  assert.match(LAENGEN_TEXTE.kurz, /Geaendertes, Gespeichertes, Abmachungen, Warnungen und noetige Rueckfragen laesst du nie weg/);
+  const zahl = /\b(?:hoechstens|maximal|\d+|ein|zwei|drei|vier|fuenf|sechs|sieben|acht)\b[^.]{0,20}(?:Saetze|Woerter|Zeichen|Tokens)/i;
+  for (const t of [LAENGEN_TEXTE.kurz, schlussErinnerung("kurz"), satzzahlFuer("kurz", "morgengruss"), satzzahlFuer("kurz", "morgengruss", false), satzzahlFuer("kurz", "kurznachricht")]) {
+    assert.doesNotMatch(t, zahl, t);
+  }
+  assert.match(satzzahlFuer("mittel", "kurznachricht"), zahl, "Gegenprobe: das Muster erkennt eine Satzzahl");
   // Mit Essensvorschlag bleibt alles wie bisher (Bestandszusage).
   assert.equal(satzzahlFuer("mittel", "morgengruss"), "Sechs bis zehn Saetze");
   assert.equal(satzzahlFuer("mittel", "morgengruss", true), "Sechs bis zehn Saetze");
   assert.equal(satzzahlFuer("mittel", "morgengruss", false), "Vier bis acht Saetze");
-  assert.match(satzzahlFuer("kurz", "morgengruss", false), /Drei bis fuenf.*Morgenzahlen/);
-  assert.equal(satzzahlFuer("kurz", "kurznachricht", false), "zwei bis vier Saetze", "die Nachricht nach dem Training kennt den Schalter nicht");
+  assert.match(satzzahlFuer("kurz", "morgengruss", false), /Kurz.*Morgenzahlen/);
+  assert.equal(satzzahlFuer("kurz", "kurznachricht", false), satzzahlFuer("kurz", "kurznachricht", true), "die Nachricht nach dem Training kennt den Schalter nicht");
 });
 
 test("Schluss-Erinnerung: Laenge je Stufe, nichts ungefragt anhaengen, nichts wiederholen", () => {
-  assert.match(schlussErinnerung("kurz"), /hoechstens vier Saetze/);
+  // Als Einstellung formuliert, nicht als Wunsch von jetzt: stand "er will kuerzere Antworten"
+  // neben seiner Bitte «Fass dich kürzer», antwortete das Modell in 2 von 9 Laeufen auf die
+  // Nachricht davor (gemessen 22.12.2026).
+  assert.match(schlussErinnerung("kurz"), /eingestellt ist kurz, weil er das frueher so wollte/);
+  assert.match(schlussErinnerung("kurz"), /geaendert oder gespeichert.*Abmachung.*Warnung stehen immer drin/);
   assert.match(schlussErinnerung("mittel"), /so lang, wie die Frage es verlangt/);
   assert.match(schlussErinnerung("lang"), /ausfuehrlich/);
   for (const l of ["kurz", "mittel", "lang"]) {
@@ -288,9 +299,14 @@ test("Morgengruss: passt auch der zweite Entwurf nicht, geht er ohne Essensvorsc
   assert.ok(gesendet.content.startsWith(OHNE), gesendet.content);
 });
 
-test("Morgengruss: kein erfundener Grund fuer eine spaete Nachricht", async () => {
+test("Morgengruss: eine spaete Nachricht erwaehnt er nicht, also braucht sie auch keinen Grund", async () => {
+  // «Erfinde keinen Grund» genuegte nicht: rund vierzig Berichte entschuldigten sich, viele mit einem
+  // erfundenen («der Vormittag ist bei mir durchgelaufen»). In Wahrheit wartet der Bericht auf die Nacht.
   const p = await morgengrussPrompt([{ title: "Lockeres Ausspulen", sessionTyp: "z1z2", durationMin: 42 }]);
-  assert.match(p, /erfinde keinen Grund dafuer/);
+  assert.match(p, /Dass du dich spaeter meldest als sonst, erwaehnst du nicht: keine Entschuldigung und kein Grund/);
+  const alles = JSON.stringify(anfragen[0].messages);
+  assert.match(alles, /Dass eine Nachricht spaeter kommt als sonst, erwaehnst du nicht von dir aus/, "und so im gemeinsamen Kern");
+  assert.doesNotMatch(alles, /sag (?:notfalls kurz|nur), dass du dich (?:heute )?spaeter meldest/, "nirgends mehr die Aufforderung dazu");
 });
 
 test("Kontext: die Phase eines Coach-Plans ist als Planungszeitraum markiert, die Rotation nicht", async () => {

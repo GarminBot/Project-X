@@ -115,7 +115,7 @@
       const n = rauschQuelle(t, 0.02); const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2500;
       const gn = ctx.createGain(); hk(gn, t, 0.001, 0.22 * vel, 0.012); an(n, hp, gn, ziel);
       // Ducken von Pad und Bass
-      pump.gain.setValueAtTime(1, t); pump.gain.linearRampToValueAtTime(0.32, t + 0.012); pump.gain.setTargetAtTime(1, t + 0.05, 0.09);
+      pump.gain.setValueAtTime(1, t); pump.gain.linearRampToValueAtTime(opt.ducken ?? 0.32, t + 0.012); pump.gain.setTargetAtTime(1, t + 0.05, 0.09);
     }
     function klatsch(t, vel = 1) {
       for (let i = 0; i < 3; i++) {

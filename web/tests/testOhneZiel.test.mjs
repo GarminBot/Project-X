@@ -19,7 +19,7 @@ import {
 } from "../lib/testOhneZiel.ts";
 
 test("Was ein Leistungstest ist — und was ihn nur nennt", () => {
-  for (const t of ["20-Minuten-Feldtest Lauf", "Rampentest — FTP-Test", "VDOT-Feldtest (Lauf)", "Feldtest Strecke A — 20-Min-Zeitfahren", "Leistungstest: Ausdauer-Referenz", "Testtag: Ausdauer-Referenz", "CSS-Test", "Laktat-Stufentest"]) {
+  for (const t of ["20-Minuten-Feldtest Lauf", "30-Minuten-Schwellentest", "Rampentest — FTP-Test", "VDOT-Feldtest (Lauf)", "Feldtest Strecke A — 20-Min-Zeitfahren", "Leistungstest: Ausdauer-Referenz", "Testtag: Ausdauer-Referenz", "CSS-Test", "Laktat-Stufentest"]) {
     assert.equal(istLeistungstest({ title: t }), true, t);
   }
   for (const t of [

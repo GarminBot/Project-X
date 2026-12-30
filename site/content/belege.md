@@ -40,8 +40,8 @@ link: /preise | Zu den Preisen
 
 {{probezeit_tage}} Tage kostenlos, ohne Karte. Danach {{preis_monat}} CHF im Monat, kündbar zum Ende jeder Periode.
 
-## Kein Cookie, kein Tracker
+## Kein Cookie, kein Werbe-Tracker
 
 link: /datenschutz | Zum Datenschutz
 
-Die Website setzt kein Cookie und lädt kein Skript einer Werbeplattform: kein Pixel, kein Tracker.
+Die Website setzt kein Cookie und lädt kein Skript einer Werbeplattform: kein Pixel, kein Werbe-Tracker. Sie zählt nur, wie oft ihre Seiten aufgerufen werden, und das lässt sich abschalten.

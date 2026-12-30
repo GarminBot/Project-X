@@ -20,9 +20,17 @@ import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { luckeBesprochen } from "./engines/besprochen";
+import { ohneAussagen } from "./engines/aussagen";
+import { nurEineFrage } from "./engines/fragen";
+import { pruefeAussagen } from "./aussagenPruefung";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { ladeBestaetigteWochen } from "./planProtokoll";
 import { strukturierterAufruf } from "./llm/strukturiert";
-import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
@@ -33,6 +41,8 @@ import {
   getActivities,
   getAppleHealthSpur,
   getAthleteProfile,
+  getCoachMessages,
+  getConnectionOhneToken,
   getHealthMetrics,
   getMealsForDay,
   getOffeneNachrichten,
@@ -41,13 +51,16 @@ import {
   getRennserien,
   getLatestGarminSnapshot,
   getZyklusTage,
+  leseLieferung,
 } from "./repo";
-import { currentTimeIn, todayRangeZurich } from "./time";
+import { currentTimeIn, todayIsoZurich, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix } from "./coachStil";
+import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
+import { antwortZuerst } from "./antwortZuerst";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -152,6 +165,8 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // Dieselbe Quelle wie ueberall: aus dem Zustand, sonst getZyklusTage — nie
   // aus healthDays (60 Tage, RF-08a-Schwelle unerreichbar).
   const zyklusTage = s ? s.zyklusTage : await getZyklusTage(userId);
+  const krankheitsVorher = s ? s.krankheitsVorher : await ladeKrankheitsVorgeschichte(userId);
+  const bestaetigteWochen = s ? s.bestaetigteWochen : await ladeBestaetigteWochen(userId, todayIsoZurich());
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
@@ -179,17 +194,22 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // unbelegte Unterstellung — dieselbe Klasse wie die Nachricht an jemanden,
   // der das Foto-Feature schlicht nicht nutzt. Deshalb: nur urteilen, wenn der
   // Export nachweislich frisch ist.
+  const bilanzApp = aufloesung.bilanzQuelle ?? "Cronometer";
   if (hatTagesbilanz) {
-    const spur = await getAppleHealthSpur(userId).catch(() => null);
-    const zuletzt = spur?.letzterErfolg?.at ? new Date(spur.letzterErfolg.at).getTime() : null;
+    // Garmin schickt sein Protokoll selbst, alle anderen kommen ueber Apple Health.
+    const at =
+      bilanzApp === "Garmin"
+        ? leseLieferung((await getConnectionOhneToken(userId, "garmin").catch(() => null))?.meta)?.at
+        : (await getAppleHealthSpur(userId).catch(() => null))?.letzterErfolg?.at;
+    const zuletzt = at ? new Date(at).getTime() : null;
     const alterMin = zuletzt == null ? null : Math.round((Date.now() - zuletzt) / 60_000);
     if (alterMin == null || alterMin > EXPORT_FRISCH_MINUTEN) {
       return {
         gesendet: false,
         grund:
           alterMin == null
-            ? "Tagesbilanz aus Cronometer, aber kein belegter Apple-Health-Eingang — der Stand könnte vom Vormittag sein."
-            : `Tagesbilanz aus Cronometer, letzter Apple-Health-Eingang vor ${alterMin} Min — zu alt für ein Urteil über den heutigen Stand.`,
+            ? `Tagesbilanz aus ${bilanzApp}, aber kein belegter Eingang — der Stand könnte vom Vormittag sein.`
+            : `Tagesbilanz aus ${bilanzApp}, letzter Eingang vor ${alterMin} Min — zu alt für ein Urteil über den heutigen Stand.`,
         bezahlt: false,
       };
     }
@@ -228,6 +248,12 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   if (!urteil.needsLlm)
     return { gesendet: false, grund: `Regel: ${urteil.message || urteil.kind}`, bezahlt: false };
 
+  // Hat er in den letzten Stunden schon gehoert, dass heute Energie fehlt, sagt es dieser Hinweis nicht
+  // noch einmal (R-141). Vor dem Modellaufruf, also kostenlos.
+  const verlauf = state?.verlauf ?? (await getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen).catch(() => []));
+  if (luckeBesprochen(verlauf, new Date()))
+    return { gesendet: false, grund: "Dass heute Energie fehlt, ist in den letzten Stunden schon besprochen", bezahlt: false };
+
   // mealsToday MUSS mit: ohne das schrieb der Kontext-Block "Heute noch
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
@@ -255,13 +281,11 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   }
   // Was zuletzt besprochen wurde. Relevant genau hier: sagt er "ich esse
   // gleich noch gross" oder "mir ist heute schlecht", ist das keine Luecke,
-  // sondern die Erklaerung. Ohne Zustand (Einzelaufruf) faellt der Block weg.
-  const verlaufBlock = renderProaktivVerlauf(
-    state ? jungerVerlauf(state.verlauf) : undefined,
-    profile.timezone,
-  );
+  // sondern die Erklaerung.
+  const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(verlauf), profile.timezone);
+  const fadenBlock = fadenFuerSchreiber({ verlauf, einheiten: state?.activities ?? activities, tage: healthDays, profil: profile, geplant, plan });
 
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ rennserien, bestaetigteWochen, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",
@@ -276,17 +300,15 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     // Budget als Obergrenze-Kandidat (GLMs Pflicht-Reasoning braucht Luft).
     maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
     system: [
+      // Derselbe Kern wie jeder andere Schreiber (R-141): bis zum 24.12.2026 stand hier ein eigener
+      // Prompt («Du bist Sporternährungsberater»), und der Hinweis klang nach jemand anderem. Der
+      // Auftrag folgt als eigener Block; beide sind für alle Athleten byte-identisch.
+      ...coachSystemBlocks(),
       {
         type: "text",
         text:
-          // FORMAT_KURZ auch hier. Das ist der EINZIGE proaktive Prosa-Kanal,
-          // der sein System-Array selbst baut statt über coachSystemBlocks zu
-          // gehen — ohne diese Zeile kennt das Modell die Schreibweise nicht,
-          // die lib/textFormat.ts übersetzt, und schreibt Markdown, das roh
-          // beim Athleten ankäme. Der Block bleibt für alle Athleten
-          // byte-identisch, der Cache-Breakpoint gilt also unverändert.
-          `${FORMAT_KURZ}\n\n` +
-          "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt). Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.\n\n" +
+          `## Dein Auftrag jetzt\n${FORMAT_KURZ} In diesem Aufruf hast du keine Werkzeuge: du beurteilst und schreibst höchstens eine Nachricht, du trägst nichts ein und kündigst nichts an.\n\n` +
+          "Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt). Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.\n\n" +
           // Siehe lib/meal.ts: der frühere Verweis auf Framework-Abschnitte
           // ging ins Leere, weil diese nie im Kontext standen.
           `Verbindliche Grundlage:\n${nutritionSections()}\n\n${INTERNE_GRUNDLAGEN_KURZ}`,
@@ -316,11 +338,12 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
           // Bedingt: ein LEERER Textblock wird von der API abgelehnt — die
           // Fehlerklasse, die in Session 7 tagelang jeden Chat gebrochen hat.
           ...(verlaufBlock ? [{ art: "text" as const, text: verlaufBlock }] : []),
+          ...(fadenBlock ? [{ art: "text" as const, text: fadenBlock }] : []),
           {
             art: "text",
             text:
               (hatTagesbilanz
-                ? `Heute bisher erfasst (Tagesbilanz aus Cronometer, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
+                ? `Heute bisher erfasst (Tagesbilanz aus ${bilanzApp}, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
                 : `Heute bisher erfasste Mahlzeiten (${gezaehlt.length}, Foto/Chat): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`) +
               // Die verworfene Teilbilanz gehoert benannt: sonst sieht das
               // Modell in <athlete_context> denselben Hinweis und im
@@ -352,9 +375,16 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     // weitere Tick bis Mitternacht dasselbe noch einmal.
     return { gesendet: false, grund: "Antwort des Modells nicht lesbar", bezahlt: true };
   }
-  const message = result.message?.trim();
-  if (result.sufficient || !message)
+  const text1 = result.message?.trim();
+  if (result.sufficient || !text1)
     return { gesendet: false, grund: "Ernaehrung reicht heute — kein Hinweis noetig", bezahlt: true };
+  // Dieselbe letzte Pruefung wie am Ende der Werkzeug-Runde (lib/proaktivRunde.ts), die dieser Pfad nicht nutzt.
+  const falsch = await pruefeAussagen(userId, text1, "");
+  const { text: gefragt } = await durchsFrageTor(userId, nurEineFrage(falsch ? ohneAussagen(text1, falsch) : text1));
+  const geprueft = await durchsVorliebenTor(userId, (await durchsHinweisTor(userId, gefragt)).text);
+  if (!geprueft) return { gesendet: false, grund: "Nach der Pruefung blieb nichts zu sagen", bezahlt: true };
+  // Der Bedarf haengt an Einheiten und Gewicht von der Uhr (lib/coachQuelle.ts).
+  const message = mitQuelle(geprueft, tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, verlauf));
 
   // Der teure Claude-Aufruf ist bereits erfolgt und bezahlt — Zustellung ist
   // best-effort und darf bei einem Fehler die Funktion NICHT werfen lassen,
@@ -362,6 +392,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // markNutritionCheckSent und derselbe Check wird noch stündlich bis
   // Tagesende erneut abgerechnet (dieselbe Fehlerklasse wie in
   // lib/sync.ts sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden).
+  await antwortZuerst(userId);
   const zustellung = await zustellen(wege, message, `Nährstoff-Check ${userId}`);
   try {
     await addCoachMessage(userId, "assistant", message);

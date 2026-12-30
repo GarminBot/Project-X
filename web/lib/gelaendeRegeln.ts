@@ -24,6 +24,7 @@
 
 import type { Level, Sport } from "./framework";
 import { STRECKEN_SPORTARTEN, hmBereich, hoehenmeterAb, hoehenmeterAuf, type HmBereich, type HmEinheit } from "./hoehenmeter";
+import { wegUnmoeglich } from "./messfehler";
 import { hatStreckendaten, imAnforderungsfenster, streckenAnforderung, type Anforderung, type AnforderungsRennen } from "./streckenAnforderung";
 import { shiftIsoDate, wochenMontag } from "./time";
 import { classifySport } from "./trainingLoad";
@@ -76,6 +77,8 @@ export type GelaendeEinheit = HmEinheit & {
   routeStartZielM?: number | null;
   /** Traegt die Einheit eine Spur? */
   hatSpur?: boolean | null;
+  /** Fuer den unmoeglichen Weg (lib/messfehler.ts). */
+  durationMin?: number | null;
 };
 
 export type AbstiegHerkunft = "gemessen" | "rundlauf" | "laufband";
@@ -106,7 +109,7 @@ export function abstiegEinheit(a: GelaendeEinheit): Abstieg | null {
 const istFuss = (a: GelaendeEinheit) => hmBereich(a.type) === "fuss";
 const istLauf = (a: GelaendeEinheit) => classifySport(a.type) === "run";
 const km = (a: GelaendeEinheit) =>
-  typeof a.distanceKm === "number" && Number.isFinite(a.distanceKm) && a.distanceKm > 0 ? a.distanceKm : null;
+  typeof a.distanceKm === "number" && Number.isFinite(a.distanceKm) && a.distanceKm > 0 && !wegUnmoeglich(a, classifySport(a.type)) ? a.distanceKm : null;
 
 /**
  * Obergrenze der naechsten Spitze: `max(1.10 x Max30, Max30 + Sockel)`, nie
@@ -201,6 +204,14 @@ export function beschreibeSpitze(s: EinheitenSpitze): string {
         ? `laengster Lauf der 30 Tage davor ${s.bezug} km`
         : `groesste Einheit der 30 Tage davor ${s.bezug} ${s.art === "aufstieg" ? "Hm" : "m"}`;
   return `${s.date} ${s.title}: ${was} ueber der Grenze ${s.grenze}${s.art === "distanz" ? " km" : s.art === "aufstieg" ? " Hm" : " m"} (${bezug})`;
+}
+
+/** Dieselbe Spitze fuer den Athleten, als Teilsatz mit der Zahl aus seiner Einheit (lib/overload.ts). */
+export function spitzeFuerIhn(s: EinheitenSpitze): string {
+  const tag = `${s.date.slice(8, 10)}.${s.date.slice(5, 7)}.`;
+  const davor = s.bezug == null ? "" : ` (30 Tage davor höchstens ${s.bezug})`;
+  if (s.art === "distanz") return `der Lauf vom ${tag} hatte ${s.wert} km${davor}`;
+  return s.art === "aufstieg" ? `der ${tag} hatte ${s.wert} Höhenmeter${davor}` : `der ${tag} hatte ${s.wert} m bergab${davor}`;
 }
 
 // ── R-74: Abstiegskanal ──────────────────────────────────────────────────────

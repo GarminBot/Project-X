@@ -1,5 +1,5 @@
 // Die Bewertungen auf sniixx.com: site/content/bewertungen.json, geschrieben
-// ueber die GitHub-Verbindung der Marketing-Zentrale (wie die Wissensartikel).
+// ueber die GitHub-Verbindung (/admin/einstellungen).
 // Die Website ist ein statischer Export — eine neue Datei ist ein Commit, und
 // Vercel baut sniixx.com danach neu.
 //
@@ -66,7 +66,7 @@ async function schreibeStand(s: Stand, jetzt: Date): Promise<void> {
 
 export type Schreiber = (inhalt: string, nachricht: string) => Promise<{ commit: string }>;
 
-/** Der echte Weg: die GitHub-Verbindung der Marketing-Zentrale. Wirft NichtVerbunden, wenn sie fehlt. */
+/** Der echte Weg: die GitHub-Verbindung (/admin/einstellungen). Wirft NichtVerbunden, wenn sie fehlt. */
 async function githubSchreiber(inhalt: string, nachricht: string): Promise<{ commit: string }> {
   const { ladeEinstellungen } = await import("./marketing/einstellungen");
   const { bewertungenSchreiben } = await import("./marketing/plattformen/github");

@@ -43,14 +43,16 @@
 import type { FundamentEintrag, PerformanceSettings } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { berechneDecoupling, DECOUPLING_SCHWELLE_PCT, efReihe, efTrend, istLockereEinheit, type EfAktivitaet } from "./execution";
+import { pulsStand } from "./pulsPruefung";
 import { acwrTragfaehigAus, injuryKriterien, mskFlagAus } from "./injuryKriterien";
 import type { ReizDatenZeile, ReizVerlauf } from "./reiz";
 import { activityLoad, classifySport, computeAcwr, computeLoadSeries, wochenSprung, type LoadActivity } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
-import { OHNE_INTENSITAET_TAGE, WIEDEREINSTIEG_WOCHEN } from "./wiedereinstieg";
+import { OHNE_INTENSITAET_TAGE, WIEDEREINSTIEG_WOCHEN, zuletztTrainiert } from "./wiedereinstieg";
 import { ANATOMISCH_WOCHEN } from "./kraftphase";
 
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
+import { sportartenMit } from "./sportProfil";
 export { FUNDAMENT_PAUSE_WOCHEN };
 /** Ueber so viele ganze Kalenderwochen werden die Kriterien geprueft (11.4: 4-6, das untere Ende). */
 export const KRITERIEN_WOCHEN = 4;
@@ -77,7 +79,7 @@ export const VERLAENGERUNG_MAX_TAGE = 84;
 export const NEULING_TEMPO_ALLE_WOCHEN = 3;
 
 /** Wo Kriterium 2 und 3 nicht zur Sportart passen (Entscheid 5). */
-export const NUR_KRITERIUM_1: ReadonlySet<Sport> = new Set<Sport>(["fitness", "mx", "fussball"]);
+export const NUR_KRITERIUM_1: ReadonlySet<string> = sportartenMit("nurErfuellung");
 
 export type KriteriumStand = "erfuellt" | "nicht-erfuellt" | "nicht-messbar" | "passt-nicht";
 export type Kriterium = {
@@ -175,15 +177,39 @@ function montagAbOderNach(iso: string): string {
   return m === iso ? m : shiftIsoDate(m, 7);
 }
 
+// ── WOMIT SIE ENDET, IN SEINEN WORTEN ────────────────────────────────────────
+//
+// «Bremst der Plan bewusst, sagt der Coach das einmal klar, mit Bedingung für das Ende und Datum der
+// nächsten Prüfung» (Fynns Auftrag vom 22.12.2026, Abschnitt 9). Bis dahin hiess es «sobald du
+// wieder sicher im Training stehst», ohne Zahl und ohne Tag. Die Bedingung ist ohne den gebremsten
+// Reiz erreichbar: die Schwelleneinheit der Woche und die Tempo-Einheiten stehen in der Phase im Plan.
+
+/** Der erste Montag, ab dem die ganzen Wochen zaehlen: beim Wiedereinstieg nach den zwei Wochen ohne Intensitaet. */
+const ersterZaehlMontag = (e: Pick<FundamentEintrag, "art" | "beginn">) => montagAbOderNach(e.art === "wiedereinstieg" ? shiftIsoDate(e.beginn, OHNE_INTENSITAET_TAGE) : e.beginn);
+
+/** Wann die Kriterien das naechste Mal geprueft werden. Sie gelten ueber ganze Wochen, also an einem Montag. */
+export function naechstePruefung(e: Pick<FundamentEintrag, "art" | "beginn">, heute: string): string {
+  const erste = shiftIsoDate(ersterZaehlMontag(e), 7 * KRITERIEN_WOCHEN);
+  return erste > heute ? erste : shiftIsoDate(wochenMontag(heute), 7);
+}
+
+/** Die Bedingung hinter «Sie endet, sobald …»: die drei Kriterien, wie der Athlet sie versteht. */
+export function endeBedingung(art: FundamentEintrag["art"], sport?: string | null): string {
+  const gemacht = `du vier Wochen am Stück mindestens ${Math.round(ERFUELLUNG_MIN * 100)} % der geplanten Einheiten gemacht hast`;
+  // Dort messen wir nur das Erste; ueber das Ende entscheidet er dann selbst (Entscheid «nicht-messbar»).
+  if (sport && NUR_KRITERIUM_1.has(sport as Sport)) return `${gemacht} und dich für mehr bereit fühlst`;
+  return `${gemacht}, dein Puls in den lockeren Einheiten stabil bleibt und du ${art === "einsteiger" ? "die Tempo-Einheiten" : "die Schwelleneinheit jeder Woche"} gut verträgst`;
+}
+
 /**
  * Die juengste Pause von mindestens FUNDAMENT_PAUSE_WOCHEN, deren erste Einheit
  * danach am oder nach `abTag` liegt — null, wenn es keine gibt. Ohne `abTag`
- * zaehlt jede.
+ * zaehlt jede. Bis `ohnePauseBis` zaehlt keine: dort hat er trainiert, nur nicht aufgezeichnet.
  */
-export function langePauseAus(trainingsTage: readonly string[], heute: string, abTag: string | null): { beginn: string; pauseWochen: number } | null {
+export function langePauseAus(trainingsTage: readonly string[], heute: string, abTag: string | null, ohnePauseBis: string | null): { beginn: string; pauseWochen: number } | null {
   const tage = [...new Set(trainingsTage.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= heute))].sort();
   for (let i = tage.length - 1; i > 0; i--) {
-    const luecke = tageZwischen(tage[i - 1], tage[i]);
+    const luecke = tageZwischen(zuletztTrainiert(tage[i - 1], ohnePauseBis), tage[i]);
     if (luecke >= FUNDAMENT_PAUSE_WOCHEN * 7) {
       if (abTag && tage[i] < abTag) return null;
       return { beginn: tage[i], pauseWochen: Math.floor(luecke / 7) };
@@ -234,7 +260,7 @@ export function neuePauseAus(e: Pick<FundamentEingabe, "eintrag" | "level" | "se
   // der kurze Wiedereinstieg. Sonst ersetzte ein "wiedereinstieg"-Eintrag die Phase,
   // und deren Ende stellte das Level nie auf Amateur (Pruefer-Befund 11.11.2026).
   if (e.level === "einsteiger") return null;
-  const pause = langePauseAus(e.trainingsTage, e.heute, e.setupAm);
+  const pause = langePauseAus(e.trainingsTage, e.heute, e.setupAm, e.eintrag?.ohnePauseBis ?? null);
   if (!pause) return null;
   if (e.eintrag && pause.beginn <= e.eintrag.beginn) return null;
   if (e.heute > shiftIsoDate(pause.beginn, WIEDEREINSTIEG_WOCHEN * 7 - 1)) return null;
@@ -396,12 +422,17 @@ function kriteriumGrundlage(e: FundamentEingabe, von: string, bis: string): Krit
   const locker = (x: ReizDatenZeile) => istLockereEinheit({ title: x.title, garminDetail: { trainingseffektAnaerob: x.trainingseffektAnaerob ?? undefined } });
   const dec = (e.reizDaten ?? [])
     .filter((x) => imFenster(x.date) && x.durationMin >= LANGE_EINHEIT_MIN && ["run", "ride"].includes(classifySport(x.type)) && locker(x))
-    .map((x) => berechneDecoupling(x.runden ? { runden: x.runden } : null))
-    .filter((v): v is number => v != null);
+    .flatMap((x) => {
+      const garminDetail = { runden: x.runden ?? undefined, sensoren: x.sensoren, trittfrequenz: x.trittfrequenz ?? undefined };
+      // Nur mit geprueftem Puls (R-130), wie die Oekonomie daneben.
+      return pulsStand({ ...x, garminDetail }, e.settings).grund == null ? (berechneDecoupling(garminDetail) ?? []) : [];
+    });
   const ef = e.einheiten ? efTrend(efReihe(e.einheiten.filter((x) => imFenster(x.date)), e.settings ?? null)) : null;
   const decTeil = dec.length > 0 ? { ok: median(dec) < DECOUPLING_SCHWELLE_PCT, text: `Entkopplung ${Math.round(median(dec) * 10) / 10} % (Median aus ${dec.length} langen Einheiten)` } : null;
   const efTeil = ef ? { ok: ef.richtung !== "fallend", text: `Oekonomie ${ef.richtung} (${ef.aenderungPct > 0 ? "+" : ""}${ef.aenderungPct} %, ${ef.anzahl} lockere Einheiten)` } : null;
-  if (!decTeil && !efTeil) return { stand: "nicht-messbar", text: "Grundlage: weder Entkopplung (lange Einheit mit Runden) noch Oekonomie-Trend (6 lockere Einheiten mit Puls) messbar" };
+  if (!decTeil && !efTeil) {
+    return { stand: "nicht-messbar", text: "Grundlage: weder Entkopplung (lange Einheit mit Runden) noch Oekonomie-Trend (6 lockere Einheiten mit Puls) messbar. Es zaehlt nur ein Puls vom Brustgurt oder einer, den die Runden absichern" };
+  }
   const teile = [decTeil, efTeil].filter((t): t is { ok: boolean; text: string } => t != null);
   const ok = teile.every((t) => t.ok);
   return { stand: ok ? "erfuellt" : "nicht-erfuellt", text: `Grundlage: ${teile.map((t) => t.text).join(", ")}${ok ? "" : ` — verlangt sind unter ${DECOUPLING_SCHWELLE_PCT} % und eine stabile Oekonomie`}` };
@@ -488,7 +519,11 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
       eintrag,
       abgeleitet,
       ...leer,
-      text: `Keine laufende Fundamentphase. Die letzte (${eintrag.art}, seit ${mitJahr(eintrag.beginn)})${ende}; seither gilt die regulaere Steuerung.${pauseSatz}`,
+      text:
+        // Der Eintrag traegt nur seinen Widerspruch (fundamentAenderung keinePause): eine Phase gab es nie.
+        eintrag.ohnePauseBis && eintrag.ende?.am === eintrag.beginn
+          ? `Keine Fundamentphase. Level: ${e.level}.${pauseSatz}`
+          : `Keine laufende Fundamentphase. Die letzte (${eintrag.art}, seit ${mitJahr(eintrag.beginn)})${ende}; seither gilt die regulaere Steuerung.${pauseSatz}`,
     };
   }
 
@@ -501,7 +536,7 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
   // ganz abdeckt (beim Wiedereinstieg erst nach den zwei Wochen ohne Intensitaet).
   const bis = shiftIsoDate(wochenMontag(e.heute), -1);
   const von = shiftIsoDate(wochenMontag(e.heute), -7 * KRITERIEN_WOCHEN);
-  const fruehestens = montagAbOderNach(eintrag.art === "wiedereinstieg" ? shiftIsoDate(eintrag.beginn, OHNE_INTENSITAET_TAGE) : eintrag.beginn);
+  const fruehestens = ersterZaehlMontag(eintrag);
   const fenster = von >= fruehestens ? { von, bis } : null;
   // Die Wochen mit muskuloskelettalem Warnzeichen — einmal gerechnet, fuer Kriterium 1
   // (keine Woche damit) und Kriterium 3 (nach der Schwelleneinheit keines).
@@ -613,10 +648,10 @@ function fundamentText(x: {
       : `Diese Woche: Einsteiger-Formen (Steigerungslaeufe oder Antritte, alle 2-3 Wochen eine moderate Tempo-Einheit), lineare Steigerung hoechstens +10 % je Woche, kein Blockzyklus, Feldtest alle 4 Wochen. Fundament heisst nie monatelang nichts oberhalb der Grundlage.`,
   );
   if (!x.fenster || !x.kriterien) {
-    zeilen.push(`Kriterien: noch nicht pruefbar — sie gelten ueber ${KRITERIEN_WOCHEN} ganze Wochen${eintrag.art === "wiedereinstieg" ? " nach den zwei Wochen ohne Intensitaet" : ""}.`);
+    zeilen.push(`Kriterien: noch nicht pruefbar — sie gelten ueber ${KRITERIEN_WOCHEN} ganze Wochen${eintrag.art === "wiedereinstieg" ? " nach den zwei Wochen ohne Intensitaet" : ""}. Erste Pruefung: ${mitJahr(naechstePruefung(eintrag, x.heute))}.`);
   } else {
     const k = x.kriterien;
-    zeilen.push(`Kriterien (Wochen ${kurz(x.fenster.von)} bis ${kurz(x.fenster.bis)}): 1. ${k.erfuellung.text} [${k.erfuellung.stand}]. 2. ${k.grundlage.text} [${k.grundlage.stand}]. 3. ${k.schwelle.text} [${k.schwelle.stand}].`);
+    zeilen.push(`Kriterien (Wochen ${kurz(x.fenster.von)} bis ${kurz(x.fenster.bis)}): 1. ${k.erfuellung.text} [${k.erfuellung.stand}]. 2. ${k.grundlage.text} [${k.grundlage.stand}]. 3. ${k.schwelle.text} [${k.schwelle.stand}]. Naechste Pruefung: ${mitJahr(naechstePruefung(eintrag, x.heute))}.`);
   }
   if (x.verlaengertBis) {
     const v = (eintrag.verlaengerungen ?? []).at(-1);
@@ -653,6 +688,11 @@ export type Waechter = {
   letzterReiz: string | null;
   /** Warum er schweigt, obwohl kein Reiz da ist (Krankheit, Pause, Belastung, Verlaengerung). */
   schweigtWeil: string | null;
+  /**
+   * Die Zeit ohne Reiz ist eine Luecke in den Daten: er hat trainiert, ohne alles aufzuzeichnen. Eine Meldung,
+   * die schon steht, stimmt dann nicht und wird zurueckgenommen (lib/fundamentPflege.ts).
+   */
+  ausLuecke?: boolean;
   text: string;
 };
 
@@ -686,7 +726,15 @@ export function waechterAus(a: {
       aktiv: false,
       letzterReiz: null,
       schweigtWeil: null,
-      text: `Nicht messbar: ${v.einheiten} Einheiten in ${WAECHTER_WOCHEN} Wochen, davon ${v.messbar} mit einer Steuergroesse (Pace, Leistung, Puls gegen die Schwelle)${v.datenSeit ? `, Aufzeichnung seit ${mitJahr(v.datenSeit)}` : ""}. "Kein Reiz" ist damit keine Aussage ueber das Training.`,
+      ausLuecke: v.lueckeBis != null,
+      text:
+        `Nicht messbar: ${v.einheiten} Einheiten in ${WAECHTER_WOCHEN} Wochen, davon ${v.messbar} mit einer Steuergroesse (Pace, Leistung, Puls gegen die Schwelle)` +
+        (v.lueckeBis
+          ? `. Bis ${mitJahr(v.lueckeBis)} hat er nach eigenen Worten trainiert, ohne alles aufzuzeichnen`
+          : v.datenSeit
+            ? `, Aufzeichnung seit ${mitJahr(v.datenSeit)}`
+            : "") +
+        `. "Kein Reiz" ist damit keine Aussage ueber das Training.`,
     };
   }
   const grund = a.krank ? "Krankheitszeichen" : a.pause ? "Trainingspause" : a.belastungsWarnung ? "Belastungswarnung" : a.verlaengert ? "begruendete Verlaengerung der Fundamentphase" : null;
@@ -743,7 +791,11 @@ export type FundamentWerkzeugEingabe = { aktion?: string; pauseWochen?: number; 
  *               Pause (darunter gilt der kurze automatisch), nie fuer einen Neuling;
  *   verlaengern nur mit Grund UND Datum, hoechstens 12 Wochen — ein Neuling bis zum
  *               12-Monats-Punkt ("laeuft planmaessig" ist bei ihm ein Grund);
- *   beenden     nur mit Grund; beim Einsteiger wird das Level Amateur (Entscheid 1).
+ *   beenden     nur mit Grund; beim Einsteiger wird das Level Amateur (Entscheid 1);
+ *   keinePause  er hat trainiert, nur nicht aufgezeichnet: bis heute ist keine Luecke eine
+ *               Pause. Auch bevor die Planpflege die Phase beginnt, sonst sagte sie ihm kurz
+ *               nach seinem Widerspruch wieder dasselbe (27.12.2026). Die Phase eines
+ *               Neulings haengt nicht an einer Pause und laeuft weiter.
  * Es gibt keine stille Verlaengerung: ohne Datum keine.
  */
 export function fundamentAenderung(a: {
@@ -800,8 +852,20 @@ export function fundamentAenderung(a: {
         text: `Fundamentphase beendet ("${grund}")${eintrag.art === "einsteiger" ? " — das Level ist jetzt Amateur" : ""}; ab jetzt gilt die regulaere Steuerung.`,
       };
     }
+    case "keinePause": {
+      if (grund.length < 3) return { ok: false, text: "NICHT festgehalten: es braucht als grund seine Worte, was er in dieser Zeit trainiert hat." };
+      const ende = { am: a.heute, grund: "athlet" as const };
+      const laeuftNachPause = s.laeuft && s.art === "wiedereinstieg";
+      return {
+        ok: true,
+        eintrag: { ...(eintrag ?? { art: "wiedereinstieg", beginn: a.heute, quelle: "athlet", ende }), ohnePauseBis: a.heute, ...(laeuftNachPause ? { ende } : {}) },
+        text:
+          `Festgehalten: die Luecke in den Aufzeichnungen war keine Pause ("${grund}"). Kein Wiedereinstieg` +
+          `${laeuftNachPause ? ", und die Fundamentphase ist beendet" : ""}; ab jetzt gilt die regulaere Steuerung.`,
+      };
+    }
     default:
-      return { ok: false, text: `Fundamentphase: unbekannte Aktion "${a.eingabe.aktion ?? ""}" — erlaubt sind beginnen, verlaengern, beenden.` };
+      return { ok: false, text: `Fundamentphase: unbekannte Aktion "${a.eingabe.aktion ?? ""}" — erlaubt sind beginnen, verlaengern, beenden, keinePause.` };
   }
 }
 
@@ -818,7 +882,7 @@ export function fundamentNachLevelwechsel(a: {
   heute: string;
 }): FundamentEintrag | null {
   if (a.alt === a.neu) return null;
-  if (a.neu === "einsteiger") return { art: "einsteiger", beginn: a.heute, quelle: "athlet" };
+  if (a.neu === "einsteiger") return { art: "einsteiger", beginn: a.heute, quelle: "athlet", ...(a.eintrag?.ohnePauseBis ? { ohnePauseBis: a.eintrag.ohnePauseBis } : {}) };
   const s = fundamentSteuerungAus({ eintrag: a.eintrag ?? null, level: a.alt, setupAm: a.setupAm, heute: a.heute });
   if (!s.laeuft || s.art !== "einsteiger") return null;
   const { eintrag } = fundamentEintragAus({ eintrag: a.eintrag ?? null, level: a.alt, setupAm: a.setupAm });
@@ -842,10 +906,19 @@ export function fundamentHinweise(a: {
   steuerung: FundamentSteuerung;
   eintrag: FundamentEintrag | null | undefined;
   waechterGemeldet: boolean;
+  heute: string;
+  /** Die Hauptsportart: bei Motocross, Fussball und Fitness zaehlt nur das erste Kriterium. */
+  sport?: string | null;
 }): { art: "info" | "warnung"; dringend: boolean; text: string }[] {
   const out: { art: "info" | "warnung"; dringend: boolean; text: string }[] = [];
   const s = a.steuerung;
-  if (s.laeuft && s.beginn) {
+  if (s.laeuft && s.beginn && s.art) {
+    const e = a.eintrag?.entscheid ?? null;
+    const nachVerlaengert = e && (a.eintrag?.verlaengerungen ?? []).some((v) => v.am >= e.seit);
+    const entscheid = e && !nachVerlaengert ? e : null;
+    // Mit einem faelligen Entscheid zaehlt dessen Frist, sie steht in der Zeile darunter.
+    // Das Datum bringt seinen Punkt mit ("Montag, 25.1.").
+    const ende = `Sie endet, sobald ${endeBedingung(s.art, a.sport)}.${entscheid ? "" : ` Nächste Prüfung: ${wochentagLang(naechstePruefung({ art: s.art, beginn: s.beginn }, a.heute))}`}`;
     out.push({
       art: "info",
       dringend: false,
@@ -855,17 +928,15 @@ export function fundamentHinweise(a: {
             (s.ohneIntensitaetBis
               ? `bis ${wochentagLang(s.ohneIntensitaetBis)} nur lockere Einheiten, danach eine Schwelleneinheit pro Woche.`
               : "eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau.") +
-            " Sie endet, sobald du wieder sicher im Training stehst."
-          : `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase für Einsteiger: lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo, ein ruhiger Aufbau. Sie endet, sobald du sicher im Training stehst.`,
+            ` ${ende}`
+          : `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase für Einsteiger: lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo, ein ruhiger Aufbau. ${ende}`,
     });
-    const e = a.eintrag?.entscheid ?? null;
-    const nachVerlaengert = e && (a.eintrag?.verlaengerungen ?? []).some((v) => v.am >= e.seit);
-    if (e && !nachVerlaengert) {
+    if (entscheid) {
       out.push({
         art: "warnung",
         dringend: true,
         // Das Datum endet mit seinem Punkt ("Sonntag, 22.11.") — er schliesst auch den Satz.
-        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(e.seit, ENTSCHEID_FRIST_TAGE))}`,
+        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(entscheid.seit, ENTSCHEID_FRIST_TAGE))}`,
       });
     }
   }

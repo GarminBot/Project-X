@@ -5,8 +5,9 @@
 // nicht zwei Fassungen derselben Abfragen tragen.
 
 import type { SpeicherStand } from "./engines/nachfassen";
+import { ladePlanSicht } from "./plan";
 import { getAthleteProfile, getEinheitenDerTage, getMemoryEntries, getOffeneNachrichten } from "./repo";
-import { zeitzoneOderZurich } from "./time";
+import { todayIsoIn, zeitzoneOderZurich } from "./time";
 
 export function speicherStandFuer(userId: string): SpeicherStand {
   return {
@@ -21,5 +22,10 @@ export function speicherStandFuer(userId: string): SpeicherStand {
       };
     },
     einheiten: (tage) => getEinheitenDerTage(userId, tage),
+    planUndRegeln: async () => {
+      const profil = await getAthleteProfile(userId);
+      const { tage } = await ladePlanSicht(userId, profil);
+      return { heute: todayIsoIn(zeitzoneOderZurich(profil.timezone)), regeln: profil.trainingSkeleton?.festeRegeln ?? [], plan: tage };
+    },
   };
 }

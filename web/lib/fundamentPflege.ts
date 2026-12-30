@@ -29,12 +29,13 @@ import type { AthleteProfile } from "./repo";
 import { addCoachMessage, getActivities, getHealthMetrics, releaseNotification, updateAthleteProfile, wurdeGesendet } from "./repo";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
-import { fundamentLage, waechterAus, WAECHTER_WOCHEN, type FundamentLage, type Waechter } from "./fundament";
+import { endeBedingung, fundamentLage, naechstePruefung, waechterAus, WAECHTER_WOCHEN, type FundamentLage, type Waechter } from "./fundament";
 import { meldeAthleten } from "./athletenMeldung";
 import { getFundamentEinhaltung } from "./plan";
 import { reizVerlauf } from "./reiz";
 import { ladeReizDaten } from "./reizDatenLaden";
-import { krankheitAus, krankheitsTage } from "./krankheit";
+import { krankheitsTage } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
 import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, zurichDayKey } from "./time";
@@ -79,12 +80,14 @@ export async function pflegeFundament(
 
     const aktivitaeten = a.aktivitaeten ?? (await getActivities(userId, LAST_ZEILEN));
     const einheiten = mergeDuplicateActivities(aktivitaeten, profile.sourcePriority ?? undefined);
-    const [einhaltung, reizDaten, gesundheit] = await Promise.all([
+    const [einhaltung, reizDaten, gesundheit, krankheit] = await Promise.all([
       getFundamentEinhaltung(userId, aktivitaeten, heute),
       ladeReizDaten(userId, profile.performanceSettings, heute, profile.sourcePriority),
       // Ueber das Fenster der Kriterien und drei Tage danach (Kriterium 3: "ohne
-      // Krankheitswarnung danach"); der Waechter liest daraus nur die letzten Tage.
+      // Krankheitswarnung danach").
       getHealthMetrics(userId, GESUNDHEIT_TAGE).catch(() => []),
+      // Fuer den Waechter: ist heute noch etwas offen?
+      ladeKrankheitsLage(userId, heute).catch(() => null),
     ]);
     const lage: FundamentLage = fundamentLage({
       eintrag: profile.fundament ?? null,
@@ -130,6 +133,7 @@ export async function pflegeFundament(
           art: "wiedereinstieg",
           pauseWochen: aktion.pauseWochen,
           lockerBisText: heute <= lockerBis ? datumLang(lockerBis) : undefined,
+          ende: { bedingung: endeBedingung("wiedereinstieg", a.profile.sport), pruefungText: datumLang(naechstePruefung(eintrag, heute)) },
         }),
       });
     } else if (aktion?.art === "beenden" && lage.eintrag) {
@@ -172,10 +176,11 @@ export async function pflegeFundament(
             fensterTage: WAECHTER_WOCHEN * 7,
             hauptSport: profile.sport,
             ersteEinheit: reizDaten.ersteEinheit,
+            ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
           })
         : null,
-      krank: krankheitAus(gesundheit, heute).lage !== "keine",
-      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
+      krank: krankheit != null && krankheit.zustand !== "frei",
+      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute, profile.fundament?.ohnePauseBis ?? null).lage !== "keiner",
       belastungsWarnung: a.belastungsWarnung,
       verlaengert: lage.verlaengertBis != null,
     });
@@ -185,14 +190,15 @@ export async function pflegeFundament(
         text: fundamentMeldung("fundament-waechter", { art: lage.eintrag?.art ?? "wiedereinstieg", phaseLaeuft: lage.laeuft && lage.eintrag != null }),
       });
       if (r.status !== "schon-gesendet") protokoll.push(`Waechter gemeldet (${r.status})`);
-    } else if ((waechter.letzterReiz || lage.verlaengertBis != null) && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
-      // Ein Reiz ist wieder da, oder Coach und Athlet haben die Phase begruendet
-      // verlaengert (eine bewusste Abmachung): dieser Anlass ist vorbei, /plan zeigt ihn
+    } else if ((waechter.letzterReiz || lage.verlaengertBis != null || waechter.ausLuecke) && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
+      // Ein Reiz ist wieder da, Coach und Athlet haben die Phase begruendet verlaengert
+      // (eine bewusste Abmachung), oder die Zeit ohne Reiz war nur eine Luecke in der
+      // Aufzeichnung: dieser Anlass ist vorbei, /plan zeigt ihn
       // nicht weiter, und ein spaeterer darf neu melden. Bei Krankheit, Pause oder
       // Belastung bleibt er stehen: der Satz stimmt weiter, und eine Freigabe schickte
       // ihn nach ein paar Tagen ein zweites Mal.
       await releaseNotification(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey);
-      protokoll.push(`Waechter zurueckgesetzt (${waechter.letzterReiz ? "wieder ein Reiz" : "begruendet verlaengert"})`);
+      protokoll.push(`Waechter zurueckgesetzt (${waechter.letzterReiz ? "wieder ein Reiz" : waechter.ausLuecke ? "Luecke in der Aufzeichnung" : "begruendet verlaengert"})`);
     }
 
     ergebnis.text = protokoll.length > 0 ? protokoll.join("; ") : null;

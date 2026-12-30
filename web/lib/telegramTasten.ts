@@ -19,6 +19,10 @@
 //   m:<datum>:<ziffern> die Morgen-Karte: bisher gewaehlte Items, die letzte
 //                      Ziffer ist der Tipp (m:2026-09-26:23 = Muedigkeit 2,
 //                      jetzt Muskelkater 3) — der Fortschritt steht im Knopf
+//   n:<datum>:<0..3>:<1..5> die Antwort auf die Rueckfrage zu EINER Angabe der
+//                      Karte, die nicht zum Rest passt (R-130, seit 25.12.) —
+//                      ein eigenes Muster, damit ein doppelter Tipp auf den
+//                      letzten Schritt nicht als Bestaetigung zaehlt
 //   pdf:<art>:<start>  die Einkaufsliste oder der Essensplan als PDF
 //                      (pdf:einkaufsliste:2026-09-28, 28 Byte) — seit 28.09.
 //   bf:<j|n>:<uuid>    der Inhaber gibt eine Bewertung fuer die Website frei
@@ -31,12 +35,13 @@
 //                      aktivieren, n = abbrechen. Kein Zustand im Knopf — was
 //                      gilt, rechnet der Tipp aus dem Abo des Chats.
 //   x                  schon gewaehlt — tut nichts
-import { leseMarker, markerAlsText, videoZeilen, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
+import { leseMarker, markerAlsText, quellenZeilen, videoZeilen, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
 import { sucheAdresse, videoAdresse } from "./uebungVideos";
-import { ohneDokumentVerweise } from "./internesWissen";
+import { fuerAthleten } from "./ausgabeFilter";
 import { istIsoTag, istPdfArt, pdfKnopfText, type PdfArt } from "./essplanDatei";
 import { istRpe, RPE_HINWEIS } from "./rpeSkala";
-import { MORGEN_KARTE, morgenZusammenfassung, type MorgenStand } from "./morgenCheck";
+import { MORGEN_KARTE, morgenZusammenfassung, type MorgenKartenSchluessel, type MorgenStand } from "./morgenCheck";
+import { morgenNachfrage } from "./morgenPruefung";
 
 export type Taste = { text: string; callback_data?: string; url?: string };
 export type Tastatur = { inline_keyboard: Taste[][] };
@@ -141,10 +146,10 @@ const mitZusatz = (text: string, zusatz: string[]) => (zusatz.length > 0 ? `${te
 /** Was an Telegram geht: Text, Knoepfe und der Rueckfall ohne Knoepfe. */
 export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
   // Jede Telegram-Nachricht laeuft hier durch (lib/telegram.ts sendMessage) —
-  // deshalb auch der Filter gegen Verweise auf die internen Grundlagen
-  // (lib/internesWissen.ts): ein verschickter Verweis laesst sich nicht
-  // zuruecknehmen.
-  const gelesen = leseMarker(ohneDokumentVerweise(roh));
+  // deshalb auch der Filter gegen Verweise auf die internen Grundlagen und
+  // gegen Namen aus dem Code (lib/ausgabeFilter.ts): was verschickt ist,
+  // laesst sich nicht zuruecknehmen.
+  const gelesen = leseMarker(fuerAthleten(roh));
   // Die Morgen-Karte kommt als eigene Nachricht — ihre Frage gehoert nicht
   // noch einmal ausgeschrieben unter den Text. Ebenso die Dateien, die der
   // Athlet verlangt hat: sie kommen selbst, ein Verweis darauf waere doppelt.
@@ -152,11 +157,12 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
   // Die Videos stehen als Link IM Text, mit oder ohne Knoepfe: Telegram zeigt
   // zum Link eine Vorschau, in der das Video spielt. Deshalb fehlen sie in `m`
   // — sonst stuenden sie im Rueckfall ohne Knoepfe ein zweites Mal da. Die
-  // YouTube-Suche bleibt in `m`: sie wird ein Knopf (baueTastatur).
-  const videos = videoZeilen({ videos: gelesen.videos, videoSuchen: [] });
+  // YouTube-Suche bleibt in `m`: sie wird ein Knopf (baueTastatur). Ebenso die
+  // Quelle der Messwerte: sie gehoert zum Text, nicht zu den Antworten.
+  const imText = [...videoZeilen({ videos: gelesen.videos, videoSuchen: [] }), ...quellenZeilen(gelesen)];
   const vorschau = gelesen.videos[0] ? videoAdresse(gelesen.videos[0].id) : null;
-  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf), videos: [] };
-  const text = mitZusatz(m.text, videos);
+  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf), videos: [], quelle: null };
+  const text = mitZusatz(m.text, imText);
   const morgenDatum = gelesen.morgenCheck;
   const ausgeschrieben = markerAlsText(m, appUrl);
   const tastatur = baueTastatur(m, appUrl);
@@ -201,9 +207,24 @@ export function morgenTasten(datum: string, werte: number[]): Tastatur {
   };
 }
 
-/** Nach dem vierten Tipp. */
-export function morgenFertig(werte: number[]): string {
-  return `✓ Notiert: ${morgenZusammenfassung(alsStand(werte))}`;
+/** Der Haken am Ende: nach dem vierten Tipp und nach einer Rueckfrage. */
+export function morgenNotiert(stand: MorgenStand): string {
+  return `✓ Notiert: ${morgenZusammenfassung(stand)}`;
+}
+
+/** Eine Zahl passt nicht zum Rest (R-130): die Rueckfrage mit der Skala dieser Angabe. */
+export function nachfrageText(feld: MorgenKartenSchluessel): string {
+  return `${morgenNachfrage(feld)}\n${MORGEN_KARTE.find((k) => k.schluessel === feld)?.skala ?? ""}`.trim();
+}
+
+/** Die Kennungen der fuenf Antworten darauf — dieselben in Telegram und WhatsApp. */
+export function nachfrageKennungen(datum: string, feld: MorgenKartenSchluessel): string[] {
+  const i = MORGEN_KARTE.findIndex((k) => k.schluessel === feld);
+  return Array.from({ length: 5 }, (_, n) => `n:${datum}:${i}:${n + 1}`);
+}
+
+export function nachfrageTasten(datum: string, feld: MorgenKartenSchluessel): Tastatur {
+  return { inline_keyboard: [nachfrageKennungen(datum, feld).map((id, n) => ({ text: String(n + 1), callback_data: id }))] };
 }
 
 // ── BEIM TIPP ──────────────────────────────────────────────────────────────
@@ -213,9 +234,11 @@ export type TastenDaten =
   | { art: "rpe"; activityId: string; wert: number }
   /** `werte`: alle bisher gewaehlten Items samt dem jetzigen Tipp (der letzte). */
   | { art: "morgen"; datum: string; werte: number[] }
+  /** Seine Antwort auf die Rueckfrage zu einer Angabe der Morgen-Karte. */
+  | { art: "morgenAntwort"; datum: string; feld: MorgenKartenSchluessel; wert: number }
   | { art: "pdf"; datei: PdfArt; start: string }
-  /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admins (marketingKnopf in lib/marketing/telegramBotAblauf.ts prueft, fuer beide Bots). */
-  | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
+  /** Alte Freigabe des Marketing-Teams (bis 28.12.2026) — bewirkt nichts mehr, beide Bots sagen das (ALTE_FREIGABE in lib/marketing/telegramBotAblauf.ts). */
+  | { art: "marketing" }
   /** Freigabe einer Bewertung fuer die Website — nur fuer Admins (entscheideBewertung in lib/bewertungFreigabe.ts, beide Bots). */
   | { art: "bewertung"; entscheid: "ja" | "nein"; bewertungId: string }
   /** Ein Instagram-Beitrag fuer die Website — nur fuer Admins (entscheideInstagram in lib/instagramFreigabe.ts, beide Bots). */
@@ -234,10 +257,11 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (rpe && istRpe(Number(rpe[2]))) return { art: "rpe", activityId: rpe[1], wert: Number(rpe[2]) };
   const morgen = /^m:(\d{4}-\d{2}-\d{2}):([1-5]{1,4})$/.exec(daten);
   if (morgen) return { art: "morgen", datum: morgen[1], werte: [...morgen[2]].map(Number) };
+  const nochmal = /^n:(\d{4}-\d{2}-\d{2}):([0-3]):([1-5])$/.exec(daten);
+  if (nochmal) return { art: "morgenAntwort", datum: nochmal[1], feld: MORGEN_KARTE[Number(nochmal[2])].schluessel, wert: Number(nochmal[3]) };
   const pdf = /^pdf:([a-z]{1,20}):(\d{4}-\d{2}-\d{2})$/.exec(daten);
   if (pdf && istPdfArt(pdf[1]) && istIsoTag(pdf[2])) return { art: "pdf", datei: pdf[1], start: pdf[2] };
-  const mk = /^mk:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
-  if (mk) return { art: "marketing", entscheid: mk[1] === "j" ? "ja" : "nein", aktionId: mk[2] };
+  if (/^mk:[jn]:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(daten)) return { art: "marketing" };
   const bf = /^bf:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
   if (bf) return { art: "bewertung", entscheid: bf[1] === "j" ? "ja" : "nein", bewertungId: bf[2] };
   const ig = /^ig:([jnw]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);

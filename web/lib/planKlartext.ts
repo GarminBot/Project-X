@@ -16,8 +16,10 @@ import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
 import { dauerText } from "@/lib/zeitformat";
+import { zaehltZumUmfang } from "@/lib/pistentag";
 import { sportFamilie, watchSportHinweis } from "@/lib/sportFamilie";
 import { profilOhneStruktur, type ProfilAbschnitt } from "@/lib/intensitaetsProfil";
+import { ausGarminDaten, quellenDerEinheiten, type EinheitMitQuelle } from "@/lib/garminNennung";
 
 export const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const WOCHENTAG_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
@@ -52,6 +54,7 @@ export function tagMitDatum(iso: string): string {
 export { dauerText as dauerKurz };
 
 import { zielHinweise } from "./uhr/abbildung";
+import { koppelSportarten } from "./uhr/koppel";
 import { FIT, GARMIN } from "./uhr/faehigkeiten";
 
 // ── DAS WOCHENBAND ─────────────────────────────────────────────────────────
@@ -117,6 +120,8 @@ export type BandEinheit = {
    * Dashboards (lib/tagesachse.ts).
    */
   wettkampf: PlantagWettkampf | null;
+  /** Nur an der Rennzeile: Start und Beginn des Aufwaermens (lib/plan.ts, PlanSichtTag). */
+  rennzeiten: PlanSichtTag["rennzeiten"] | null;
   /**
    * Gemeinsame Termine, die DIESE Einheit traegt (Verabredung, Clublauf) —
    * dieselbe Regel wie beim Wettkampf: die erzwungene oder vom Coach geplante
@@ -202,6 +207,14 @@ export type BandWoche = {
    * die Eingaben dafuer.
    */
   stand: { trainiertMin: number; geplantMin: number } | null;
+  /**
+   * Garmin als Quelle der Aufzeichnungen dieser Woche (lib/garminNennung.ts) —
+   * im Kopf der Woche, weil der Stand und die Karten der vergangenen Tage
+   * daraus kommen. Nur in der laufenden Woche.
+   */
+  nennung: string | null;
+  /** Was die Woche zum Ziel beitraegt (lib/wochenbeitrag.ts), in einer Zeile. null = nichts zu sagen. */
+  beitrag: string | null;
 };
 
 export type Wochenband = {
@@ -241,6 +254,7 @@ function bandEinheit(
     outcome: p.outcome ?? null,
     outcomeNote: p.outcomeNote ?? null,
     wettkampf,
+    rennzeiten: p.rennzeiten ?? null,
     gemeinsam,
     id: p.id,
     titel: p.title,
@@ -254,7 +268,7 @@ function bandEinheit(
     watchStatus: p.watchStatus ?? null,
     watchPushError: p.watchPushError ?? null,
     uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
-    uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
+    uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null, koppelSportarten(p.title, p.detail) != null).join(" ") || null : null,
     uhrStrukturHinweis: p.uhrStrukturHinweis ?? null,
     aufbau: p.aufbau ?? null,
     ziele,
@@ -309,8 +323,10 @@ export function baueWochenband(input: {
    * (je reale Einheit eine Zeile, lib/analyticsShaping.ts) und die vergangenen
    * Planzeilen. Fehlt eines, steht kein Stand da.
    */
-  aufzeichnungen?: { date: string; durationMin: number }[];
+  aufzeichnungen?: ({ date: string; type: string; title: string | null | undefined; durationMin: number } & EinheitMitQuelle)[];
   vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null; watchSport?: string | null }[];
+  /** Die Zeile zum Beitrag je Woche; der Aufrufer rechnet sie mit den Ausnahmen der Woche. */
+  beitrag?: (montag: string) => string | null;
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
   for (const t of input.tage) {
@@ -390,11 +406,13 @@ export function baueWochenband(input: {
           irgendeine = true;
           if (!x.grob) alleGrob = false;
           if (x.herkunft !== "standard") alleStandard = false;
-          einheiten++;
+          // Ein Skitag steht an seinem Tag, aber nicht in den Stunden der Woche (R-156).
+          const zaehlt = zaehltZumUmfang({ title: x.titel });
+          if (zaehlt) einheiten++;
           if (x.dauerMin != null && x.dauerMin > 0) {
-            minuten += x.dauerMin;
+            if (zaehlt) minuten += x.dauerMin;
             if (x.dauerMin > maxMin) maxMin = x.dauerMin;
-          } else ohneDauer++;
+          } else if (zaehlt) ohneDauer++;
         }
       }
       tage.push({
@@ -425,6 +443,7 @@ export function baueWochenband(input: {
       });
     }
     const { kw } = kalenderwoche(mo);
+    const laufend = mo <= input.heute && input.heute <= shiftIsoDate(mo, 6);
     wochen.push({
       montag: mo,
       sonntag: shiftIsoDate(mo, 6),
@@ -437,7 +456,10 @@ export function baueWochenband(input: {
       geplanteTage,
       grob: irgendeine && alleGrob,
       standard: irgendeine && alleStandard,
-      stand: mo <= input.heute && input.heute <= shiftIsoDate(mo, 6) ? wochenStand(mo, input, minuten) : null,
+      stand: laufend ? wochenStand(mo, input, minuten) : null,
+      nennung: laufend ? ausGarminDaten(quellenDerEinheiten((input.aufzeichnungen ?? []).filter((a) => a.date >= mo && a.date <= input.heute))) : null,
+      // Gesaete Standard-Zeilen sind keine Planung: sie tragen nichts zu seinem Ziel bei.
+      beitrag: irgendeine && !alleStandard ? (input.beitrag?.(mo) ?? null) : null,
     });
   }
   return { wochen, maxMin, planEnde, budgetMin };
@@ -450,15 +472,15 @@ export function baueWochenband(input: {
  */
 function wochenStand(
   montag: string,
-  input: { heute: string; aufzeichnungen?: { date: string; durationMin: number }[]; vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null }[] },
+  input: { heute: string; aufzeichnungen?: { date: string; type: string; title: string | null | undefined; durationMin: number }[]; vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null }[] },
   abHeute: number,
 ): { trainiertMin: number; geplantMin: number } | null {
   if (!input.aufzeichnungen || !input.vergangen) return null;
   const trainiertMin = Math.round(
-    input.aufzeichnungen.filter((a) => a.date >= montag && a.date <= input.heute).reduce((s, a) => s + (a.durationMin > 0 ? a.durationMin : 0), 0),
+    input.aufzeichnungen.filter((a) => a.date >= montag && a.date <= input.heute && zaehltZumUmfang(a)).reduce((s, a) => s + (a.durationMin > 0 ? a.durationMin : 0), 0),
   );
   const vorher = input.vergangen
-    .filter((v) => v.date >= montag && v.date < input.heute && !istRuhe({ sessionTyp: v.sessionTyp ?? null, durationMin: v.durationMin, title: v.title }))
+    .filter((v) => v.date >= montag && v.date < input.heute && zaehltZumUmfang({ title: v.title }) && !istRuhe({ sessionTyp: v.sessionTyp ?? null, durationMin: v.durationMin, title: v.title }))
     .reduce((s, v) => s + (v.durationMin != null && v.durationMin > 0 ? v.durationMin : 0), 0);
   return { trainiertMin, geplantMin: vorher + abHeute };
 }

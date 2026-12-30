@@ -35,6 +35,8 @@ import {
   storniereNachricht,
   type GeplanteNachricht,
 } from "./repo";
+import { nurEineFrage } from "./engines/fragen";
+import { fragtNachZweiZahlen } from "./engines/gespraechsFaden";
 import { currentTimeIn, ortszeitZuDate, zeitzoneOderZurich } from "./time";
 import { beschreibeWiederholung, ersterTermin, leseWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 
@@ -188,8 +190,12 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
 
   // ── plan ────────────────────────────────────────────────────────────────
   if (!input.zeitpunkt) return "Fuer 'plan' brauche ich einen Zeitpunkt im Format YYYY-MM-DDTHH:MM (Ortszeit des Athleten).";
-  const text = (input.text ?? "").trim();
-  if (!text) return "Fuer 'plan' brauche ich den fertigen Nachrichtentext — er wird beim Senden nicht mehr geschrieben.";
+  const roh = (input.text ?? "").trim();
+  if (!roh) return "Fuer 'plan' brauche ich den fertigen Nachrichtentext — er wird beim Senden nicht mehr geschrieben.";
+  // Anstrengung und Beschwerde in einer Nachricht: eine Zahl als Antwort gehoert dann zu keinem sicher
+  // (R-140). Die Beschwerde bleibt, nach der Anstrengung fragt ohnehin die Rueckmeldung nach dem Training.
+  const text = fragtNachZweiZahlen(roh) ? nurEineFrage(roh) : roh;
+  const gekuerzt = text === roh ? "" : ` Gespeichert mit EINER Frage: «${text}» Nach der Anstrengung fragt die Rueckmeldung nach dem Training.`;
   if (text.length > 700) return "Der Text ist zu lang fuer eine Messenger-Nachricht (max. 700 Zeichen).";
 
   const tage = leseWiederholung(input.wiederholen);
@@ -305,11 +311,11 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
   if (wiederholung) {
     return (
       `Eingeplant: ${serieText({ sendAt: wann, wiederholung }, zone)}, zuerst ${formatiereOrtszeit(wann, zone)} (${jetztText}).` +
-      ` Sie kommt, bis sie mit 'storno' beendet wird — sag ihm, wann sie kommt, und dass er sie jederzeit abbestellen kann.`
+      ` Sie kommt, bis sie mit 'storno' beendet wird — sag ihm, wann sie kommt, und dass er sie jederzeit abbestellen kann.${gekuerzt}`
     );
   }
   return (
     `Eingeplant fuer ${formatiereOrtszeit(wann, zone)} (${jetztText}).` +
-    ` Sag ihm, wann er die Nachricht bekommt — und dass er sie jederzeit abbestellen kann.`
+    ` Sag ihm, wann er die Nachricht bekommt — und dass er sie jederzeit abbestellen kann.${gekuerzt}`
   );
 }

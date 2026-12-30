@@ -1,17 +1,16 @@
-// Welcher Telegram-Bot fuer die Marketing-Zentrale spricht — an EINER Stelle.
+// Welcher Telegram-Bot dem Betreiber Freigaben schickt — an EINER Stelle.
 //
-// Ist MARKETING_TELEGRAM_BOT_TOKEN gesetzt, geht ALLES Marketing-Telegram
-// (Freigaben, Bilder vor der Freigabe, Umschreiben nach der Entscheidung,
-// „ausgeführt/fehlgeschlagen“, Bericht und Notbremse) ueber diesen eigenen
-// Bot — der Inhaber will das nicht im Chat seines Coachs lesen. Fehlt er,
-// laeuft alles wie vorher ueber den Bot des Coachs.
+// Ist MARKETING_TELEGRAM_BOT_TOKEN gesetzt, gehen neue Bewertungen und
+// markierte Instagram-Beitraege (lib/marketing/freigabeTelegram.ts) ueber
+// diesen eigenen Bot — der Inhaber will das nicht im Chat seines Coachs lesen.
+// Fehlt er, laeuft alles ueber den Bot des Coachs.
 //
 // Bewusst OHNE Laufzeit-Importe (nur node:crypto und ein Typ): die Datei
 // lesen freigabeTelegram.ts, die Webhook-Route und die Einstellungsseite,
 // und keiner davon soll ueber sie die Coach-Logik nachladen.
 //
 // Was hier NICHT steht: mit welchem Bot eine schon gesendete Nachricht
-// umgeschrieben wird. Das sagt der Vermerk an der Aktion (telegram.bot),
+// umgeschrieben wird. Das sagt der Vermerk an der Bewertung oder am Beitrag,
 // nicht die Umgebung von heute — eine Nachricht kann nur der Bot bearbeiten,
 // der sie geschickt hat (freigabeTelegram.ts senderBot).
 
@@ -46,7 +45,7 @@ export function marketingSchluesselIstCoach(): boolean {
 
 /** Was „verbinden“, „Testnachricht“ und die Karte sagen, wenn beide Variablen denselben Bot meinen. Enthaelt keinen Wert. */
 export const GLEICHER_SCHLUESSEL =
-  "In MARKETING_TELEGRAM_BOT_TOKEN steht der Schlüssel des Coach-Bots (TELEGRAM_BOT_TOKEN). Trag in Vercel den Schlüssel des neuen Bots ein und stell neu bereit — bis dahin läuft das Marketing über den Coach-Bot.";
+  "In MARKETING_TELEGRAM_BOT_TOKEN steht der Schlüssel des Coach-Bots (TELEGRAM_BOT_TOKEN). Trag in Vercel den Schlüssel des neuen Bots ein und stell neu bereit — bis dahin kommen die Freigaben über den Coach-Bot.";
 
 /**
  * Der Bot fuer neue Marketing-Nachrichten.

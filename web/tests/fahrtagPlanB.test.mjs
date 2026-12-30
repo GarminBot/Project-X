@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   FAHRTAG_FRAGE_KIND,
+  FAHRTAG_FRAGE_RUECKBLICK,
   MX_PLAN_B_AUFTRAG,
   fahrtagFrageText,
   fahrtagFuerFrage,
@@ -67,6 +68,53 @@ test("Die Frage zwei Tage vorher: der richtige Tag, der Plan B im Text, zwei Kno
   assert.match(t, /\[\[antworten: Klappt\|Klappt nicht\]\]$/);
   assert.match(fahrtagFrageText(zeilen[1]), /lege ich den Reiz frühzeitig aufs Rad oder aufs Ergometer\./);
   assert.equal(FAHRTAG_FRAGE_KIND, "fahrtag-frage");
+});
+
+test("Ein Block, eine Frage: nur vor dem ersten Tag, die weiteren stehen im Text", () => {
+  // Mo, Di, Do, Fr — hoechstens ein Tag dazwischen.
+  const lager = ["2026-11-23", "2026-11-24", "2026-11-26", "2026-11-27"].map((d) => fahrtag(d));
+  const erste = fahrtagFuerFrage(lager, "2026-11-21");
+  assert.equal(erste.date, "2026-11-23");
+  assert.deepEqual(erste.weitere, ["2026-11-24", "2026-11-26", "2026-11-27"]);
+  for (const heute of ["2026-11-22", "2026-11-24", "2026-11-25"]) assert.equal(fahrtagFuerFrage(lager, heute), null, `am ${heute} kommt keine zweite Frage`);
+  const t = fahrtagFrageText(erste);
+  assert.match(t, /^Am Mo 23\.11\. steht ein Fahrtag im Plan \(«MX Training \(Strecke\)»\), danach noch Di 24\.11\., Do 26\.11\. und Fr 27\.11\. Klappt es am ersten Tag mit Strecke, Wetter, Motorrad und Transport\?/);
+  assert.match(t, /Vor den weiteren Tagen frage ich nicht noch einmal: Fällt einer davon aus, schreib es mir kurz\.\n\n\[\[fahrtag-frage: 2026-11-23\]\]/);
+  const wochenende = fahrtagFrageText(fahrtagFuerFrage([fahrtag("2026-11-28"), fahrtag("2026-11-29")], "2026-11-26"));
+  assert.match(wochenende, /, danach noch So 29\.11\. Klappt es am ersten Tag/);
+  assert.match(wochenende, /Vor dem zweiten Tag frage ich nicht noch einmal: Fällt er aus, schreib es mir kurz\./);
+  assert.doesNotMatch(fahrtagFrageText(fahrtagFuerFrage([fahrtag("2026-11-28")], "2026-11-26")), /weiteren|zweiten|ersten Tag|danach/, "ein einzelner Fahrtag wie bisher");
+});
+
+test("Zwei Tage ohne Fahrtag dazwischen: ein neuer Block, eine neue Frage", () => {
+  const z = [fahrtag("2026-11-24"), fahrtag("2026-11-27")];
+  assert.equal(fahrtagFuerFrage(z, "2026-11-25").date, "2026-11-27");
+  assert.deepEqual(fahrtagFuerFrage(z, "2026-11-22").weitere, [], "der naechste Block steht nicht im Text");
+});
+
+test("Faellt der erste Tag aus oder sagt er ihn ab, beginnt der Block mit dem naechsten", () => {
+  const erster = fahrtag("2026-11-23");
+  const zweiter = fahrtag("2026-11-24");
+  assert.equal(fahrtagFuerFrage([erster, zweiter], "2026-11-22"), null);
+  assert.equal(fahrtagFuerFrage([{ ...erster, outcome: "ausgefallen" }, zweiter], "2026-11-22").date, "2026-11-24");
+  assert.equal(fahrtagFuerFrage([erster, zweiter], "2026-11-22", ["2026-11-23"]).date, "2026-11-24", "die Zeile steht noch, der Neuaufbau kommt erst");
+  assert.equal(fahrtagFuerFrage([erster, zweiter], "2026-11-21", ["2026-11-23"]), null, "nach einem abgesagten Tag fragt niemand");
+  assert.deepEqual(fahrtagFuerFrage([erster, zweiter, fahrtag("2026-11-25")], "2026-11-21", ["2026-11-24"]).weitere, ["2026-11-25"], "ein abgesagter steht nicht unter den weiteren");
+});
+
+test("Wer durchgehend faehrt, wird einmal je Kalenderwoche gefragt, sonst nie mehr", () => {
+  // Di, Do, Sa, So: nie zwei Tage Pause. Der 24.11.2026 ist ein Dienstag.
+  const tage = [];
+  for (let w = 0; w < 4; w++) for (const t of [0, 2, 4, 5]) tage.push(new Date(Date.UTC(2026, 10, 24 + w * 7 + t)).toISOString().slice(0, 10));
+  const gefragt = [];
+  for (let i = 0; i < 28; i++) {
+    const heute = new Date(Date.UTC(2026, 10, 22 + i)).toISOString().slice(0, 10);
+    // Wie in der Pflege: nur so weit zurueck, wie sie liest.
+    const ab = new Date(Date.parse(heute) - FAHRTAG_FRAGE_RUECKBLICK * 86_400_000).toISOString().slice(0, 10);
+    const f = fahrtagFuerFrage(tage.filter((d) => d >= ab).map((d) => fahrtag(d)), heute);
+    if (f) gefragt.push(f.date);
+  }
+  assert.deepEqual(gefragt, ["2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15"], "jeden Dienstag, und nur dann");
 });
 
 test("Verdrahtung: Auftrag im Neuaufbau, Befund in der Pruefung, Frage im Planlauf", () => {

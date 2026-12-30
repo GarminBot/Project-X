@@ -21,7 +21,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
   throw new Error("Dieser Test legt ein Konto an — nur gegen eine lokale Datenbank.");
 }
 
-const { listeAusEingabe } = await import("../lib/werkzeugListe.ts");
+const { leereListe, listeAusEingabe, nurProbe } = await import("../lib/werkzeugListe.ts");
 const { begrenzeProaktivePlanAenderung } = await import("../lib/massnahmeHorizont.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, plannedWorkouts } = await import("../db/schema.ts");
@@ -59,6 +59,13 @@ test("listeAusEingabe: eine Liste bleibt, ein Objekt wird eine Liste, der Rest f
   for (const leer of [undefined, null, 3, true, "verschieb den Lauf", ""]) {
     assert.deepEqual(listeAusEingabe(leer), [], JSON.stringify(leer));
   }
+});
+
+test("Eine leere Liste ist eine Frage, eine unlesbare nicht: nur die leere rechnet, ohne zu schreiben (29.12.2026)", () => {
+  for (const leer of [[], "[]", " [ ] "]) assert.deepEqual([leereListe(leer), nurProbe({ operations: leer })], [true, true], JSON.stringify(leer));
+  for (const nicht of [undefined, null, "", "verschieb den Lauf", ["x"], [{ action: "clear", date: MORGEN }], {}, 3]) assert.deepEqual([leereListe(nicht), nurProbe({ operations: nicht })], [false, false], JSON.stringify(nicht));
+  assert.equal(nurProbe({ operations: [{ action: "clear", date: MORGEN }], nurPruefen: true }), true);
+  assert.equal(nurProbe(null), false);
 });
 
 test("Plan-Werkzeug: eine einzelne Operation als Objekt wird ausgefuehrt, statt zu werfen", async () => {

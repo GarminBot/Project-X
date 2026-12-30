@@ -6,7 +6,7 @@
 // juengste Frage ist (danach gehoert die Antwort zum Coach, lib/engines/quickReply.ts fragtNach)
 // und nur fuer einen Fahrtag, der noch kommt. Gespeichert wird in der Struktur
 // (lib/verfuegbarkeit.ts); eine Absage legt den Fahrtag um: ein fester MX-Termin faellt an dem
-// Datum aus, und der Plan wird neu gebaut. Jede andere Antwort («klappt leider nur am Morgen»)
+// Datum aus, und seine Woche wird umgeplant. Jede andere Antwort («klappt leider nur am Morgen»)
 // geht an den Coach, der sie mit update_athlete_settings (fahrtagVerfuegbarkeit) festhaelt.
 
 import { addCoachMessage, getAthleteProfile, getCoachMessages, updateAthleteProfile } from "./repo";
@@ -77,8 +77,10 @@ export async function beantworteFahrtagFrage(userId: string, eingang: string, je
   // Anstoss, holt ihn die Planpflege nach (planRefreshNeed, verfuegbarkeitGeaendertAm).
   if (!moeglich || vorher?.moeglich === false) {
     try {
-      const { deferPlanRegeneration } = await import("./plan");
-      deferPlanRegeneration(userId, moeglich ? "Fahrtag doch möglich" : "Fahrtag abgesagt");
+      const { deferPlanRegeneration, deferUmplanung } = await import("./plan");
+      // Eine Absage betrifft ihre Woche. Eine zurueckgenommene laesst keine Spur, an der die Umplanung sie faende.
+      if (moeglich) deferPlanRegeneration(userId, "Fahrtag doch möglich");
+      else deferUmplanung(userId, "Fahrtag abgesagt");
     } catch (err) {
       console.error(`Fahrtag-Antwort ${userId}: Neuaufbau nicht angestossen — die Planpflege holt ihn nach:`, err);
     }

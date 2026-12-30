@@ -1,19 +1,19 @@
 // Die Rad-Bestwerte (lib/leistungskurve.ts) aus dem Planlauf (app/api/cron/plan-review): je Lauf
 // und Konto hoechstens zwei Fahrten mit Leistung der letzten 90 Tage, deren Kurve noch fehlt. Der
 // Watt-Verlauf kommt von dort, wo die Fahrt herkommt: Garmin (details, verdichtet auf
-// GARMIN_PUNKTE), Strava (Streams, nur mit Leistungsmesser, `device_watts`), Apple Health und
-// Health Connect aus der Datenbank (activities.workout_series). Der Verlauf wird nicht gespeichert,
-// nur die Bestwerte (siehe lib/einheitVerlauf.ts, warum). Eine Strava-Fahrt, die eine Kopie einer
-// Fahrt aus einer anderen Quelle ist (gleicher Tag, aehnliche Dauer), holt sie nicht.
+// GARMIN_PUNKTE), Apple Health und Health Connect aus der Datenbank (activities.workout_series).
+// Der Verlauf wird nicht gespeichert, nur die Bestwerte (siehe lib/einheitVerlauf.ts, warum).
+// Strava-Fahrten zaehlen nicht (lib/stravaGrenze.ts).
 //
 // Ohne brauchbaren Verlauf steht eine leere Kurve da: die Fahrt gilt als geholt und kostet keinen
 // Abruf mehr. Scheitert der Abruf, bleibt sie offen fuer den naechsten Lauf. Ohne Modell, wirft nie.
 
 import type { Leistungskurve, WorkoutVerlauf } from "@/db/schema";
-import { getBildDetails, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
+import { istOffiziell } from "./garminWeg";
+import { getBildDetails, getConnectionOhneToken, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
 import { classifySport } from "./trainingLoad";
 import { BESTWERTE_TAGE, leistungskurveAus } from "./leistungskurve";
-import { verlaufAusApple, verlaufAusGarmin, verlaufAusStrava, type Verlauf } from "./einheitVerlauf";
+import { verlaufAusApple, verlaufAusGarmin, type Verlauf } from "./einheitVerlauf";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export const KURVEN_JE_LAUF = 2;
@@ -23,37 +23,17 @@ const ABRUF_FRIST_MS = 8000;
 
 type Einheit = Awaited<ReturnType<typeof getEinheitenMitLeistung>>[number];
 
-/** Wie weit die Dauer einer Strava-Kopie abweichen darf: Strava zaehlt die Bewegungszeit. */
-export const KOPIE_DAUER_ANTEIL = 0.25;
-
 export function quelleDerKurve(source: string): Leistungskurve["quelle"] | null {
   if (source === "Garmin") return "garmin";
-  if (source === "Strava") return "strava";
   if (source === "Apple Health" || source === "Health Connect") return "apple";
   return null;
 }
 
-/**
- * Ist diese Strava-Fahrt die Kopie einer Fahrt aus einer anderen Quelle (Garmin laedt zu Strava
- * hoch)? Gleicher Tag und aehnliche Dauer. Am 17.11.2026 waren 105 der 190 offenen Fahrten
- * solche Kopien: jede haette Stravas Kontingent fuer die ganze App belastet, fuer dieselben Werte.
- */
-function istStravaKopie(e: Einheit, andere: readonly Einheit[]): boolean {
-  const d = e.durationMin ?? 0;
-  return andere.some((o) => {
-    const od = o.durationMin ?? 0;
-    return o.date === e.date && d > 0 && od > 0 && Math.abs(d - od) <= KOPIE_DAUER_ANTEIL * Math.max(d, od);
-  });
-}
-
-/** Welche Einheiten die Pflege holt: Fahrten mit Leistungsmesser ohne Kurve, Garmin und Apple vor Strava, keine Strava-Kopie. */
+/** Welche Einheiten die Pflege holt: Fahrten mit Leistung, deren Kurve noch fehlt, die neueste zuerst. */
 export function kandidatenFuerKurve(einheiten: readonly Einheit[]): Einheit[] {
-  const fahrten = einheiten.filter((e) => classifySport(e.type) === "ride" && quelleDerKurve(e.source) != null);
-  const nichtStrava = fahrten.filter((e) => e.source !== "Strava");
-  return fahrten
-    .filter((e) => !e.hatKurve && (e.source !== "Strava" || (e.deviceWatts === true && !istStravaKopie(e, nichtStrava))))
-    // Dieselbe Fahrt kommt oft aus zwei Quellen, und Strava zaehlt gegen das Kontingent der ganzen App.
-    .sort((a, b) => Number(a.source === "Strava") - Number(b.source === "Strava") || b.date.localeCompare(a.date));
+  return einheiten
+    .filter((e) => !e.hatKurve && classifySport(e.type) === "ride" && quelleDerKurve(e.source) != null)
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 function mitFrist<T>(versprechen: Promise<T>): Promise<T | undefined> {
@@ -72,6 +52,9 @@ async function holeVerlauf(userId: string, e: Einheit): Promise<Verlauf | null |
       return verlaufAusApple(serie);
     }
     if (e.source === "Garmin") {
+      const serie: WorkoutVerlauf | null = (await getBildDetails(userId, [e.id])).get(e.id)?.workoutSeries ?? null;
+      if (serie) return verlaufAusApple(serie);
+      if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return null;
       const { garminAktivitaetsId } = await import("./garminActivityDetail");
       const id = garminAktivitaetsId(e.externalId);
       if (!id) return null;
@@ -80,14 +63,6 @@ async function holeVerlauf(userId: string, e: Einheit): Promise<Verlauf | null |
         garminRawGetAny(userId, `/activity-service/activity/${id}/details`, { maxChartSize: String(GARMIN_PUNKTE), maxPolylineSize: "0" }),
       );
       return antwort === undefined ? undefined : verlaufAusGarmin(antwort, (e.durationMin ?? 0) * 60);
-    }
-    if (e.source === "Strava") {
-      if (!e.externalId || !/^\d+$/.test(e.externalId)) return null;
-      const { frischesToken } = await import("./anbieterZugang");
-      const { stravaRawGet } = await import("./strava");
-      const token = await frischesToken(userId, "strava");
-      const antwort = await mitFrist(stravaRawGet<unknown>(`/activities/${e.externalId}/streams?keys=time,watts&key_by_type=true`, token, "Leistungskurve"));
-      return antwort === undefined ? undefined : verlaufAusStrava(antwort);
     }
     return null;
   } catch (err) {

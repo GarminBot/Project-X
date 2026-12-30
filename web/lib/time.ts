@@ -156,12 +156,31 @@ export function shiftIsoDate(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
+export function tageZwischenIso(von: string, bis: string): number {
+  const utc = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(bis) - utc(von)) / 86_400_000);
+}
+
 // Wochentag-Kürzel (Mo/Di/…) zu einem ISO-Datum. Ohne das landete in
 // planned_workouts.day bei fehlender Angabe das ganze ISO-Datum.
 const WOCHENTAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"] as const;
 export function weekdayShortZurich(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return WOCHENTAGE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+/** Wann etwas geschrieben wurde, in seiner Ortszeit: «heute 07:40», «gestern 21:20», «Mo 21.12. 08:00». */
+export function wannText(am: Date, jetzt: Date, tz: string | null | undefined): string {
+  const heute = zonenTeile(jetzt, tz).iso;
+  const t = zonenTeile(am, tz);
+  const uhr = `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
+  if (t.iso === heute) return `heute ${uhr}`;
+  if (t.iso === shiftIsoDate(heute, -1)) return `gestern ${uhr}`;
+  return `${weekdayShortZurich(t.iso)} ${t.iso.slice(8, 10)}.${t.iso.slice(5, 7)}. ${uhr}`;
 }
 
 /**

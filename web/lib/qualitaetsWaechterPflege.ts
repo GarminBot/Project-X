@@ -6,14 +6,15 @@
 // Fundament-Waechter (lib/fundamentPflege.ts). Wirft nie.
 
 import type { AthleteProfile } from "./repo";
-import { getActivities, getHealthMetrics, releaseNotification, wurdeGesendet } from "./repo";
+import { getActivities, releaseNotification, wurdeGesendet } from "./repo";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
 import { datumLang } from "./freischaltung";
 import { fundamentSteuerungAus } from "./fundament";
-import { normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { waechterGemeldet } from "./fundamentWaechterStand";
+import { normalisiereBeschwerden, sperrtEinheiten } from "./beschwerden";
 import type { Level, Race } from "./framework";
-import { krankheitAus } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
 import { getFundamentEinhaltung } from "./plan";
 import {
   ausnahmenFuerWaechter,
@@ -52,10 +53,10 @@ export async function pflegeQualitaetsWaechter(
     if (!profile.setupCompletedAt) return null;
     const aktivitaeten = a.aktivitaeten ?? (await getActivities(userId, LAST_ZEILEN));
     const einheiten = mergeDuplicateActivities(aktivitaeten, profile.sourcePriority ?? undefined);
-    const [einhaltung, reizDaten, gesundheit] = await Promise.all([
+    const [einhaltung, reizDaten, krankheit] = await Promise.all([
       getFundamentEinhaltung(userId, aktivitaeten, heute),
       ladeReizDaten(userId, profile.performanceSettings, heute, profile.sourcePriority),
-      getHealthMetrics(userId, 14).catch(() => []),
+      ladeKrankheitsLage(userId, heute).catch(() => null),
     ]);
     const fundament = fundamentSteuerungAus({
       eintrag: profile.fundament ?? null,
@@ -73,6 +74,7 @@ export async function pflegeQualitaetsWaechter(
             fensterTage: QUALITAETS_WAECHTER_FENSTER,
             hauptSport: profile.sport,
             ersteEinheit: reizDaten.ersteEinheit,
+            ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
           })
         : null,
       heute,
@@ -85,9 +87,9 @@ export async function pflegeQualitaetsWaechter(
         heute,
         beschwerden: normalisiereBeschwerden(profile.beschwerden),
       }),
-      krank: krankheitAus(gesundheit, heute).lage !== "keine",
-      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
-      beschwerde: !sperreAus(normalisiereBeschwerden(profile.beschwerden), heute).leer,
+      krank: krankheit != null && krankheit.zustand !== "frei",
+      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute, profile.fundament?.ohnePauseBis ?? null).lage !== "keiner",
+      beschwerde: sperrtEinheiten(profile.beschwerden, heute),
       belastungsWarnung: a.belastungsWarnung,
       fundament: fundament.laeuft,
       level: profile.level,
@@ -96,16 +98,20 @@ export async function pflegeQualitaetsWaechter(
     });
 
     if (!w.aktiv) {
-      // Wieder ein Reiz: der Anlass ist vorbei, ein spaeterer darf neu melden. Bei Krankheit,
+      // Wieder ein Reiz (oder die Tage davor waren eine Luecke in der Aufzeichnung): der Anlass ist vorbei,
+      // ein spaeterer darf neu melden. Bei Krankheit,
       // Pause oder Belastung bleibt die Meldung stehen — sonst kaeme sie nach ein paar Tagen doppelt.
       const wiederReiz = w.schweigtWeil == null && w.tageOhne != null && w.tageOhne <= QUALITAETS_WAECHTER_TAGE;
       if (wiederReiz && (await wurdeGesendet(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey))) {
         await releaseNotification(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey);
-        return "Qualitaets-Waechter zurueckgesetzt (wieder ein Reiz)";
+        return `Qualitaets-Waechter zurueckgesetzt (${w.letzterReiz ? "wieder ein Reiz" : "kein Anlass mehr"})`;
       }
       return null;
     }
     if (await wurdeGesendet(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey)) return null;
+    // «Seit ueber zwoelf Wochen kein Reiz» (R-86) sagt dasselbe schon. Der Planlauf prueft beide nacheinander,
+    // und am 28.12.2026 gingen sie in derselben Sekunde an dieselbe Person.
+    if (await waechterGemeldet(userId)) return null;
     // Ein fester Text von sich aus: nur tagsueber. Der Planlauf kommt um 04:30, 12:30 und
     // 20:30 (Winterzeit) — die Meldung kommt damit am Mittag, wie die Abklaerung bei Beschwerden.
     const minute = zonenTeile(Date.now(), "Europe/Zurich").minuten;

@@ -1,5 +1,7 @@
 # Auftrag: Marketing-Zentrale — ein Team aus KI-Agenten, das Sniixx vermarktet und sich selbst trägt
 
+**Abgelöst am 28.12.2026:** Das Team läuft nicht mehr in der App, Fynn führt es getrennt weiter. Was in der App geblieben ist, steht in REGELN.md („Das Marketing-Team läuft ausserhalb der App“), der letzte Stand mit allem ist Commit `0bc188a`. Der Text unten ist der Plan von damals.
+
 **Stand: 09.10.2026 — Plan, noch nichts gebaut.** Auftrag per `/goal`:
 *„eine plattform, ein "unternehmen" mit ki agenten welche das komplette marketing übernehmen. mit einem CMO, mit einem designer mit einem social media experten mit einem google seo experten mit einem google ads experten etc … es soll mehr geld generieren anhand von abgeschlossenen abos wie durch marketing ausgegeben wurde … mit einer so hoch wie es nur geht marge bzw ROAS … am schluss soll ich darüber … mein marketing für sniixx steuern und einrichten können und managen sollten ja eigentlich die ki agenten."*
 

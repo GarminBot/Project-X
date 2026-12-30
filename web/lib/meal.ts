@@ -15,18 +15,19 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { leseBudget } from "./budget";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { ladeBestaetigteWochen } from "./planProtokoll";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { ladePlanSicht } from "./plan";
-import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces, getRennserien,
   getLatestGarminSnapshot,
   getZyklusTage,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { todayIsoZurich, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
@@ -91,7 +92,7 @@ export async function analyzeMealPhoto(
   // ANTHROPIC_API_KEY-Check waere eine GLM-Wahl trotz vorhandenem
   // OPENROUTER_API_KEY im Demo-Modus gelandet.
 
-  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(userId),
     // 200/14 statt Default 20/7 — dieselbe Grösse wie bei den anderen
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
@@ -104,6 +105,8 @@ export async function analyzeMealPhoto(
     getZyklusTage(userId),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
+    ladeBestaetigteWochen(userId, todayIsoZurich()),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -140,10 +143,6 @@ export async function analyzeMealPhoto(
     fremdErlaubt: true,
   });
   if (!schluesselVorhanden(routing.model)) return MOCK_MEAL_ANALYSIS;
-  // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
-  // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
-  // eine Einstellung, die dieser Pfad gar nicht liest.
-  const cfg = await ladeEngineSettings();
 
   // UNTERGRENZE FUER max_tokens — heute nur noch ein Netz.
   //
@@ -195,7 +194,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, bestaetigteWochen, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
       },
     ],
   });

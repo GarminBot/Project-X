@@ -17,7 +17,12 @@ import { farbKlasse, type Farbe } from "./Rahmen";
 
 export type BalkenSegment = { name: string; wert: number; farbe: Farbe };
 export type BalkenGruppe = { label: string; kurz: string; segmente: BalkenSegment[] };
-export type BalkenAnsicht = { name: string; einheit: string; gruppen: BalkenGruppe[]; nachkomma?: number };
+/** `jeSportart`: ueber mehrere Sportarten steht keine Summe (Kilometer, R-153). Der Stapel zeigt die Anteile. */
+export type BalkenAnsicht = { name: string; einheit: string; gruppen: BalkenGruppe[]; nachkomma?: number; jeSportart?: boolean };
+
+/** Darf ueber dieser Gruppe eine Summe stehen? */
+export const mitSumme = (a: Pick<BalkenAnsicht, "jeSportart">, g: Pick<BalkenGruppe, "segmente">): boolean =>
+  !a.jeSportart || g.segmente.filter((s) => s.wert > 0).length < 2;
 
 function fmt(v: number, nachkomma = 1): string {
   return (Math.round(v * 10 ** nachkomma) / 10 ** nachkomma).toLocaleString("de-CH", { minimumFractionDigits: nachkomma, maximumFractionDigits: nachkomma });
@@ -41,7 +46,8 @@ export default function Wochenbalken({ ansichten, beschreibung, leer }: { ansich
   const detailText = (i: number) => {
     const g = a.gruppen[i];
     const teile = g.segmente.filter((s) => s.wert > 0).map((s) => `${s.name} ${fmt(s.wert, a.nachkomma)} ${a.einheit}`);
-    return `${g.label}: ${teile.length ? `${teile.join(" · ")} — zusammen ${fmt(summen[i], a.nachkomma)} ${a.einheit}` : "nichts aufgezeichnet"}`;
+    const zusammen = mitSumme(a, g) ? ` — zusammen ${fmt(summen[i], a.nachkomma)} ${a.einheit}` : "";
+    return `${g.label}: ${teile.length ? `${teile.join(" · ")}${zusammen}` : "nichts aufgezeichnet"}`;
   };
 
   return (
@@ -194,7 +200,7 @@ function Bild(p: {
               stapel += s.wert;
               return <rect key={s.name} x={x} y={y1} width={bw} height={Math.max(1, y0 - y1)} className={farbKlasse(s.farbe)} fill="currentColor" stroke="var(--surface)" strokeWidth={1} />;
             })}
-            {summen[i] > 0 && (gross || i === p.aktiv) ? (
+            {summen[i] > 0 && mitSumme(a, g) && (gross || i === p.aktiv) ? (
               <text x={xMitte(i)} y={y(summen[i]) - 4} textAnchor="middle" fontSize={schrift} fill="var(--muted)" fontFamily="var(--font-sans, system-ui, sans-serif)">
                 {fmt(summen[i], a.nachkomma)}
               </text>

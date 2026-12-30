@@ -180,13 +180,17 @@ test("die uebrigen Signale bleiben von der Regel unberuehrt", () => {
 
 // ── Sprachregeln ──────────────────────────────────────────────────────────
 
-test("beide Sprachregeln stehen im GEMEINSAMEN System-Block", async () => {
+test("beide Sprachregeln stehen im Athletenkontext — in jedem Kanal, fuer Athletinnen und ohne Angabe", async () => {
   const { coachSystemBlocks } = await import("../lib/coach.ts");
+  const { blockRegeln } = await import("../lib/blockRegeln.ts");
   const bloecke = coachSystemBlocks();
-  const basis = bloecke[0].text;
-  // Der gemeinsame Block ist der gecachte — ein Suffix waere pro Kanal
-  // ungecacht und wuerde die Regel je nach Pfad kosten oder fehlen lassen.
   assert.ok(bloecke[0].cache_control, "der erste Block traegt den Breakpoint");
+  // Seit dem 22.12.2026 nicht mehr im gemeinsamen Block (lib/blockRegeln.ts): ein Mann las sie
+  // bei jeder Nachricht mit. Der Kontext wird fuer jeden Kanal von buildAthleteContext gebaut.
+  assert.doesNotMatch(bloecke[0].text, /zyklusbasierte Trainingsplanung/);
+  assert.equal(blockRegeln("## Athlet", { geschlecht: "m" }), "");
+  assert.equal(blockRegeln("## Athlet", { geschlecht: "unbekannt" }), blockRegeln("## Athlet", { geschlecht: "w" }), "ohne Angabe gilt es auch");
+  const basis = blockRegeln("## Athlet", { geschlecht: "w" });
   assert.match(basis, /KEINE zyklusbasierte Trainingsplanung/, "das Cycle-Syncing-Verbot fehlt");
   assert.match(basis, /ERWARTBARES Muster/, "die RF-01.4-Sprachregel fehlt");
   assert.match(basis, /keine Eisendosierung/, "die Grenze zu Diagnose und Dosierung fehlt");

@@ -35,6 +35,7 @@ import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import { sperreBeiGesamtbudget } from "../budget";
+import { begrenzeStruktur } from "./eingabeGrenze";
 import { sicherungOffen, meldeErfolg, meldeFehlschlag, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import type { SystemBlock } from "./aufruf";
 
@@ -57,7 +58,8 @@ export type AudioFormat = "ogg" | "mp3" | "wav" | "m4a" | "aac" | "flac" | "aiff
 export type InhaltsTeil =
   | { art: "text"; text: string }
   | { art: "bild"; mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string }
-  | { art: "dokument"; mediaType: "application/pdf"; base64: string }
+  /** `seiten`, falls bekannt: daran haengt die Schaetzung der Eingabe (lib/llm/eingabeGrenze.ts). */
+  | { art: "dokument"; mediaType: "application/pdf"; base64: string; seiten?: number }
   | { art: "audio"; format: AudioFormat; base64: string };
 
 export type StrukturAnfrage = {
@@ -231,6 +233,8 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
   // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
   await sperreBeiGesamtbudget(a.label, a.userId);
+  // Kein Aufruf ueber 100'000 Token Eingabe, fuer jede Aufgabe (lib/llm/eingabeGrenze.ts).
+  a = begrenzeStruktur(a);
   if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouterMitRueckfall(a);
   const t0 = Date.now();
   const client = new Anthropic();

@@ -79,12 +79,14 @@ test("Schablone: rueckwaerts vom Rennen dieselbe Folge wie die Tabelle in 16.4.1
   assert.equal(renntage.length, 12);
   // Rennen am So 29.03.: die Tabelle nennt fuer ein Rennen am Samstag So Erholung, Mo
   // Haupt-Fahrtag, Di 2. Fahrtag + Kraft, Mi Rad, Do kurz und scharf, Fr Reise — relativ
-  // zum Renntag dieselbe Folge.
+  // zum Renntag dieselbe Folge, mit EINER Abweichung (Fynn, 22.12.2026: nie Kraft am Fahrtag):
+  // die Kraft-Erhaltungseinheit steht am Rad-Tag statt am 2. Fahrtag.
   assert.match(serienTag("2026-03-29", renntage), /^RENNEN/);
   assert.match(serienTag("2026-03-28", renntage), /^Reise, Ruhe/);
   assert.match(serienTag("2026-03-27", renntage), /^kurz und scharf/);
-  assert.match(serienTag("2026-03-26", renntage), /^Rad Z1\/Z2/);
-  assert.match(serienTag("2026-03-25", renntage), /^2\. Fahrtag.*Kraft-Erhaltungseinheit/);
+  assert.match(serienTag("2026-03-26", renntage), /^Rad Z1\/Z2.*Kraft-Erhaltungseinheit/);
+  assert.match(serienTag("2026-03-25", renntage), /^2\. Fahrtag.*keine Kraft/);
+  assert.doesNotMatch(serienTag("2026-03-25", renntage), /Kraft-Erhaltungseinheit/);
   assert.match(serienTag("2026-03-24", renntage), /^Haupt-Fahrtag/);
   assert.match(serienTag("2026-03-23", renntage), /^Reise oder komplette Erholung/);
   // Nach dem letzten Rennen: der Tag danach ist Erholung, dann keine Rolle mehr. Im Auftrag
@@ -437,7 +439,7 @@ test("Coach-Kontext in der Serie: die Serie statt Entlastung, Test, Saisonphase 
 test("Planpflege: eine neue oder geaenderte Serie, die noch laeuft oder kommt, loest eine Neuplanung aus", async () => {
   const { planRefreshNeed } = await import("../lib/plan.ts");
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2026-03-30T03:00:00Z"), planLastAttemptAt: new Date("2026-03-30T03:00:00Z"), trainingSkeleton: null, settingsChangedAt: null };
-  const need = (serien) => planRefreshNeed(profil, "2026-04-12", "2026-04-01", "ok", [], [], false, [], 0, [], null, serien);
+  const need = (serien) => planRefreshNeed(profil, "2026-04-12", "2026-04-01", [], [], false, [], 0, [], null, serien);
   const neu = need([{ name: "SM MX", bis: "2026-05-31", geaendertAm: new Date("2026-03-31T10:00:00Z") }]);
   assert.equal(neu.needed, true);
   assert.match(neu.reason, /^Rennserie "SM MX" ist neu oder wurde geändert/);
@@ -486,7 +488,7 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
 
   const coach = lies("lib/coach.ts");
   assert.match(coach, /zyklus: serieAktiv \? null : zyklusLage/);
-  assert.match(coach, /test: serieAktiv\s*\? null/);
+  assert.match(coach, /test: serieAktiv (?:\|\| testSperreAusRegel\([^\n]*\)\s*)?\? null/);
   assert.match(coach, /const saison = serieAktiv \? null : saisonLage/);
   assert.match(coach, /const blockwoche = !serieAktiv && istBlockwoche/);
   assert.match(coach, /serieAktiv \? "" : compact \? "" : schwellenFormatText/);
@@ -511,8 +513,8 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
   // Die Planpflege holt eine neue Serie nach (dieselben Marker, durch wirksameRennserien).
   const cron = lies("app/api/cron/plan-review/route.ts");
   assert.match(cron, /const rennserien = wirksameRennserien\(profile\.sport, await getRennserien\(userId\)\);/);
-  // Seit dem 15.11.2026 folgt den Serien als letztes Argument der Stand der gemeldeten Beschwerden.
-  assert.match(cron, /pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*(\/\/[^\n]*\n\s*)*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*\);/);
+  // Seit dem 15.11.2026 folgt den Serien der Stand der gemeldeten Beschwerden, seit dem 23.12.2026 die Krankheit.
+  assert.match(cron, /pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*(\/\/[^\n]*\n\s*)*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*(\/\/[^\n]*\n\s*)*krankheit\?\.freigegebenAm \? new Date\(krankheit\.freigegebenAm\) : null,\s*\);/);
   // RED-S liest dieselben Marker in Kontext und Zustand.
   assert.match(lies("lib/coach.ts"), /taperPhase,\s*\/\/ R-85[^\n]*\n\s*rennserien: serien,/);
   assert.match(lies("lib/engines/state.ts"), /tsbSeries: series\.map\(\(d\) => d\.tsb\),\s*\/\/ R-85[^\n]*\n\s*rennserien,/);

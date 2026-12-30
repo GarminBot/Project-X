@@ -14,7 +14,6 @@ import { requireAdmin } from "@/lib/auth";
 import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, jetztBlock } from "@/lib/coach";
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
 import { stilFuer, stilSuffix } from "@/lib/coachStil";
-import { ladeEngineSettings } from "@/lib/engines/settings";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
 import { bauePlanRequest } from "@/lib/phasePlan";
@@ -25,10 +24,13 @@ import {
   getHealthMetrics,
   getMealsForDay,
   getMemoryEntries,
+  getMesswerte,
   getRaces,
   getRennserien,
   getLatestGarminSnapshot, getVerbundeneApps, getZyklusTage } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
+import { ladeBestaetigteWochen } from "@/lib/planProtokoll";
 import { ladeEigenePrognoseKontext } from "@/lib/eigenePrognoseLaden";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
@@ -41,7 +43,7 @@ export async function GET(req: Request) {
   const frage = new URL(req.url).searchParams.get("frage") ?? "Wie soll ich morgen laufen?";
   const userId = new URL(req.url).searchParams.get("u") ?? user.sub;
 
-  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien, krankheitsVorher, messwerte, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
@@ -50,6 +52,9 @@ export async function GET(req: Request) {
     getLatestGarminSnapshot(userId),
     getZyklusTage(userId),
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
+    getMesswerte(userId),
+    ladeBestaetigteWochen(userId, todayIsoZurich()),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -62,7 +67,6 @@ export async function GET(req: Request) {
   const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null });
-  const cfg = await ladeEngineSettings();
   // Die Tiefe haengt am Modell dieses Athleten — sonst misst die Route eine
   // Kontextgroesse, die so nie an ein Modell geht.
   const routing = await routeFuerAthlet(userId, "chat", undefined, {
@@ -76,11 +80,11 @@ export async function GET(req: Request) {
     // "bewies" damit, dass Schritte fehlen.
     mahlzeitenFenster,
     profile,
-    garmin, eigenePrognose, memory, activities, healthDays, zyklusTage, races, rennserien,
+    garmin, eigenePrognose, memory, messwerte, activities, healthDays, krankheitsVorher, zyklusTage, races, rennserien, bestaetigteWochen,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
-    compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
+    compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true,
   });
 
   // Der fluechtige Teil, der an die NEUESTE Nachricht gehaengt wird — also
@@ -88,7 +92,7 @@ export async function GET(req: Request) {
   // mass diese Route nur den gecachten Prefix und behauptete damit, ein Wert
   // sei "nicht im Kontext", obwohl er ueber diesen Block sehr wohl mitgeht
   // (genau der Fall bei den Tagesschritten).
-  const jetzt = jetztBlock(profile, null, { memory, frage, engineSettings: cfg }, garmin, null, null, races, activities, healthDays);
+  const jetzt = jetztBlock(profile, null, { memory, messwerte, frage }, garmin, null, null, races, activities, healthDays);
 
   // ?roh=1 gibt den Kontext im Klartext zurueck, so wie er ans Modell geht.
   // Die Blockgroessen sagen, WAS teuer ist — nur der Rohtext zeigt, ob ein
@@ -136,11 +140,11 @@ export async function GET(req: Request) {
   const planKontext = buildAthleteContext({
     mahlzeitenFenster,
     profile,
-    garmin, eigenePrognose, memory, activities, healthDays, zyklusTage, races, rennserien,
+    garmin, eigenePrognose, memory, activities, healthDays, krankheitsVorher, zyklusTage, races, rennserien, bestaetigteWochen,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
-    compact: false, mealsToday, engineSettings: cfg,
+    compact: false, mealsToday,
   });
   // Das Fenster eines Neuaufbaus von jetzt (lib/planFenster.ts) — Zuercher Tage,
   // nie die Serverzeit: zwischen 00:00 und 02:00 stuende sonst das Vortagsdatum

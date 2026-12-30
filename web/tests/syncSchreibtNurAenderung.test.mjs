@@ -156,7 +156,7 @@ test("ein grosser Batch (450 Zeilen) laeuft in Bloecken und zaehlt richtig", asy
       durationMin: 30,
       avgHr: null,
       avgPaceMinPerKm: null,
-      source: "Strava",
+      source: "Polar",
     }));
     assert.equal(await repo.upsertActivities(id, viele), 450);
     assert.equal(await repo.upsertActivities(id, viele), 0);

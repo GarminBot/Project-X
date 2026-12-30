@@ -16,6 +16,7 @@
  * naechsten Update eines fremden Pakets.
  */
 import { zeichneAufKarte, zeichneRoute, type Route } from "./route";
+import { alsZeile } from "./garminNennung";
 import { holeKarte, type KartenStil } from "./kartenHintergrund";
 import { SCHRIFT_FAMILIE, schriftBereitstellen } from "./schrift";
 
@@ -419,6 +420,62 @@ export async function routeAlsPng(route: Route, titel?: string, untertitel?: str
     return await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
   } catch (err) {
     console.warn(`[routeBild] PNG nicht erzeugt: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/**
+ * Schrift und Zeilenhoehe der Quellenzeile: 30 px auf 900 px Breite, wie die
+ * Angabe des Kartendienstes in der "vorschau" (dort gemessen: auch verkleinert
+ * auf dem Handy noch lesbar).
+ */
+const QUELLENZEILE = { schrift: 30, zeile: 40, rand: 9 };
+
+/**
+ * Das fertige Streckenbild mit der Quelle der Spur in einer Kopfzeile darueber
+ * (lib/garminNennung.ts).
+ *
+ * UEBER dem Bild statt darin: unten links steht schon die Angabe des
+ * Kartendienstes, und jede andere Stelle traefe irgendwann die Spur.
+ *
+ * null, wenn die Zeile nicht lesbar gerendert ist — dieselbe Pruefung und
+ * dieselbe Folge wie bei der Karte: lieber kein Bild als eins ohne seine Quelle.
+ */
+export async function mitQuellenzeile(bild: Buffer, nennung: string): Promise<Buffer | null> {
+  // librsvg bricht nicht um. Die Breite ist geschaetzt wie in attributionsKasten.
+  const platz = Math.floor((BILD_BREITE - 40) / (QUELLENZEILE.schrift * 0.58));
+  const zeilen: string[] = [];
+  for (const wort of alsZeile(nennung).split(" ")) {
+    const letzte = zeilen[zeilen.length - 1];
+    if (letzte != null && letzte.length + 1 + wort.length <= platz) zeilen[zeilen.length - 1] = `${letzte} ${wort}`;
+    else zeilen.push(wort);
+  }
+  const hoehe = zeilen.length * QUELLENZEILE.zeile + 2 * QUELLENZEILE.rand;
+  const sicher = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${BILD_BREITE}" height="${hoehe}">`,
+    `<rect width="${BILD_BREITE}" height="${hoehe}" fill="${HINTERGRUND}"/>`,
+    ...zeilen.map(
+      (t, i) =>
+        `<text x="20" y="${QUELLENZEILE.rand + i * QUELLENZEILE.zeile + 30}" fill="#ffffff" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="${QUELLENZEILE.schrift}">${sicher(t)}</text>`,
+    ),
+    `</svg>`,
+  ].join("");
+  schriftBereitstellen();
+  try {
+    const { default: sharp } = await import("sharp");
+    const kopf = await sharp(Buffer.from(svg)).png().toBuffer();
+    if (!(await attributionLesbar(kopf, BILD_BREITE, hoehe, hoehe, BILD_BREITE))) {
+      console.warn("[routeBild] Quelle nicht lesbar gerendert — Bild wird nicht ausgeliefert.");
+      return null;
+    }
+    const { format } = await sharp(bild).metadata();
+    const fertig = sharp(bild)
+      .extend({ top: hoehe, background: HINTERGRUND })
+      .composite([{ input: kopf, left: 0, top: 0 }]);
+    return await (format === "png" ? fertig.png({ compressionLevel: 9 }) : fertig.jpeg({ quality: 88 })).toBuffer();
+  } catch (err) {
+    console.warn(`[routeBild] Quellenzeile nicht erzeugt: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }

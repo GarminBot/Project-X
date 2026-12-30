@@ -28,12 +28,35 @@ export const ACWR_MIN_TAGE = 42;
  */
 export function acwrTragfaehigAus(tageslast: ReadonlyMap<string, number>, ctl: number | null | undefined, bis: string): boolean {
   if (ctl == null || ctl < ACWR_MIN_CTL) return false;
+  return (datenTage(tageslast, bis, null) ?? 0) >= ACWR_MIN_TAGE;
+}
+
+/** Tage vom Beginn der Daten bis `bis`: ab dem ersten Tag mit Last, nach einer Luecke ab ihrem Ende. */
+function datenTage(tageslast: ReadonlyMap<string, number>, bis: string, ohnePauseBis: string | null): number | null {
   let erster: string | null = null;
   for (const [datum, last] of tageslast) if (datum <= bis && last > 0 && (erster == null || datum < erster)) erster = datum;
-  if (!erster) return false;
-  const tage = Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${erster}T00:00:00Z`)) / 86_400_000);
-  return tage >= ACWR_MIN_TAGE;
+  if (!erster) return null;
+  const ab = ohnePauseBis && ohnePauseBis > erster ? ohnePauseBis : erster;
+  return Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${ab}T00:00:00Z`)) / 86_400_000);
 }
+
+/**
+ * Traegt der Anstieg der Fitness je Woche (Ramp Rate)? Erst mit sechs Wochen Daten. Die Fitness beginnt mit der
+ * ersten Aufzeichnung bei null und steigt danach steil, auch wenn er trainiert wie immer: nach drei Tagen Daten
+ * las der Coach am 28.12.2026 «ueber der Sicherheitsgrenze, naechste Woche Entlastung».
+ *
+ * Anders als die Load Ratio haengt sie NICHT an der Hoehe der Fitness: ein Quotient aus zwei kleinen Zahlen sagt
+ * nichts, sieben Punkte in einer Woche sind auch von zehn auf siebzehn ein grosser Sprung.
+ *
+ * `ohnePauseBis` (profile.fundament): bis dahin hat er trainiert, ohne alles aufzuzeichnen. Pflicht, damit kein
+ * Aufrufer es vergisst.
+ */
+export function rampeTraegt(tageslast: ReadonlyMap<string, number>, bis: string, ohnePauseBis: string | null): boolean {
+  return (datenTage(tageslast, bis, ohnePauseBis) ?? 0) >= ACWR_MIN_TAGE;
+}
+
+/** Der Zusatz, wo sie genannt wird und nicht traegt. */
+export const RAMPE_NICHT_TRAGFAEHIG = "sagt noch nichts: weniger als 6 Wochen Daten, die Fitness startet bei null";
 
 /** Der Satz dazu, wo die Load Ratio genannt wird und nicht traegt. */
 export const ACWR_NICHT_TRAGFAEHIG = `nicht aussagekraeftig: weniger als 6 Wochen Daten oder Fitness unter ${ACWR_MIN_CTL} — kein Grund fuer eine Entlastung`;

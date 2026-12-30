@@ -66,3 +66,30 @@ export const ERSATZ_ANFANG = /^\s*(?:locker\s+(?:aufs\s+rad\s+)?statt|ersatz\s+o
 export function istErsatzTitel(titel: string | null | undefined): boolean {
   return ERSATZ_ANFANG.test(titel ?? "");
 }
+
+// ── DER ERSATZ FUER EINEN FAHRTAG (28.12.2026) ──────────────────────────────
+//
+// Faellt ein Fahrtag aus, legt der Coach die Einheit auf Rad oder Ergometer und nennt sie zum Beispiel
+// «Harte Intervalle – MX-Ersatz». Das Wort MX sagt dort, was NICHT stattfindet. Gelesen wurde es als
+// Fahrtag: die Zielwerte blieben ungeprueft, und die Rueckmeldung nach dem Training haette eine Radfahrt
+// wie Motos ausgewertet. Anders als die Ersatzzeilen oben ist so eine Einheit meist hart: ihr Typ gilt.
+//
+// Ein Ersatztermin ist ein Fahrtag an einem anderen Datum und faellt nicht darunter. «MX-Fahrtag – Ersatz: Rad
+// bei Regen» auch nicht: ein Gedankenstrich mit Abstand trennt den Fahrtag von seinem Plan B.
+const MX_WORT = "(?:mx|motocross|motos?|fahrtag|fahrtechnik)";
+const MX_ERSATZ = new RegExp(
+  `\\b(?:${MX_WORT}[\\s‐-―-]?)+ersatz(?!termin|tag|fahrt|strecke)[a-zäöüß]*` +
+    `|\\b(?:ersatz(?:einheit|training|programm)?|statt|anstelle)\\b[^.,;:()]{0,20}\\b${MX_WORT}\\b`,
+  "gi",
+);
+
+const MX_IRGENDWO = new RegExp(`\\b${MX_WORT}\\b`, "i");
+
+/** Der Titel ohne die Stelle, die nur nennt, welcher Fahrtag ersetzt wird: «Rad-Intervalle statt MX» → «Rad-Intervalle». */
+export const ohneMxErsatz = (titel: string): string => titel.replace(MX_ERSATZ, " ");
+
+/** Steht die Einheit an der Stelle eines Fahrtags, statt einer zu sein? «Fahrtechnik statt Motos» bleibt einer. */
+export function istMxErsatzTitel(titel: string | null | undefined): boolean {
+  const rest = ohneMxErsatz(titel ?? "");
+  return rest !== (titel ?? "") && !MX_IRGENDWO.test(rest);
+}

@@ -119,5 +119,8 @@ test("der Katalog steht im System-Prompt, nicht nur in seiner Datei", () => {
   // allein sind eine Referenz, keine Anleitung.
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
   assert.ok(system.includes("## Deine Werkzeuge"), "Katalog fehlt im System-Prompt");
-  assert.ok(system.includes("get_strava_segment"), "der ausloesende Fall fehlt im Prompt");
+  // Der ausloesende Fall war get_strava_segment; seit dem 23.12.2026 gibt es keine Strava-Abrufe
+  // mehr (lib/stravaGrenze.ts), die Zusage gilt fuer jedes Live-Werkzeug.
+  assert.ok(system.includes("get_whoop_recovery"), "ein Live-Werkzeug fehlt im Prompt");
+  assert.ok(!system.includes("get_strava_"), "der Prompt verspricht einen Strava-Abruf");
 });

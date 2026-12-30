@@ -17,6 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COACH_TOOLS, coachTools } from "../lib/coachTools.ts";
+import { GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT } from "../lib/garminWeg.ts";
 
 const namen = (liste) => liste.map((t) => t.name);
 
@@ -24,9 +25,6 @@ const namen = (liste) => liste.map((t) => t.name);
 const APP_WERKZEUGE = new Set([
   "get_live_garmin_data",
   "push_workout_to_watch",
-  "get_strava_gear",
-  "get_strava_zones",
-  "get_strava_segment",
   "get_whoop_recovery",
   "get_whoop_strain",
   "get_oura_readiness",
@@ -41,7 +39,7 @@ const APP_WERKZEUGE = new Set([
   "manage_calendar",
   // Der HealthKit-Tresor wird nur von der iOS-Sync-App gefuellt.
   "get_health_samples",
-  // Schreibt in die Beschreibung einer Strava-Aktivitaet (28.09.2026).
+  // Der Schalter fuer die Zeile in der Strava-Beschreibung (28.09.2026, nur noch Schalter seit 23.12.2026).
   "edit_strava_description",
 ]);
 
@@ -63,9 +61,6 @@ test("nur Garmin: Garmin-Werkzeuge bleiben, die anderen Apps fallen weg", () => 
   assert.ok(t.includes("get_live_garmin_data"), "Garmins Live-Abruf fehlt");
   assert.ok(t.includes("push_workout_to_watch"), "der Uhr-Push fehlt");
   for (const weg of [
-    "get_strava_gear",
-    "get_strava_zones",
-    "get_strava_segment",
     "edit_strava_description",
     "get_whoop_recovery",
     "get_whoop_strain",
@@ -82,7 +77,7 @@ test("nur Garmin: Garmin-Werkzeuge bleiben, die anderen Apps fallen weg", () => 
 
 test("Garmin + Strava: beide da, der Rest weg", () => {
   const t = namen(coachTools(new Set(["garmin", "strava"])));
-  for (const da of ["get_live_garmin_data", "get_strava_gear", "get_strava_zones", "get_strava_segment", "edit_strava_description"]) {
+  for (const da of ["get_live_garmin_data", "edit_strava_description"]) {
     assert.ok(t.includes(da), `${da} fehlt`);
   }
   for (const weg of ["get_whoop_recovery", "get_oura_readiness", "get_polar_recharge", "get_suunto_workouts"]) {
@@ -193,6 +188,22 @@ test("was sich noch nicht verbinden laesst, heisst „kommt bald“ — kein Ver
     assert.ok(nicht.includes(name), `${name} fehlt unter „Nicht verbunden“: ${nicht}`);
     assert.ok(!baldListe.includes(name), `${name} steht unter „kommt bald“, laesst sich aber verbinden: ${baldListe}`);
   }
+});
+
+test("haengt Garmin noch am Passwort, weiss der Coach, dass eine Umstellung nicht gelungen ist", () => {
+  // Am 28.12.2026 schrieb ein Athlet «Gemacht», und der Coach bestaetigte: «Gut, dann läuft es ab jetzt
+  // direkt über Garmin». Umgestellt war nichts. Im Kontext stand nur, dass Garmin verbunden ist.
+  const alt = kontext(new Set(["garmin", GARMIN_PER_PASSWORT]));
+  const zeile = alt.split("\n").find((z) => z.startsWith("Garmin: NICHT umgestellt"));
+  assert.ok(zeile, "die Zeile fehlt");
+  assert.match(zeile, /auch wenn er schreibt, er habe es gemacht.*nicht angekommen.*bestaetige nichts.*\/verbindungen.*15\. Januar 2027.*Sprich es nicht von dir aus an/);
+  assert.doesNotMatch(alt, new RegExp(GARMIN_PER_PASSWORT), "die Kennung ist kein Name fuer ein Geraet");
+  assert.match(alt, /^Garmin$/m, "verbunden ist Garmin trotzdem");
+  const neu = kontext(new Set(["garmin", GARMIN_UMGESTELLT]));
+  assert.doesNotMatch(neu, new RegExp(`NICHT umgestellt|Garmin-Passwort|${GARMIN_UMGESTELLT}`));
+  assert.match(neu, /^Garmin: umgestellt, .*ob das geklappt hat: ja\./m, "sonst sagt er, das koenne er nicht sehen");
+  for (const ohne of [["polar"], ["garmin"]]) assert.doesNotMatch(kontext(new Set(ohne)), /umgestellt/, "ohne Angabe aus der Datenbank sagt er nichts dazu");
+  for (const zusatz of [GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT]) assert.deepEqual(coachTools(new Set(["garmin", zusatz])), coachTools(new Set(["garmin"])), "dieselben Werkzeuge");
 });
 
 test("ohne den Parameter entfaellt der Block ganz", () => {

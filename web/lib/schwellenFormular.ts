@@ -13,6 +13,7 @@
 
 import type { PerformanceSettings } from "@/db/schema";
 import { aendereLeistungsschwellen } from "./repo";
+import { ohneOffene } from "./schwellenPruefung";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, schwellenpaceAusEingabe, type SchwellenFeld } from "./thresholds";
 
 // Speist lib/trainingLoad.ts (CTL/ATL/TSB, Zonen) — leere Felder werden zu
@@ -96,7 +97,12 @@ export async function speichereSchwellenFormular(userId: string, formData: FormD
       },
       preferPowerTargets: formData.get("preferPowerTargets") === "on",
     };
-    return settings;
+    // Was er hier selbst aendert, beantwortet die offene Frage zu diesem Feld (lib/schwellenPruefung.ts).
+    // Ein unveraendertes Feld nicht: das Formular schickt immer alle Werte mit.
+    return ohneOffene(
+      settings,
+      (Object.keys(SCHWELLEN_GRENZEN) as SchwellenFeld[]).filter((f) => settings[f] !== bisher[f]),
+    );
   });
   // Wie getAthleteProfile auf dem alten Weg: ohne Profil ist das Speichern
   // gescheitert, nicht still gelungen.

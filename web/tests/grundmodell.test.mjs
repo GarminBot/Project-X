@@ -138,12 +138,13 @@ test("Standardplan ueber die Wochengrenze: ein harter Tag direkt nach einem hart
   }
   // Saat und beide Rueckfaelle ohne Zeile rechnen EINE Funktion (lib/plan.ts standardplanBis):
   // Kalenderwochen ab Montag, Abstand auch zu gespeicherten harten Zeilen. Das Verhalten pruefen
-  // tests/standardplanSaat ("der Inhalt ist derselbe wie vorher", "Die Rueckfaelle …").
+  // tests/standardplanSaat ("der Inhalt ist derselbe wie vorher", "Die Rueckfaelle …"). Seit dem
+  // 23.12.2026 geht jede der drei Stellen durch die Gesundheits-Sperren (mitGesundheitsSperren).
   const plan = lies("../lib/plan.ts");
   assert.match(plan, /for \(let start = wochenMontag\(von\); start <= bis; start = shiftDateStr\(start, 7\)\)/, "Kalenderwochen ab Montag");
-  assert.match(plan, /const zuSaeen = standardplanBis\(profile, today, zielEnde, harteDatenAus\(vorhandene\), belegt\)/, "die Saat");
-  assert.match(plan, /plan: standardplanBis\(profile, today, genauBis, harteDatenAus\(custom\)\),/, "der Rueckfall von getActivePlan");
-  assert.match(plan, /: standardplanBis\(profile, today, shiftDateStr\(roughStart, 6\), harteDatenAus\(custom\), new Set\(custom\.map\(\(w\) => w\.date\)\)\)/, "der Rueckfall der Vorschau");
+  assert.match(plan, /const zuSaeen = \(await mitGesundheitsSperren\(userId, profile, standardplanBis\(profile, today, zielEnde, harteDatenAus\(vorhandene\), belegt\), today\)\)/, "die Saat");
+  assert.match(plan, /plan: \(await mitGesundheitsSperren\(userId, profile, standardplanBis\(profile, today, genauBis, harteDatenAus\(custom\)\), today\)\)/, "der Rueckfall von getActivePlan");
+  assert.match(plan, /: \(\(await mitGesundheitsSperren\(\s*userId,\s*profile,\s*standardplanBis\(profile, today, shiftDateStr\(roughStart, 6\), harteDatenAus\(custom\), new Set\(custom\.map\(\(w\) => w\.date\)\)\)/, "der Rueckfall der Vorschau");
   assert.equal(plan.match(/generateWeekPlan\(/g)?.length, 1, "generateWeekPlan nur noch in standardplanBis");
 });
 
@@ -161,9 +162,12 @@ test("Neuaufbau: die Untergrenze nach Wochenstunden zaehlt im Zweitversuch, nur 
   assert.equal(katalogLuecke({ montag: "2026-11-16", sonntag: "2026-11-22", qualitaet: null }), null);
   assert.match(
     lies("../lib/plan.ts"),
-    /qualitaetBefund\(b\)\?\.text \?\?\s*\(katalogAm\(kontext\.sport, b\.montag, kontext\.blockOption\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
+    /qualitaetBefund\(b\)\?\.text \?\?\s*\(!o\.ohneKatalog && katalogAm\(kontext\.sport, b\.montag, kontext\.blockOption\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
     "nur mit Ausdauerkern, nicht in einer Woche der Blockphase und nicht in der Fundamentphase",
   );
+  // Nur die Umplanung einer Woche darf eine harte Einheit verfallen lassen (R-158), und nur sie zaehlt ohne.
+  assert.match(lies("../lib/plan.ts"), /o: \{ ohneKatalog\?: boolean \} = \{\},\n\): string\[\]/, "ohne Angabe zaehlt die Untergrenze");
+  assert.ok(!/ohneKatalog: true/.test(lies("../lib/plan.ts")), "der Neuaufbau zaehlt immer mit");
 });
 
 test("Framework-Block: Fundamentphase und Masters ueber 10 h nennen keine Zahl, die anderswo nicht gilt", async () => {

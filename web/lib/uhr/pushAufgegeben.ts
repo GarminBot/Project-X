@@ -23,6 +23,8 @@
 // Dauer, Beschreibung und die Schrittfolge, die auf die Uhr sollte.
 import type { WatchPlan, WatchSingleStep, WatchStep } from "@/db/schema";
 import { getPlannedWorkoutNurNachId, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "../repo";
+import { abschnitte, teilName } from "./koppel";
+import { blockNotiz, schrittTeile } from "./schrittText";
 import { uhrTestOhneZiel } from "./testZiel";
 
 /** Die Schritte, wie sie auf die Uhr gehen: ein Test ohne Zielwert (lib/uhr/testZiel.ts). */
@@ -73,16 +75,20 @@ const SCHRITT_NAME: Record<WatchSingleStep["stepType"], string> = {
 
 function schrittZeile(s: WatchStep): string[] {
   if (s.kind === "repeat") {
-    return [`${s.iterations}× ${s.description?.trim() ? `${s.description.trim()} ` : ""}{`, ...s.steps.map((e) => `   ${schrittZeile(e)[0]}`), "}"];
+    const name = blockNotiz(s.description);
+    return [`${s.iterations}× ${name ? `${name} ` : ""}{`, ...s.steps.map((e) => `   ${schrittZeile(e)[0]}`), "}"];
   }
   const e = s as WatchSingleStep;
-  return [`${e.description?.trim() || SCHRITT_NAME[e.stepType] || e.stepType}: ${schrittMass(e)}${zielText(e)}`];
+  const text = schrittTeile(e);
+  return [`${text?.name ?? SCHRITT_NAME[e.stepType] ?? e.stepType}: ${schrittMass(e)}${zielText(e)}${text?.hinweis ? ` — ${text.hinweis}` : ""}`];
 }
 
 /** Die Schrittfolge als Liste — rein, fuer den Test. */
 export function strukturZeilen(plan: WatchPlan | null | undefined): string[] {
   if (!plan?.steps?.length) return [];
-  return plan.steps.flatMap(schrittZeile);
+  const teile = abschnitte(plan);
+  // Im Koppeltraining steht vor jedem Teil seine Sportart.
+  return teile.flatMap((t) => [...(teile.length > 1 ? [`${teilName(t.sport) ?? t.sport}:`] : []), ...t.steps.flatMap(schrittZeile)]);
 }
 
 const SLOT: Record<string, string> = { am: "morgens", pm: "abends" };
@@ -122,7 +128,7 @@ export function pushAufgegebenText(
   }
   zeilen.push(
     "",
-    `Neu anstossen kannst du es auf ${planUrl} (Knopf an der Einheit). Steht dort „Sitzung abgelaufen", verbinde Garmin unter /verbindungen neu — dann läuft es wieder von selbst.`,
+    `Neu anstossen kannst du es auf ${planUrl} (Knopf an der Einheit). Steht dort „Sitzung abgelaufen" oder „neu mit Garmin verbinden", verbinde Garmin unter /verbindungen neu — dann läuft es wieder von selbst.`,
   );
   return zeilen.filter((z) => z !== null).join("\n");
 }
@@ -156,7 +162,7 @@ async function meldeUhrPushAufgegeben(id: string, versuche: number): Promise<voi
           ...(w.detail?.trim() ? [{ art: "text" as const, inhalt: w.detail.trim().slice(0, 600) }] : []),
           ...(struktur.length > 0 ? [{ art: "punkte" as const, punkte: struktur }] : []),
           { art: "knopf", text: "Auf /plan neu anstossen", href: planUrl },
-          { art: "klein", inhalt: `Steht dort „Sitzung abgelaufen", verbinde Garmin unter ${basis}/verbindungen neu — dann läuft es wieder von selbst.` },
+          { art: "klein", inhalt: `Steht dort „Sitzung abgelaufen" oder „neu mit Garmin verbinden", verbinde Garmin unter ${basis}/verbindungen neu — dann läuft es wieder von selbst.` },
           { art: "klein", inhalt: "— dein Coach bei Sniixx" },
         ],
         fussnote: "Du bekommst diese Mail, weil eine geplante Einheit nach allen Versuchen nicht auf deine Uhr kam. Sie kommt einmal je Einheit.",
