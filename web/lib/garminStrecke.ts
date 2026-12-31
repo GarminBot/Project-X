@@ -22,7 +22,7 @@ import { frischesToken, NichtVerbundenError, ZugangBeendetError } from "./anbiet
 import { alsText, darfAbrufen, holeFremd, pruefeAdresse, type Anfrage } from "./fremdAbruf";
 import { GarminApiFehler } from "./garmin";
 import { alsZahl, aufrufer, freigabeFehlt, istObj, kennung, lies, mitGeduld, type Aufruf } from "./garminTraining";
-import { istOffiziell } from "./garminWeg";
+import { GARMIN_NEU_VERBINDEN, istOffiziell } from "./garminWeg";
 import { baueStreckenprofil, MAX_ZEICHEN, parseGpxPunkte, type Streckenprofil, type Streckenspur } from "./gpx";
 import { GARMIN_STRECKE_REGEL, pruefeUndZaehle } from "./rateLimit";
 import {
@@ -47,7 +47,6 @@ const nein = (text: string): StreckenAntwort => ({ ok: false, text });
 
 const AUF_DEM_WEG: StreckenAntwort = { ok: true, text: "Liegt in Garmin Connect. Sie kommt beim nächsten Abgleich auf die Uhr." };
 const NICHT_VERBUNDEN = "Garmin ist nicht verbunden. Verbinde es unter «Verbindungen», dann geht die Strecke auf die Uhr.";
-const ALTER_WEG = "Mit deiner bisherigen Garmin-Verbindung gehen keine Strecken auf die Uhr. Verbinde Garmin unter «Verbindungen» neu.";
 const KEINE_FREIGABE = "Garmin nimmt von uns noch keine Strecken an. Verbinde Garmin unter «Verbindungen» neu und lass dabei alles eingeschaltet.";
 const NUR_PROFIL = "Zu dieser Strecke ist nur das Profil da, nicht der Verlauf. Entferne sie und lade die GPX-Datei einmal neu hoch.";
 const UNBESTAETIGT = "Garmin hat nicht geantwortet. Schau in Garmin Connect bei den Strecken nach, ob sie schon da ist, bevor du sie nochmals schickst.";
@@ -68,7 +67,7 @@ function fehlerText(err: unknown): string {
 async function mitZugang(userId: string, tu: (ruf: Aufruf) => Promise<StreckenAntwort>): Promise<StreckenAntwort> {
   const conn = await getConnectionOhneToken(userId, "garmin");
   if (!conn) return nein(NICHT_VERBUNDEN);
-  if (!istOffiziell(conn)) return nein(ALTER_WEG);
+  if (!istOffiziell(conn)) return nein(GARMIN_NEU_VERBINDEN);
   const drossel = await pruefeUndZaehle("garmin-strecke", userId, GARMIN_STRECKE_REGEL);
   if (!drossel.erlaubt) return nein(`Zu viele Strecken hintereinander, in ${Math.ceil(drossel.sperreSekunden / 60)} Min geht es weiter.`);
   try {

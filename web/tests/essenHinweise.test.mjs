@@ -322,6 +322,8 @@ async function nachTraining(teil, durationMin, antwort) {
   await db.insert(activities).values({
     userId: uid, source: "Garmin", externalId: `essen-hinweise-${randomUUID()}`, type: "Lauf", title: "Longrun",
     date: new Date().toISOString().slice(0, 10), distanceKm: durationMin / 6, durationMin, avgHr: 142, rpe: 3,
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    garminDetailAt: new Date(),
   });
   anfragen = [];
   antworten = [antwort];
@@ -360,6 +362,7 @@ test("Nach dem Training mit einer Warnung bei zu wenig Energie: der Satz bleibt 
   await db.insert(activities).values({
     userId: uid, source: "Garmin", externalId: `essen-hinweise-${randomUUID()}`, type: "Lauf", title: "Longrun",
     date: new Date().toISOString().slice(0, 10), distanceKm: 15, durationMin: 90, avgHr: 142, rpe: 3,
+    garminDetailAt: new Date(),
   });
   anfragen = [];
   antworten = [NACH_90];

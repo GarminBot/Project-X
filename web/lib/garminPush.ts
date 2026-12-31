@@ -222,8 +222,8 @@ export type EingangErgebnis = {
 export async function verarbeiteEingang(p: { userId: string; fristMs?: number; warten?: boolean }): Promise<EingangErgebnis> {
   const erg: EingangErgebnis = { gespeichert: 0, einheitFertig: false };
   if (!istOffiziell(await getConnectionOhneToken(p.userId, "garmin"))) {
-    // Getrennt oder zurueck auf dem alten Weg: was noch wartet, wuerde Daten
-    // anlegen, die der Athlet gerade geloescht hat.
+    // Getrennt: was noch wartet, wuerde Daten anlegen, die der Athlet gerade
+    // geloescht hat.
     await leereEingang(p.userId);
     return erg;
   }
@@ -339,7 +339,7 @@ async function speichereAktivitaeten(userId: string, eintraege: Eintrag[], bearb
     // urspruengliche kann danach noch einmal kommen: Garmin wiederholt, was wir
     // beim ersten Mal nicht annehmen konnten.
     if (!bearbeitung && (await istBearbeitet(userId, z.externalId.replace(/^garmin-/, "")))) continue;
-    // Umgekehrt, wenn der alte Weg ihn schon als EINE Einheit angelegt hat:
+    // Umgekehrt, wenn er aus der Zeit des Passwort-Logins schon als EINE Einheit dasteht:
     // dann bleibt es bei der, und die Teile kaemen doppelt dazu.
     const sammel = sammelIdVon(e);
     if (sammel && (await leseGarminEinheit(userId, externeId(sammel)))) continue;
@@ -370,8 +370,8 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
   const startSek = zahl(e.startTimeInSeconds);
   const mehrteilig = typAus(e.activityType).includes("multi");
   const direkt = await leseGarminEinheit(userId, externalId);
-  // Der alte Weg fuehrt den Triathlon als eine Einheit: eine Datei mit drei
-  // Sportarten hat dafuer kein Tempo und keine Zonen, die etwas bedeuten.
+  // Aus der Zeit des Passwort-Logins steht ein Triathlon als eine Einheit da: eine
+  // Datei mit drei Sportarten hat dafuer kein Tempo und keine Zonen, die etwas bedeuten.
   if (direkt && (mehrteilig || direkt.type.toLowerCase().includes("multi"))) {
     await schliesseOhneDetail(userId, externalId);
     return nichts;
@@ -401,9 +401,10 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
     if (!teil) continue;
     const a = await werteAus(teil.nachrichten, { type: ziel.type, settings, startZeit: ziel.startedAt });
     // Was schon da war und die Datei nicht traegt, bleibt stehen: das Geraet aus
-    // der Meldung, oder das Wetter vom alten Weg. Das Wetter in °C: der alte Weg
-    // hat Fahrenheit abgelegt, und erkennbar ist das nur an der Startzeit, die hier
-    // gleich ueberschrieben wird (23.12.2026, lib/wetterPlausibel.ts).
+    // der Meldung, oder das Wetter aus der Zeit des Passwort-Logins. Das Wetter in
+    // °C: damals wurde Fahrenheit abgelegt, und erkennbar ist das nur an der
+    // Startzeit, die hier gleich ueberschrieben wird (23.12.2026,
+    // lib/wetterPlausibel.ts).
     const altesDetail: GarminActivityDetail = istObj(ziel.garminDetail)
       ? { ...ziel.garminDetail, wetter: uebernommenesWetter({ date: ziel.startedAt?.slice(0, 10), garminDetail: ziel.garminDetail as GarminActivityDetail }) }
       : {};

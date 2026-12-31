@@ -21,7 +21,7 @@ const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq, sql } = await import("drizzle-orm");
 const { upsertConnection } = await import("../lib/repo.ts");
-const { pruefeUndZaehle, limitZuruecksetzen, SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL, GARMIN_LOGIN_REGEL } = await import("../lib/rateLimit.ts");
+const { pruefeUndZaehle, limitZuruecksetzen, LOGIN_REGEL, SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL } = await import("../lib/rateLimit.ts");
 const { stravaPlaetzeFrei, stravaVollFuer } = await import("../lib/stravaKapazitaet.ts");
 const { zustellwege } = await import("../lib/deliver.ts");
 
@@ -70,14 +70,14 @@ test("Registrierung: dieselbe Adresse hoechstens fuenfmal in der Stunde", async 
   }
 });
 
-test("Garmin verbinden: der vierte Anlauf in 30 Minuten wartet — nach einem Erfolg (Zuruecksetzen) geht es sofort wieder", async () => {
-  const userId = randomUUID();
+test("Anmeldung: der sechste Anlauf auf ein Konto wartet — nach einem Erfolg (Zuruecksetzen) geht es sofort wieder", async () => {
+  const adresse = `anmeldung-${randomUUID()}@example.invalid`;
   try {
-    assert.equal(await ersterGesperrter("garmin-login", userId, GARMIN_LOGIN_REGEL, 4), 4);
-    await limitZuruecksetzen("garmin-login", userId);
-    assert.equal((await pruefeUndZaehle("garmin-login", userId, GARMIN_LOGIN_REGEL)).erlaubt, true);
+    assert.equal(await ersterGesperrter("login", adresse, LOGIN_REGEL, 6), 6);
+    await limitZuruecksetzen("login", adresse);
+    assert.equal((await pruefeUndZaehle("login", adresse, LOGIN_REGEL, "sperren")).erlaubt, true);
   } finally {
-    await zaehlerWeg("garmin-login", userId);
+    await zaehlerWeg("login", adresse);
   }
 });
 

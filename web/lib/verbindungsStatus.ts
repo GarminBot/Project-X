@@ -8,6 +8,8 @@
 
 import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { getConnections } from "./repo";
+import { garminOffiziellBereit } from "./garmin";
+import { garminNeuVerbinden } from "./garminWeg";
 import { kanalVerbindbar, whatsappKonfiguriert } from "./messengerKanaele";
 import { GERAETE, istVerfuegbar } from "./geraeteStand";
 import { stravaPlaetzeFrei } from "./stravaKapazitaet";
@@ -33,7 +35,7 @@ export function baldFuerKarte(status: VerbindungsStatus): string[] {
  */
 export async function verbindungsStatusFuer(userId: string, opts: { admin?: boolean } = {}): Promise<VerbindungsStatus> {
   const [verbindungen, stravaFrei] = await Promise.all([getConnections(userId), stravaPlaetzeFrei().catch(() => null)]);
-  const verbunden = new Set(verbindungen.map((c) => c.provider));
+  const verbunden = new Set(verbindungen.filter((c) => !garminNeuVerbinden(c)).map((c) => c.provider));
   const gesetzt = (...namen: string[]) => namen.every((n) => Boolean(process.env[n]));
   return mitStand({
     strava: {
@@ -58,8 +60,8 @@ export async function verbindungsStatusFuer(userId: string, opts: { admin?: bool
       verbunden: verbunden.has("microsoft_calendar"),
       konfiguriert: gesetzt("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"),
     },
-    garmin: { verbunden: verbunden.has("garmin"), konfiguriert: true },
-    // Kein API-Schluessel noetig — Login ueber E-Mail/Passwort, wie bei Garmin.
+    garmin: { verbunden: verbunden.has("garmin"), konfiguriert: garminOffiziellBereit() },
+    // Kein API-Schluessel noetig — Login ueber E-Mail/Passwort.
     zwift: { verbunden: verbunden.has("zwift"), konfiguriert: true },
     mywhoosh: { verbunden: verbunden.has("mywhoosh"), konfiguriert: true },
     apple_health: { verbunden: verbunden.has("apple_health"), konfiguriert: true },

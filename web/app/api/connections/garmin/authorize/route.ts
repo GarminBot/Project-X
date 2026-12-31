@@ -11,7 +11,7 @@ export async function GET(req: Request) {
 
   if (!garminOffiziellBereit()) {
     console.error("garmin authorize: GARMIN_CLIENT_ID/SECRET fehlen.");
-    return oauthFehler("Die offizielle Garmin-Anbindung ist noch nicht eingerichtet.");
+    return oauthFehler("Die Garmin-Anbindung ist noch nicht eingerichtet.");
   }
 
   // Ohne Cookie: Garmin leitet auf dem Handy oft in einen anderen Browser zurueck

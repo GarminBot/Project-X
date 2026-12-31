@@ -4,11 +4,10 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
-import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { endeAusText, istErsetzt, ohneEtikett, type GedaechtnisFelder } from "./engines/gedaechtnisStruktur";
 import { istHarterEintrag } from "./engines/memory";
-import { garminZusatz, GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
+import { garminNeuVerbinden, GARMIN_TRESOR_PRAEFIX, istOffiziell } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
 import type { Messwert } from "./messreihen";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
@@ -61,7 +60,7 @@ import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coac
 import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
 import { betrifftVorlieben, normalisiereVorlieben, ohneVorlieben } from "./textVorlieben";
 import type { AboZustand } from "./abo";
-import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
+import { BAND as PROGNOSE_BAND, type PrognoseKey } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
 import type { TestEintrag } from "./fortschrittspfad";
 import { RUN_WORDS, classifySport } from "./trainingLoad";
@@ -2045,102 +2044,30 @@ export function istVorlaeufigerSchlaf(status: string | null | undefined): boolea
   return Boolean(status && /TENTATIVE|PENDING/i.test(status));
 }
 
-/**
- * Tage, an denen von dieser Quelle bereits ein ABGESCHLOSSENER Wert vorliegt.
- *
- * Zweck: Rate-Limit sparen. Der Garmin-Sync fragt jeden Tag des Rueckblick-
- * Fensters einzeln ab (Schlaf und HRV erlauben keinen Zeitraum) — bei 7 Tagen
- * sind das 14 Anfragen, obwohl sich die Tage 2 bis 6 nicht mehr aendern.
- *
- * BEWUSST NICHT stattdessen das Fenster verkleinert: dann bekaeme ein Geraet,
- * das drei Tage nicht getragen wurde, diese Tage nie wieder nachgetragen. Das
- * Fenster bleibt also 7 Tage breit, es werden nur die Tage uebersprungen, fuer
- * die schon etwas Endgueltiges dasteht.
- *
- * "Abgeschlossen" heisst: irgendein verwertbarer Wert vorhanden UND die Nacht
- * nicht mehr als vorlaeufig markiert. Ein Tag ganz ohne Zeile bleibt offen und
- * wird weiter abgefragt — genau das ist das Nachfuellen von Luecken.
- */
-export async function getAbgeschlosseneGesundheitstage(
-  userId: string,
-  source: string,
-  sinceIso: string,
-): Promise<Set<string>> {
-  const rows = await db
-    .select({
-      date: healthMetrics.date,
-      sleepHours: healthMetrics.sleepHours,
-      sleepStatus: healthMetrics.sleepStatus,
-      restingHr: healthMetrics.restingHr,
-      hrv: healthMetrics.hrv,
-    })
-    .from(healthMetrics)
-    .where(
-      and(
-        eq(healthMetrics.userId, userId),
-        eq(healthMetrics.source, source),
-        gte(healthMetrics.date, sinceIso),
-      ),
-    );
-  const fertig = new Set<string>();
-  for (const r of rows) {
-    const hatWert = r.sleepHours != null || r.restingHr != null || r.hrv != null;
-    // ── DIE STELLE, AN DER EIN FALSCHER WERT UNSTERBLICH WURDE ────────────
-    //
-    // Bis zum 18.08. stand hier `!istVorlaeufigerSchlaf(...)`, also
-    // "alles ausser TENTATIVE/PENDING gilt als fertig". An Produktionsdaten
-    // gemessen hat dieses Muster fuer Garmin NIE gegriffen: ueber 90 Naechte
-    // kommen nur `enhanced_confirmed_final` (84) und `enhanced_confirmed` (6)
-    // vor, `AUTO_TENTATIVE` kein einziges Mal. Damit galt JEDER Tag mit
-    // irgendeinem Schlafwert als abgeschlossen — auch ein nicht bestaetigter.
-    //
-    // Folge: ein Teil-Scan, der aelter als gestern ist, wurde nie wieder
-    // abgefragt. Garmins spaetere Korrektur konnte uns gar nicht erreichen.
-    // Genau deshalb war eine Korrekturnachricht ueberhaupt noetig — und
-    // zugleich unmoeglich.
-    //
-    // Jetzt: fertig ist nur, was das Geraet BESTAETIGT hat. Eine Quelle ohne
-    // Status (Polar, Suunto, Oura, Apple Health) zaehlt weiterhin als fertig —
-    // dort gibt es nichts Besseres, und ohne diese Ausnahme wuerde jeder Tag
-    // fuer immer neu abgefragt. Aufgerufen wird die Funktion heute ohnehin nur
-    // fuer Garmin.
-    const g = schlafGuete(r.sleepStatus);
-    if (hatWert && (g === "final" || g === "unbekannt")) fertig.add(r.date);
-  }
-  return fertig;
-}
-
 // Quelle der Einheiten, für die es überhaupt eine Garmin-Detailansicht gibt.
 export const GARMIN_SOURCE = "Garmin";
 
-// ── Garmin-Detailansicht pro Einheit (activities.garminDetail) ─────────────
+// ── Detailansicht pro Einheit (activities.garminDetail) ────────────────────
 //
 // Einheiten, für die der Detailabruf noch NIE versucht wurde, neueste zuerst.
 // Bewusst mit kleinem limit aufzurufen (der Aufrufer holt pro Sync höchstens
-// eine Handvoll, sequenziell): jede dieser Einheiten kostet mehrere Anfragen
-// gegen Garmins inoffizielle Schnittstelle, und deren Anti-Bot-System hat in
-// diesem Projekt schon nach zwei schnellen Versuchen zugeschlagen.
+// eine Handvoll, sequenziell): jede dieser Einheiten kostet eigene Anfragen beim
+// Anbieter. Garmin braucht das nicht, dort kommt die Aufzeichnung von selbst
+// (lib/garminPush.ts).
 //
 // Geprüft wird garminDetailAt, NICHT garminDetail: eine Einheit, deren Abruf
 // fehlgeschlagen ist, hat einen Zeitstempel aber kein Detail und darf nicht in
 // jeden folgenden Durchlauf zurückkommen (sie würde das knappe Kontingent
 // dauerhaft für alle anderen aufbrauchen).
-// Wie weit zurück Details überhaupt nachgetragen werden. Deckungsgleich mit
-// ACTIVITY_SYNC_LOOKBACK_DAYS (lib/garminConnect.ts): weiter zurück reicht der
-// Sync selbst nicht, und eine Einheit von vor zwei Jahren rechtfertigt keine
-// vier bis sechs Anfragen an eine inoffizielle Schnittstelle.
+// Wie weit zurück Details überhaupt nachgetragen werden: eine Einheit von vor
+// zwei Jahren rechtfertigt keine eigenen Anfragen.
 //
-// Ohne diesen Boden lief die Abfrage über JEDE Garmin-Zeile, die je in der
-// Datenbank gelandet ist — bei einem Konto mit mehrjähriger Historie wären das
-// tausende Anfragen, verteilt über Tage erhöhter Last.
+// Ohne diesen Boden liefe die Abfrage über JEDE Zeile dieser Quelle — bei einem
+// Konto mit mehrjähriger Historie wären das tausende Anfragen, verteilt über
+// Tage erhöhter Last.
 const DETAIL_LOOKBACK_DAYS = 90;
 
-/**
- * `source`: Vorgabe Garmin. COROS schreibt dieselbe Detailstruktur aus der
- * FIT-Datei (lib/corosFit.ts) und nutzt denselben Zeitstempel als "schon
- * versucht"-Marke — deshalb dieselbe Abfrage mit anderer Quelle.
- */
-export async function getActivitiesOhneDetail(userId: string, limit = 3, source: string = GARMIN_SOURCE) {
+export async function getActivitiesOhneDetail(userId: string, limit: number, source: string) {
   return db
     .select()
     .from(activitiesTable)
@@ -2148,8 +2075,8 @@ export async function getActivitiesOhneDetail(userId: string, limit = 3, source:
       and(
         eq(activitiesTable.userId, userId),
         eq(activitiesTable.source, source),
-        // Ohne externalId gibt es keine Garmin-Aktivitäts-ID, also nichts
-        // abzurufen — kann bei manuell nachgetragenen Zeilen vorkommen.
+        // Ohne externalId gibt es nichts abzurufen — kann bei manuell
+        // nachgetragenen Zeilen vorkommen.
         isNotNull(activitiesTable.externalId),
         isNull(activitiesTable.garminDetailAt),
         gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -DETAIL_LOOKBACK_DAYS)),
@@ -2159,68 +2086,12 @@ export async function getActivitiesOhneDetail(userId: string, limit = 3, source:
     .limit(limit);
 }
 
-/**
- * Nur die Streckenspur setzen, ohne das Detail anzufassen.
- *
- * WARUM NICHT setActivityGarminDetail: die Funktion schreibt `garminDetail`
- * bedingungslos aus ihrem Parameter. Sie mit `null` zu rufen, um "nur die
- * Route" zu setzen, wuerde das bereits gespeicherte Detail (Zonen, Runden,
- * Wetter, Trainingseffekt) loeschen — und zwar lautlos.
- *
- * Wie ueberall hier per coalesce: eine bereits vorhandene Spur gewinnt.
- */
-export async function setActivityRoute(userId: string, externalId: string, route: Route): Promise<boolean> {
-  const res = await db
-    .update(activitiesTable)
-    .set({ route: sql`coalesce(${activitiesTable.route}, ${JSON.stringify(route)}::jsonb)` })
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.externalId, externalId)))
-    .returning({ id: activitiesTable.id });
-  return res.length > 0;
-}
-
 /** Garmins Kennung der aus dieser Spur angelegten Strecke merken (Route.garminCourseId). */
 export async function setEinheitGarminCourseId(userId: string, activityId: string, courseId: string): Promise<void> {
   await db
     .update(activitiesTable)
     .set({ route: sql`jsonb_set(${activitiesTable.route}, '{garminCourseId}', to_jsonb(${courseId}::text))` })
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId), sql`jsonb_typeof(${activitiesTable.route}) = 'object'`));
-}
-
-/**
- * Einheiten, die ihr Detail schon haben, aber noch keine Streckenspur.
- *
- * WARUM ES DIESE ZWEITE ABFRAGE BRAUCHT: getActivitiesOhneDetail filtert auf
- * `garminDetailAt IS NULL`. Als die Spur dazukam, war dieses Feld bei jeder
- * bestehenden Einheit gesetzt — ohne einen eigenen Nachlauf haette also KEINE
- * der bereits erfassten Einheiten je eine Karte bekommen, und das Feature
- * waere fuer den gesamten Bestand unsichtbar geblieben.
- *
- * NUR MIT DISTANZ: Kraft, Rudergeraet und Beckenschwimmen haben keine Spur,
- * der Abruf waere eine Anfrage ins Nichts gegen eine inoffizielle
- * Schnittstelle mit hartem Rate-Limit.
- *
- * DIE ZEITGRENZE ist der eigentliche Schutz: ein Nachlauf ueber alle 469
- * Garmin-Einheiten waeren 469 zusaetzliche Anfragen. Die juengsten zuerst, und
- * nur so weit zurueck, wie eine Karte noch interessiert.
- */
-export async function getActivitiesOhneRoute(userId: string, limit: number, tageZurueck: number) {
-  return db
-    .select()
-    .from(activitiesTable)
-    .where(
-      and(
-        eq(activitiesTable.userId, userId),
-        eq(activitiesTable.source, GARMIN_SOURCE),
-        isNotNull(activitiesTable.externalId),
-        // Schon bearbeitet — sonst holt der normale Durchlauf sie ohnehin.
-        isNotNull(activitiesTable.garminDetailAt),
-        isNull(activitiesTable.route),
-        gt(activitiesTable.distanceKm, 0.3),
-        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tageZurueck)),
-      ),
-    )
-    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
-    .limit(limit);
 }
 
 /**
@@ -2275,9 +2146,8 @@ export async function getRpeWerte(userId: string, tage: number): Promise<{ rpe: 
 // damit ab — sie kommt in keinen weiteren Durchlauf. detail = null ist dabei
 // ausdrücklich erlaubt: "versucht, Garmin hat nichts".
 //
-// `erledigt: false` ist der Gegenfall: es kam GAR KEINE Antwort durch (Netz,
-// Token). Dann bleibt der Zeitstempel leer, die Einheit kommt wieder, und im
-// jsonb steht nur der Versuchszähler (siehe MAX_DETAIL_VERSUCHE).
+// `erledigt: false` ist der Gegenfall: die Aufzeichnung steht noch aus. Dann
+// bleibt der Zeitstempel leer, und die Einheit kommt wieder.
 //
 // `avgHr` landet in der SPALTE activities.avgHr, nicht im jsonb — dort lesen
 // ihn Trainingslast, Post-Workout-Auswahl und /analytics. Ein bereits
@@ -2290,9 +2160,9 @@ export async function setActivityGarminDetail(
   opts: {
     erledigt?: boolean;
     avgHr?: number | null;
-    /** Leistung aus derselben Übersichts-Antwort — siehe DetailErgebnis. */
+    /** Leistung aus der Aufzeichnung, in Watt. */
     watt?: { avg: number | null; norm: number | null; max: number | null };
-    /** Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl) — siehe DetailErgebnis. */
+    /** Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl). */
     selbst?: { rpe: number | null; gefuehl: string | null };
     /**
      * Die aufgezeichnete Strecke (lib/route.ts).
@@ -2902,6 +2772,9 @@ export async function getHealthMetricForDate(
     date: dateIso,
     sleepHours: sleepRow?.sleepHours ?? null,
     sleepStatus: schlafVomGeraet?.sleepStatus ?? null,
+    // Phasen und Schlafscore. Bis zum 30.12.2026 fehlten sie hier, und das Nachreichen
+    // der Nacht (lib/nachtNachreichen.ts) nannte den Score deshalb nie.
+    sleepDetail: schlafVomGeraet?.sleepDetail ?? null,
     // Das "seit wann wach"-Signal kommt immer vom Gerät — von Hand trägt
     // niemand einen Aufwach-Zeitstempel nach.
     sleepEndAt: ersteMit(zeilen, "sleepEndAt")?.sleepEndAt ?? null,
@@ -2950,33 +2823,6 @@ async function getHealthQuellenkette(userId: string, order?: string[]): Promise<
       reihenfolge,
     ),
   );
-}
-
-/**
- * Welche Tage einer Quelle bereits einen Ruhepuls tragen und WIE er zustande
- * kam — als Karte Datum → Methode.
- *
- * Nur ein Zweck, aber ein teurer: die Naeherungs-Schleife in
- * syncGarminForUser fragt Garmins Herzfrequenzkurve fuer sieben Tage
- * einzeln ab (7 Anfragen an eine INOFFIZIELLE Schnittstelle, bei jedem
- * Sync-Tick). Sobald Garmins eigene Reihe vorliegt, wird jeder dieser Werte
- * durch die Pruefung im UPDATE-Statement ohnehin verworfen — die Anfragen
- * waren also reine Verschwendung. Eine DB-Abfrage ersetzt sie.
- */
-export async function getRestingHrMethods(
-  userId: string,
-  source: string,
-  sinceIso: string,
-): Promise<Map<string, string | null>> {
-  const rows = await db
-    .select({ date: healthMetrics.date, method: healthMetrics.restingHrMethod, hr: healthMetrics.restingHr })
-    .from(healthMetrics)
-    .where(
-      and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source), gte(healthMetrics.date, sinceIso)),
-    );
-  const out = new Map<string, string | null>();
-  for (const r of rows) if (r.hr != null) out.set(r.date, r.method ?? null);
-  return out;
 }
 
 export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
@@ -3110,11 +2956,10 @@ export async function upsertHealthMetrics(
     // ueberschreiben. Das ist keine Feinheit, sondern der Kern des Fehlers,
     // wegen dem die Trainingsbereitschaft auf 8/100 fiel:
     //
-    // Garmins eigener Ruhepuls kommt fuer EINEN Tag (Tagesuebersicht) bzw.
-    // fuer einen ganzen Zeitraum (Wochenblock). Die Naeherungs-Schleife in
-    // syncGarminForUser laeuft danach ueber die letzten 7 Tage und schrieb
-    // ihren 4-6 bpm zu tiefen Wert einfach darueber — bei JEDEM Sync neu.
-    // Der Bruch heilte sich damit nicht, er erzeugte sich taeglich neu.
+    // Der Garmin-Abruf ueber das Passwort (bis Ende 2026) schrieb nach
+    // Garmins eigenem Ruhepuls noch eine Naeherung aus der Herzfrequenzkurve
+    // darueber, 4-6 bpm zu tief — bei JEDEM Sync neu. Der Bruch heilte sich
+    // damit nicht, er erzeugte sich taeglich neu.
     //
     // Die Pruefung steht bewusst IM UPDATE-Statement (atomar) und nicht im
     // Aufrufer: sie kann so von keinem kuenftigen Schreibpfad vergessen
@@ -3133,10 +2978,9 @@ export async function upsertHealthMetrics(
         target: [healthMetrics.userId, healthMetrics.date, healthMetrics.source],
         set: {
           // Wie bei den Aktivitäten: ein fehlender Wert darf einen gespeicherten
-          // NICHT löschen. Garmin holt Schlaf, HRV, Ruhepuls und Body Battery
-          // in GETRENNTEN Abrufen — schlägt einer davon fehl (bei Schlaf und
-          // HRV ist das der dokumentierte Normalfall, siehe garminConnect.ts),
-          // schrieb der Rest bisher null über die vorhandenen Werte.
+          // NICHT löschen. Schlaf, HRV, Ruhepuls und Body Battery kommen
+          // GETRENNT an (bei Garmin als einzelne Pushes) — sonst schriebe jede
+          // Meldung null über das, was die anderen gebracht haben.
           sleepHours: sql`coalesce(${item.sleepHours ?? null}, ${healthMetrics.sleepHours})`,
           sleepStatus: sql`coalesce(${item.sleepStatus ?? null}, ${healthMetrics.sleepStatus})`,
           sleepEndAt: sql`coalesce(${item.sleepEndAt ?? null}, ${healthMetrics.sleepEndAt})`,
@@ -5329,19 +5173,23 @@ export async function setzeUhrPlan(id: string, watchPlan: WatchPlan | null): Pro
  * Hat der Athlet Garmin verbunden? DIE eine Antwort darauf fuer alles, was
  * auf die Uhr schreibt (syncPlanToWatch, lib/garminWorkouts.ts).
  *
- * Es zaehlt die Zeile, nicht das Token: laeuft eine Sitzung ab, loescht das
- * SDK beim Abmelden das Token (DbTokenStorage.clear), die Zeile bleibt. Fuer
- * diesen Athleten ist "Garmin-Sitzung abgelaufen — bitte neu verbinden" die
- * richtige Meldung. Ohne Zeile hatte er nie Garmin, und dieselbe Meldung ist
- * falsch (Sabrina, 29.10.2026).
+ * Ohne Zeile hatte er nie Garmin, und „bitte neu verbinden“ waere falsch
+ * (Sabrina, 29.10.2026). Hat der Athlet den Zugang bei Garmin beendet, bleibt
+ * die Zeile, und dieselbe Meldung stimmt.
+ *
+ * Eine Zeile aus der Zeit des Passwort-Logins zaehlt nicht (lib/garminWeg.ts):
+ * darueber geht nichts mehr auf die Uhr. Dass der Athlet neu verbinden muss,
+ * sagt ihm die Ausfallmeldung EINMAL (lib/quellenAusfall.ts). Zaehlte die Zeile,
+ * liefe jede Einheit der Woche fuenfmal ins Leere und meldete sich danach
+ * einzeln (lib/uhr/pushAufgegeben.ts).
  */
 export async function hatGarminVerbindung(userId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: connectionsTable.id })
+    .select({ meta: connectionsTable.meta })
     .from(connectionsTable)
     .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "garmin")))
     .limit(1);
-  return Boolean(row);
+  return istOffiziell(row);
 }
 
 /**
@@ -5875,7 +5723,11 @@ export const istKalenderProvider = (p: string): p is CalendarProvider =>
  *   - der Athletenkontext nennt die Liste, damit der Coach den GRUND kennt
  *     ("du hast WHOOP nicht verbunden") statt nur ein fehlendes Werkzeug.
  *
- * Nur die Spalte, nicht die ganzen Zeilen: hier haengen verschluesselte
+ * Garmin zaehlt nur mit einem Zugang, der gilt (garminNeuVerbinden). Am
+ * 28.12.2026 schrieb ein Athlet «Gemacht», das Verbinden war gescheitert, und
+ * der Coach bestaetigte es, weil er nur die Zeile sah.
+ *
+ * Nur diese Felder, nicht die ganzen Zeilen: hier haengen verschluesselte
  * Tokens dran, und die haben in einer Werkzeug-Auswahl nichts zu suchen.
  */
 export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
@@ -5887,11 +5739,7 @@ export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
     })
     .from(connectionsTable)
     .where(eq(connectionsTable.userId, userId));
-  const apps = new Set<string>(rows.map((r) => r.provider));
-  const garmin = rows.find((r) => r.provider === "garmin");
-  const zusatz = garmin && garminZusatz(garmin);
-  if (zusatz) apps.add(zusatz);
-  return apps;
+  return new Set(rows.filter(({ provider, ...meta }) => !garminNeuVerbinden({ provider, meta })).map((r) => r.provider));
 }
 
 /**
@@ -6933,8 +6781,7 @@ export async function markConnectionSynced(userId: string, provider: ConnectionP
 // Gibt es uhr-taugliche Einheiten im genauen 7-Tage-Fenster, die auf ihren
 // Push warten? Speist das Aufhol-Netz in lib/proactive.ts — bewusst NUR
 // "pending_approval" (nicht "push_failed"): ein dauerhaft scheiternder Push
-// darf nicht alle 10 Minuten einen neuen Garmin-Login-Versuch ausloesen
-// (inoffizielle Schnittstelle, Anti-Bot-Systeme).
+// darf nicht alle 10 Minuten einen neuen Anlauf bei Garmin ausloesen.
 /**
  * `heuteIso` kommt vom Aufrufer in der ZEITZONE DES ATHLETEN (lib/proactive.ts
  * rechnet sie ohnehin). Ohne Angabe wie bisher Zuerich — fuer die heutigen
@@ -7005,24 +6852,24 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
     );
 }
 
+/**
+ * Gehen geplante Einheiten von selbst auf die Uhr? Nur mit einem Zugang, der noch gilt: an
+ * einer Zeile aus der Zeit des Passworts steht der Schalter weiter auf an, und der Coach
+ * sagte nach jeder Aenderung, sie gehe jetzt auf die Uhr (lib/planEditTool.ts).
+ */
 export async function getGarminAutoPush(userId: string): Promise<boolean> {
   const conn = await getConnectionOhneToken(userId, "garmin");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
-  return meta?.autoPushWorkouts === true;
+  return istOffiziell(conn) && meta?.autoPushWorkouts === true;
 }
 
-export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<void> {
-  // Atomar statt lesen-aendern-schreiben (22.12.2026): in meta steht auch,
-  // ueber welchen Weg das Konto verbunden ist (lib/garminWeg.ts). Ein
-  // gleichzeitiger Schreiber durfte diese Marke nie verlieren.
-  const neu = { autoPushWorkouts: enabled };
-  await db
-    .insert(connectionsTable)
-    .values({ userId, provider: "garmin", meta: neu })
-    .onConflictDoUpdate({
-      target: [connectionsTable.userId, connectionsTable.provider],
-      set: { meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(neu)}::jsonb` },
-    });
+/**
+ * Nur an einer geltenden Verbindung, sonst false. Ohne sie entsteht keine Zeile: die
+ * saehe aus wie eine verlorene Verbindung, und nach einem Tag bekaeme jemand, der Garmin
+ * nie verbunden hat, die Meldung ueber den Ausfall (lib/quellenAusfall.ts).
+ */
+export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<boolean> {
+  return setzeGarminMeta(userId, { autoPushWorkouts: enabled });
 }
 
 // Wartezustand zwischen "erstes Essensfoto geschickt" und "Zeigefinger-Länge
@@ -7162,8 +7009,8 @@ export async function getUserIdByExternalId(provider: ConnectionProvider, extern
  * Eine Liste statt einer Zeile: dieselbe Garmin-Uhr kann an zwei
  * sniixx-Konten haengen (Testkonto, neues Konto nach einem Neuanfang). Ein
  * Push traegt nur Garmins Nutzer-ID — mit `limit 1` bekaeme eines der beiden
- * zufaellig nichts. Verbindungen ueber den alten Weg tragen in external_id
- * eine E-Mail-Adresse und zaehlen hier nicht (lib/garminWeg.ts).
+ * zufaellig nichts. Zeilen aus der Zeit des Passwort-Logins tragen in
+ * external_id eine E-Mail-Adresse und zaehlen hier nicht (lib/garminWeg.ts).
  */
 export async function getGarminOffizielleNutzer(garminNutzerId: string): Promise<string[]> {
   const rows = await db
@@ -7762,22 +7609,7 @@ export async function getMealsForDay(userId: string, dayStart: Date, dayEnd: Dat
 
 
 // --- Garmins eigene Trainingsanalyse (lib/garminMetrics.ts) ---
-// Ein Eintrag pro Tag und Nutzer; ein erneuter Sync desselben Tages
-// aktualisiert die Zeile, statt eine zweite anzulegen.
-export async function upsertGarminSnapshot(
-  userId: string,
-  date: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  await db
-    .insert(garminMetrics)
-    .values({ userId, date, payload })
-    .onConflictDoUpdate({
-      target: [garminMetrics.userId, garminMetrics.date],
-      set: { payload, fetchedAt: new Date() },
-    });
-}
-
+// Ein Eintrag pro Tag und Nutzer.
 /**
  * Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt.
  *
@@ -7866,8 +7698,6 @@ export type GarminPrognoseZeile = {
   raceMarathonSec: number | null;
 };
 
-const PROGNOSE_FELDER = ["race5kSec", "race10kSec", "raceHalfSec", "raceMarathonSec"] as const;
-
 /**
  * Nur Datum und die vier Zeiten, ab `vonIso`, aufsteigend — KEIN voller
  * Schnappschuss. Die Analyse-Seite braucht bis zu 182 Tage; ein voller
@@ -7875,7 +7705,7 @@ const PROGNOSE_FELDER = ["race5kSec", "race10kSec", "raceHalfSec", "raceMarathon
  * Zahlen ein paar Dutzend Byte. Tage ohne eine einzige Prognose fallen weg.
  */
 export async function getGarminPrognosen(userId: string, vonIso: string, sicht: SichtOpts = {}): Promise<GarminPrognoseZeile[]> {
-  const zeit = (feld: (typeof PROGNOSE_FELDER)[number]) => sql<number | string | null>`(${garminMetrics.payload}->>${sql.raw(`'${feld}'`)})::float8`;
+  const zeit = (feld: Exclude<keyof GarminPrognoseZeile, "date">) => sql<number | string | null>`(${garminMetrics.payload}->>${sql.raw(`'${feld}'`)})::float8`;
   const rows = await db
     .select({
       date: garminMetrics.date,
@@ -8023,59 +7853,6 @@ export async function getLaeufeFuerPrognose(userId: string, vonIso: string, sich
     hoehenmeter: zahl(row.hoehenmeter),
     runden: Array.isArray(row.runden) ? (row.runden as GarminRunde[]) : null,
   }));
-}
-
-/**
- * Prognose-Tage in garmin_metrics ERGAENZEN, nie ueberschreiben.
- *
- * Fuer einen Tag ohne Zeile entsteht eine — nur die vier Zeiten plus
- * `nachgeladen: true`, sonst nichts. Die Diagnose-Listen bleiben leer, und
- * ein Leser wie renderGarminSnapshot bekommt so eine Zeile nie zu sehen: sie
- * ist immer aelter als der heutige Schnappschuss. Fuer einen Tag MIT Zeile
- * gewinnt der bestehende Wert je Feld; nur ein Feld, das dort null ist, wird
- * aus dem Nachladen gefuellt (`->>` liefert fuer JSON-null SQL-NULL, deshalb
- * greift coalesce).
- *
- * WAS DAS HEISST UND WAS NICHT: ein VORHANDENER Wert wird nie ueberschrieben —
- * das gilt immer. Ein FEHLENDER Wert wird sehr wohl gefuellt, auch am heutigen
- * Tag. Hat Garmin heute keine Prognose geliefert, traegt die Zeile danach eine
- * aus dem Nachladen, waehrend die Diagnose weiter "leer" sagt. Die Grenze
- * (nachladeZeitraum endet GESTERN) liegt deshalb beim Aufrufer und ist dort
- * keine Bequemlichkeit, sondern noetig.
- *
- * Liefert die Zahl der beruehrten Zeilen (neu oder ergaenzt).
- */
-export async function ergaenzeGarminPrognosen(userId: string, tage: GarminPrognoseZeile[]): Promise<number> {
-  if (tage.length === 0) return 0;
-  const merge = sql`${garminMetrics.payload} || jsonb_build_object(${sql.join(
-    PROGNOSE_FELDER.map(
-      (f) =>
-        sql`${sql.raw(`'${f}'`)}, coalesce((${garminMetrics.payload}->>${sql.raw(`'${f}'`)})::float8, (excluded.payload->>${sql.raw(`'${f}'`)})::float8)`,
-    ),
-    sql`, `,
-  )})`;
-  let n = 0;
-  for (let i = 0; i < tage.length; i += 200) {
-    const block = tage.slice(i, i + 200).map((t) => ({
-      userId,
-      date: t.date,
-      payload: {
-        date: t.date,
-        nachgeladen: true,
-        race5kSec: t.race5kSec,
-        race10kSec: t.race10kSec,
-        raceHalfSec: t.raceHalfSec,
-        raceMarathonSec: t.raceMarathonSec,
-      } as Record<string, unknown>,
-    }));
-    const rows = await db
-      .insert(garminMetrics)
-      .values(block)
-      .onConflictDoUpdate({ target: [garminMetrics.userId, garminMetrics.date], set: { payload: merge } })
-      .returning({ date: garminMetrics.date });
-    n += rows.length;
-  }
-  return n;
 }
 
 // ── Strava-Beschreibung nach dem Training (lib/stravaBeschreibungAblauf.ts) ──
@@ -8255,18 +8032,6 @@ export async function tauscheStravaBeschreibung(
     .where(and(eq(t.userId, userId), eq(t.id, activityId), sql`${t.stravaBeschreibung} is not distinct from ${vorherSql}`))
     .returning({ id: t.id });
   return rows.length === 1;
-}
-
-/**
- * Stand des einmaligen Nachladens in connections.meta.prognoseVerlauf —
- * atomar per `||` wie merkeSyncSpur, damit der Rest von `meta`
- * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
- */
-export async function merkePrognoseVerlaufStand(userId: string, stand: PrognoseVerlaufStand): Promise<void> {
-  await db
-    .update(connectionsTable)
-    .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ prognoseVerlauf: stand })}::jsonb` })
-    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "garmin")));
 }
 
 /**
@@ -8960,9 +8725,8 @@ export async function ergaenzeWatchWaisen(
  *
  * Der Gegenstueck-Fehler zum obigen: raeumeWatchWaisen schrieb die Restliste
  * komplett zurueck. Kam waehrend des Aufraeumens ein neuer Eintrag dazu, war er
- * danach weg — der haeufigste Fall ueberhaupt, weil das Aufraeumen einen
- * Garmin-Sitzungsaufbau und mehrere Netzwerkaufrufe braucht und damit lange
- * genug dauert.
+ * danach weg — der haeufigste Fall ueberhaupt, weil das Aufraeumen mehrere
+ * Netzwerkaufrufe braucht und damit lange genug dauert.
  *
  * Jetzt wird gefiltert statt ersetzt: was nicht in der Erledigt-Liste steht,
  * bleibt stehen — auch wenn es erst waehrenddessen dazugekommen ist.
@@ -9006,8 +8770,8 @@ export const SYNC_CLAIM_TTL_MS = 5 * 60_000;
  * /verbindungen, den Strava-Webhook und den WHOOP-Webhook.
  *
  * Die Folgen sind anbieterabhaengig und teils dauerhaft: WHOOP hat ein
- * EINWEG-Refresh-Token, Garmin laeuft ueber eine inoffizielle Schnittstelle mit
- * Anti-Bot-Systemen, und Strava zaehlt sein Limit pro ANWENDUNG.
+ * EINWEG-Refresh-Token, Zwift und MyWhoosh laufen ueber inoffizielle
+ * Schnittstellen, und Strava zaehlt sein Limit pro ANWENDUNG.
  *
  * ── ZWEI BEDINGUNGEN IN EINER ANWEISUNG ────────────────────────────────────
  * `minAbstandMs > 0` ersetzt zusaetzlich die bisherige isStale-Pruefung: der
@@ -9115,6 +8879,32 @@ export async function raeumeVerarbeiteteUpdates(): Promise<void> {
 }
 
 /**
+ * Zugaenge aus der Zeit, als Garmin noch mit Passwort verbunden wurde: niemand
+ * braucht sie mehr, also bleiben sie nicht liegen. Die Zeile selbst bleibt, mit
+ * allen Daten daran; der Athlet liest auf /verbindungen, dass er einmal neu
+ * verbinden soll. Nach dem ersten Lauf findet die Abfrage nichts mehr. Wirft nie.
+ */
+export async function loescheAlteGarminZugaenge(): Promise<number> {
+  try {
+    const r = await db
+      .update(connectionsTable)
+      .set({ accessTokenEnc: null, refreshTokenEnc: null })
+      .where(
+        and(
+          eq(connectionsTable.provider, "garmin"),
+          sql`coalesce(${connectionsTable.meta}->>'weg', '') <> 'offiziell'`,
+          or(isNotNull(connectionsTable.accessTokenEnc), isNotNull(connectionsTable.refreshTokenEnc)),
+        ),
+      )
+      .returning({ id: connectionsTable.id });
+    return r.length;
+  } catch (err) {
+    console.error("loescheAlteGarminZugaenge:", err);
+    return 0;
+  }
+}
+
+/**
  * Zugestellte und zurueckgenommene Erinnerungen nach 30 Tagen loeschen.
  *
  * Die Zeile ist Reservierung und Versandbeleg; danach hat sie keinen Leser
@@ -9143,16 +8933,16 @@ export async function raeumeScheduledMessages(): Promise<number> {
 
 // ── PAUSE NACH EINEM ANBIETER-RATE-LIMIT ──────────────────────────────────
 //
-// Garmins Schnittstelle ist INOFFIZIELL. Sagt sie 429, hilft es nichts,
-// gleich wieder anzuklopfen — im schlimmsten Fall sperrt Garmin das KONTO,
-// und das kann kein Code zurueckstellen. Genau diese Asymmetrie ist der
-// Grund fuer diese Sperre: die tatsaechliche Ueberlast ist klein (der SDK
-// haelt selbst Backoff, Schnappschuss und Wochenblock sind eigenstaendig
-// gedrosselt), aber der Schaden im seltenen Fall ist nicht reparierbar.
+// Sagt ein Anbieter 429, hilft es nichts, gleich wieder anzuklopfen — im
+// schlimmsten Fall sperrt er das KONTO, und das kann kein Code zurueckstellen
+// (Zwift und MyWhoosh sind inoffiziell angebunden, Garmin war es bis Ende
+// 2026). Genau diese Asymmetrie ist der Grund fuer diese Sperre: die
+// tatsaechliche Ueberlast ist klein, aber der Schaden im seltenen Fall ist
+// nicht reparierbar.
 //
 // WARUM NICHT UEBER lastSyncedAt: die 4-Minuten-Drossel haengt ausschliesslich
-// daran, und markConnectionSynced laeuft am ENDE von syncGarminForUser. Wirft
-// ein Abruf davor, wird sie nie erreicht — die Drossel ist danach also
+// daran, und markConnectionSynced laeuft am ENDE eines Laufs. Wirft ein Abruf
+// davor, wird sie nie erreicht — die Drossel ist danach also
 // trivial erfuellt, und jeder Dashboard-Aufruf, jede Telegram-Nachricht und
 // jeder Cron-Tick feuert sofort wieder los. Die Sperre braucht deshalb einen
 // EIGENEN Zeitstempel.

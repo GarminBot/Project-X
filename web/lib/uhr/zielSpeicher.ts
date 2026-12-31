@@ -30,8 +30,7 @@ export const ZIEL_CLAIM_TTL_MS = 10 * 60 * 1000;
  * So oft wird ein Ziel hoechstens versucht, bevor es liegen bleibt.
  *
  * Ohne Obergrenze faehrt eine dauerhaft kaputte Verbindung alle zehn Minuten
- * einen neuen Anlauf gegen den Anbieter — bei Garmin hat genau das die
- * Anti-Bot-Sperre ausgeloest. Ein Erfolg setzt den Zaehler zurueck.
+ * einen neuen Anlauf gegen den Anbieter. Ein Erfolg setzt den Zaehler zurueck.
  */
 export const ZIEL_MAX_VERSUCHE = 5;
 

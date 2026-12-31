@@ -38,6 +38,7 @@ import { frequenzName } from "../einheitDetail";
 import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminActivityDetail";
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
+import { garminNeuVerbinden } from "../garminWeg";
 import { acwrTragfaehigAus, rampeTraegt } from "../injuryKriterien";
 import { hoehenText } from "../hoehenmeter";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "../koerperkomposition";
@@ -141,6 +142,7 @@ export async function profilText(userId: string): Promise<string> {
   if (s?.strydCpWatts) schwellen.push(`Lauf-CP (Stryd) ${s.strydCpWatts} W`);
   zeilen.push(`- Leistungswerte: ${schwellen.length ? schwellen.join(", ") : "noch keine hinterlegt"}`);
   const quellen = verbindungen
+    .filter((v) => !garminNeuVerbinden(v))
     .map((v) => v.provider)
     .filter((q) => q !== "telegram" && q !== "whatsapp")
     .sort();

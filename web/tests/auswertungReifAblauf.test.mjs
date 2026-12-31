@@ -179,8 +179,8 @@ test("der Coach sieht nach dem Training alles, was gemessen wurde (Fynn, 24.12.2
   const uid = await konto(["garmin", "apple_health"]);
   // Vier fruehere Laeufe aus je zwei Quellen: im Vergleich zaehlt jeder einmal.
   await verlaufAus(uid, ["Garmin", "Apple Health"], { garminDetail: { trittfrequenz: 166, bodenkontaktMs: 251 } });
-  // Garmin fuehrt, und die Aufzeichnung liegt nur bei der zweiten Quelle.
-  await lauf(uid, "Garmin");
+  // Garmin fuehrt, seine Aufzeichnung ist da und gibt nichts her: die Werte liegen nur bei der zweiten Quelle.
+  await lauf(uid, "Garmin", { garminDetailAt: new Date() });
   await lauf(uid, "Apple Health", {
     avgWatts: 281,
     garminDetail: { trittfrequenz: 171, frequenzMax: 184, bodenkontaktMs: 240, schrittlaengeM: 1.03, atmungAvg: 34, bewegtSek: 3480, gesamtSek: 3720 },
@@ -300,10 +300,29 @@ test("Strava: keine Auswertung, kein Warten, kein Anstoss (lib/stravaGrenze.ts)"
   assert.equal(await notiz(nurStrava), null);
   assert.ok((await getEinheitenFuerReife(uid, shiftIsoDate(HEUTE, -60))).every((z) => z.source !== "Strava"));
 
-  const garmin = await lauf(uid, "Garmin");
+  // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+  const garmin = await lauf(uid, "Garmin", { garminDetailAt: new Date() });
   assert.equal(await wartetEineEinheit(uid), true);
   await sendPostWorkoutFeedback(uid);
   assert.equal((await nachrichten(uid)).length, 1, "die Garmin-Einheit wartet auf Strava");
   assert.ok(await notiz(garmin));
   assert.ok(modellAnfragen.every((a) => !a.includes("Streng geheime")), "der Strava-Titel steht im Prompt");
+});
+
+test("Garmin schickt Einheit und Aufzeichnung einzeln: die Rueckmeldung wartet auf sie, hoechstens 15 Minuten", async () => {
+  const uid = await konto(["garmin"]);
+  const id = await lauf(uid, "Garmin");
+  await sendPostWorkoutFeedback(uid);
+  assert.equal((await nachrichten(uid)).length, 0, "ohne Runden, Zonen und Anstrengung geschrieben");
+  assert.equal(await notiz(id), null);
+  await db.update(activities).set({ garminDetailAt: new Date() }).where(eq(activities.id, id));
+  await sendPostWorkoutFeedback(uid);
+  assert.equal((await nachrichten(uid)).length, 1, "mit der Aufzeichnung kam nichts");
+  assert.ok(await notiz(id));
+
+  // Von Hand in Garmin Connect eingetragen: dazu kommt nie eine Aufzeichnung.
+  const ohne = await konto(["garmin"]);
+  await lauf(ohne, "Garmin", { createdAt: new Date(Date.now() - 16 * 60_000) });
+  await sendPostWorkoutFeedback(ohne);
+  assert.equal((await nachrichten(ohne)).length, 1, "nach 15 Minuten wartet er noch");
 });

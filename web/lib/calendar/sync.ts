@@ -187,9 +187,9 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   const wettkampfSpur: string[] = [];
   let planNeu = false;
 
-  // Parallel: Google und Graph haben grosszuegige Kontingente. Die sequenzielle
-  // Abarbeitung im Rest des Projekts existiert wegen Garmins Anti-Bot-Systemen
-  // — diesen Grund gibt es hier nicht.
+  // Parallel: Google und Graph haben grosszuegige Kontingente. Die Geraete-Anbieter
+  // werden der Reihe nach abgearbeitet, weil sie schnell sperren — diesen Grund
+  // gibt es hier nicht.
   await Promise.all(
     dran.map(async (k) => {
       try {

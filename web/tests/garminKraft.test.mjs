@@ -4,23 +4,23 @@
 // Die Uebungsnamen unten sind aus den Kraft-Strukturen der Produktion
 // abgeschrieben (21.-23.09.2026). Die Katalog-Kennungen wurden beim Bau gegen
 // Garmins eigene Liste (Exercises.json, 1531 Uebungen) geprueft: jede
-// Kennung in lib/uhr/garminKraft.ts steht dort.
+// Kennung in lib/uhr/garminKraft.ts steht dort. Die Nutzlast daraus baut
+// lib/uhr/garminTraining.ts; hier steht, was sie aus ganzen Krafteinheiten macht.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildWorkoutPayload } from "garmin-connect-sdk";
 import {
-  GARMIN_KILOGRAMM,
-  GARMIN_REPS,
-  GARMIN_REST,
   KRAFT_FAMILIE,
-  bereichereKraftPayload,
   findeUebung,
   gewichtAusText,
   kraftVerluste,
   normiere,
   repsAusText,
 } from "../lib/uhr/garminKraft.ts";
+import { baueTraining, findeUebungOffiziell } from "../lib/uhr/garminTraining.ts";
+
+/** Die Schritte, wie sie zur Uhr gehen. */
+const schritte = (plan) => baueTraining("Test", plan, "11111111-1111-4111-8111-111111111111").segments[0].steps;
 
 // ── Uebungen aus der Produktion → Garmins Katalog ────────────────────────────
 const ERWARTET = [
@@ -127,45 +127,20 @@ const ERICH = {
   ],
 };
 
-function rohPayload(plan) {
-  return buildWorkoutPayload({
-    name: "Test",
-    sport: "running",
-    steps: plan.steps.map((s) =>
-      s.kind === "repeat"
-        ? { type: "repeat", iterations: s.iterations, steps: s.steps.map((k) => ({ type: k.stepType, durationSeconds: Math.round(k.durationMinutes * 60), description: k.description, target: { type: "no_target" } })) }
-        : { type: s.stepType, durationSeconds: Math.round(s.durationMinutes * 60), description: s.description, target: { type: "no_target" } },
-    ),
-  });
-}
-
 test("Erichs Kniebeuge: Uebung aus dem Katalog, 4 Wiederholungen statt 2:00, 55 kg, Pause als rest, keine Pause nach dem letzten Satz der Einheit", () => {
-  const roh = rohPayload(ERICH);
-  const neu = bereichereKraftPayload(roh, ERICH);
-  const gruppe = neu.workoutSegments[0].workoutSteps[1];
-  assert.equal(gruppe.type, "RepeatGroupDTO");
-  assert.equal(gruppe.numberOfIterations, 5);
+  const vorher = structuredClone(ERICH);
+  const [plyo, gruppe] = schritte(ERICH);
+  assert.equal(gruppe.repeatValue, 5);
   assert.equal(gruppe.skipLastRestStep, true);
-  const [satz, pause] = gruppe.workoutSteps;
-  assert.equal(satz.category, "SQUAT");
-  assert.equal(satz.exerciseName, "SQUAT");
-  assert.deepEqual(satz.endCondition, GARMIN_REPS);
-  assert.equal(satz.endConditionValue, 4);
-  assert.equal(satz.weightValue, 55);
-  assert.deepEqual(satz.weightUnit, GARMIN_KILOGRAMM);
+  const [satz, pause] = gruppe.steps;
+  assert.deepEqual([satz.exerciseCategory, satz.exerciseName], ["SQUAT", "SQUAT"]);
+  assert.deepEqual([satz.durationType, satz.durationValue], ["REPS", 4]);
+  assert.deepEqual([satz.weightValue, satz.weightDisplayUnit], [55, "KILOGRAM"]);
   assert.equal(satz.description, "Kniebeuge (Squat) 55 kg, 4 Wdh. — Ausführung im Fokus (Evaluation 23.09.)", "die Notiz bleibt");
-  assert.deepEqual(pause.stepType, GARMIN_REST);
-  assert.equal(pause.endCondition.conditionTypeKey, "time");
-  assert.equal(pause.endConditionValue, 180);
+  assert.deepEqual([pause.intensity, pause.durationType, pause.durationValue], ["REST", "TIME", 180]);
   // Plyometrie ohne Wiederholungszahl: bleibt ein Zeitschritt, aber mit Uebung.
-  const plyo = neu.workoutSegments[0].workoutSteps[0].workoutSteps[0];
-  assert.equal(plyo.endCondition.conditionTypeKey, "time");
-  assert.equal(plyo.endConditionValue, 720);
-  assert.equal(plyo.category, "CARDIO");
-  assert.equal(plyo.exerciseName, "JUMP_ROPE");
-  // Das Eingangs-Payload ist unangetastet.
-  assert.equal(roh.workoutSegments[0].workoutSteps[1].workoutSteps[0].category, undefined);
-  assert.equal(roh.workoutSegments[0].workoutSteps[1].skipLastRestStep, undefined);
+  assert.deepEqual([plyo.durationType, plyo.durationValue, plyo.exerciseCategory, plyo.exerciseName], ["TIME", 720, "CARDIO", "JUMP_ROPE"]);
+  assert.deepEqual(ERICH, vorher, "der gespeicherte Plan ist unangetastet");
 });
 
 // ── Die Pause nach dem letzten Satz: Fynns Einheit vom 05.10.2026, so gespeichert ──
@@ -186,16 +161,17 @@ const FYNN = {
 };
 
 test("Fynns Einheit vom 05.10.: nach dem letzten Satz einer Uebung bleibt die Pause, nur nach der letzten Uebung entfaellt sie", () => {
-  const bloecke = bereichereKraftPayload(rohPayload(FYNN), FYNN).workoutSegments[0].workoutSteps;
-  // Block 1 hat keine Pause am Ende, also kein Feld; Side Plank ist die letzte Uebung.
+  const [plyo, ...bloecke] = schritte(FYNN);
+  assert.equal(plyo.type, "WorkoutStep", "eine Runde ohne Pause ist kein Block");
+  // Side Plank ist die letzte Uebung.
   assert.deepEqual(
     bloecke.map((b) => b.skipLastRestStep),
-    [undefined, false, false, false, false, true],
+    [false, false, false, false, true],
   );
   // Die Pause selbst steht in jedem Block, als rest mit ihrer Zeit.
   assert.deepEqual(
-    bloecke.slice(1).map((b) => [b.workoutSteps[1].stepType.stepTypeKey, b.workoutSteps[1].endConditionValue]),
-    [["rest", 120], ["rest", 120], ["rest", 120], ["rest", 60], ["rest", 60]],
+    bloecke.map((b) => [b.steps[1].intensity, b.steps[1].durationValue]),
+    [["REST", 120], ["REST", 120], ["REST", 120], ["REST", 60], ["REST", 60]],
   );
 });
 
@@ -203,20 +179,20 @@ test("die letzte Pause entfaellt nur, wo sie nichts trennt: am Ende, vor dem Aus
   const satz = (text) => ({ kind: "single", stepType: "interval", durationMinutes: 1, description: text });
   const pause = (min) => ({ kind: "single", stepType: "rest", durationMinutes: min, description: "Pause" });
   const block = (n, ...steps) => ({ kind: "repeat", iterations: n, steps });
-  const felder = (steps) => {
-    const plan = { sport: "strength", steps };
-    return bereichereKraftPayload(rohPayload(plan), plan).workoutSegments[0].workoutSteps.map((s) => s.skipLastRestStep);
-  };
+  const felder = (steps) => schritte({ sport: "strength", steps }).map((s) => s.skipLastRestStep);
   // Eine eigene Pause danach: sonst stuenden zwei hintereinander.
   assert.deepEqual(felder([block(3, satz("Kniebeuge 5 Wdh."), pause(2)), pause(3), block(3, satz("Kreuzheben 5 Wdh."), pause(2))]), [true, undefined, true]);
   // Danach nur noch der Ausklang: keine Pause vor dem Dehnen.
   assert.deepEqual(felder([block(3, satz("Kniebeuge 5 Wdh."), pause(2)), { kind: "single", stepType: "cooldown", durationMinutes: 5, description: "Dehnen" }]), [true, undefined]);
   // Ein Zirkel vor der naechsten Uebung behaelt die Pause nach der letzten Runde.
   assert.deepEqual(felder([block(3, satz("Liegestütze 10 Wdh."), satz("Kniebeuge 10 Wdh."), pause(1.5)), satz("Plank 45 Sek")]), [false, undefined]);
-  // Ein einzelner Satz mit Pause: ohne sie gaebe es zwischen den Uebungen gar keine.
-  assert.deepEqual(felder([block(1, satz("Kniebeuge 5 Wdh."), pause(2)), block(1, satz("Kreuzheben 5 Wdh."), pause(2))]), [false, true]);
-  // Ohne Pause am Ende des Blocks gibt es nichts zu streichen — kein Feld.
-  assert.deepEqual(felder([block(3, pause(1), satz("Kniebeuge 5 Wdh.")), satz("Plank 45 Sek")]), [undefined, undefined]);
+  // Ein einzelner Satz mit Pause: ohne sie gaebe es zwischen den Uebungen gar keine. Nach dem letzten kommt keine mehr.
+  assert.deepEqual(
+    schritte({ sport: "strength", steps: [block(1, satz("Kniebeuge 5 Wdh."), pause(2)), block(1, satz("Kreuzheben 5 Wdh."), pause(2))] }).map((s) => [s.stepOrder, s.intensity]),
+    [[1, "ACTIVE"], [2, "REST"], [3, "ACTIVE"]],
+  );
+  // Ohne Pause am Ende des Blocks gibt es nichts zu streichen.
+  assert.deepEqual(felder([block(3, pause(1), satz("Kniebeuge 5 Wdh.")), satz("Plank 45 Sek")]), [false, undefined]);
 });
 
 test("recovery in einem Kraft-Workout wird zu rest — als recovery zeigt die App '--'", () => {
@@ -227,16 +203,14 @@ test("recovery in einem Kraft-Workout wird zu rest — als recovery zeigt die Ap
       { kind: "single", stepType: "recovery", durationMinutes: 2.5, description: "Pause nach Kniebeuge" },
     ],
   };
-  const neu = bereichereKraftPayload(rohPayload(plan), plan);
-  assert.deepEqual(neu.workoutSegments[0].workoutSteps[1].stepType, GARMIN_REST);
-  assert.equal(neu.workoutSegments[0].workoutSteps[1].description, "Pause nach Kniebeuge");
+  const [, pause] = schritte(plan);
+  assert.deepEqual([pause.intensity, pause.description], ["REST", "Pause nach Kniebeuge"]);
 });
 
 test("das Feld reps schlaegt den Text, gewichtKg ebenso", () => {
   const plan = { sport: "strength", steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, description: "Kniebeuge 8-12 Wdh.", reps: 10, gewichtKg: 60 }] };
-  const s = bereichereKraftPayload(rohPayload(plan), plan).workoutSegments[0].workoutSteps[0];
-  assert.equal(s.endConditionValue, 10);
-  assert.equal(s.weightValue, 60);
+  const [s] = schritte(plan);
+  assert.deepEqual([s.durationValue, s.weightValue], [10, 60]);
 });
 
 test("Warmup und Cooldown behalten die Zeit, bekommen aber die Uebung, wenn eine erkennbar ist", () => {
@@ -247,11 +221,9 @@ test("Warmup und Cooldown behalten die Zeit, bekommen aber die Uebung, wenn eine
       { kind: "single", stepType: "cooldown", durationMinutes: 3, description: "Cool-down: Dehnen und lockern" },
     ],
   };
-  const [w, c] = bereichereKraftPayload(rohPayload(plan), plan).workoutSegments[0].workoutSteps;
-  assert.equal(w.endCondition.conditionTypeKey, "time");
-  assert.equal(w.category, "CARDIO");
-  assert.equal(c.category, undefined);
-  assert.equal(c.endConditionValue, 180);
+  const [w, c] = schritte(plan);
+  assert.deepEqual([w.durationType, w.exerciseCategory], ["TIME", "CARDIO"]);
+  assert.deepEqual([c.durationType, c.durationValue, c.exerciseCategory], ["TIME", 180, undefined]);
 });
 
 test("die Kraft-Familie ist Kraft, HIIT und Cardio — Laufen und Rad bleiben unangetastet", () => {
@@ -267,17 +239,15 @@ test("Verluste: Uebungen ohne Katalog-Eintrag werden mit Namen gemeldet, eine Me
       { kind: "single", stepType: "interval", durationMinutes: 1, description: "Exzentrische Rumpfarbeit" },
     ],
   };
-  const v = kraftVerluste(plan);
+  const v = kraftVerluste(plan, findeUebungOffiziell);
   assert.equal(v.length, 1);
   assert.equal(v[0].art, "uebung");
   assert.equal(v[0].text, "2 Übungen haben keinen Eintrag in Garmins Übungskatalog und laufen als Zeitschritt mit Notiz: Nacken isometrisch, Exzentrische Rumpfarbeit.");
-  assert.deepEqual(kraftVerluste({ sport: "strength", steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, description: "Kniebeuge 5 Wdh." }] }), []);
-  assert.deepEqual(kraftVerluste({ sport: "running", steps: [{ kind: "single", stepType: "interval", durationMinutes: 30, description: "Dauerlauf" }] }), [], "kein Katalog fuer Laufen");
+  assert.deepEqual(kraftVerluste({ sport: "strength", steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, description: "Kniebeuge 5 Wdh." }] }, findeUebungOffiziell), []);
+  assert.deepEqual(kraftVerluste({ sport: "running", steps: [{ kind: "single", stepType: "interval", durationMinutes: 30, description: "Dauerlauf" }] }, findeUebungOffiziell), [], "kein Katalog fuer Laufen");
 });
 
 test("wirft bei keiner Eingabe", () => {
   assert.equal(findeUebung(null), null);
   assert.equal(findeUebung(""), null);
-  assert.deepEqual(bereichereKraftPayload({}, ERICH), {});
-  assert.deepEqual(bereichereKraftPayload({ workoutSegments: [] }, ERICH), { workoutSegments: [] });
 });

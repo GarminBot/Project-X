@@ -1,5 +1,5 @@
 // Ist eine Verbindung eine DATENQUELLE (Uhr, Ring, Plattform, Sync-App) — also
-// etwas, das Trainings oder Gesundheitswerte liefert? Ohne Importe.
+// etwas, das Trainings oder Gesundheitswerte liefert?
 //
 // Keine Datenquelle sind die Messenger (Telegram, WhatsApp), die Kalender und
 // Intervals.icu (bei uns ein Schreib-Ziel, lib/repo.ts ConnectionProvider).
@@ -8,6 +8,8 @@
 // Gebraucht fuer den Hinweis «Verbinde deine Uhr» auf dem Dashboard
 // (Chlauslauf-Audit, 01.12.2026): wer nur Telegram verbunden hat, hat noch
 // keine Quelle.
+
+import { garminNeuVerbinden } from "./garminWeg";
 
 const KEINE_DATENQUELLE = new Set([
   "telegram",
@@ -25,7 +27,7 @@ export function istDatenquelle(provider: string): boolean {
   return !KEINE_DATENQUELLE.has(provider);
 }
 
-/** Hat das Konto mindestens eine verbundene Datenquelle? */
-export function hatDatenquelle(verbindungen: readonly { provider: string }[]): boolean {
-  return verbindungen.some((v) => istDatenquelle(v.provider));
+/** Hat das Konto mindestens eine verbundene Datenquelle? Garmin, das neu verbunden werden muss, liefert nichts. */
+export function hatDatenquelle(verbindungen: readonly { provider: string; meta?: unknown }[]): boolean {
+  return verbindungen.some((v) => istDatenquelle(v.provider) && !garminNeuVerbinden(v));
 }

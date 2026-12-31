@@ -413,16 +413,12 @@ test("nach dem Trennen legt ein liegengebliebener Push nichts mehr an", async (t
   assert.deepEqual(await nimmPushAn({ activities: [lauf(g, 510)] }), []);
 });
 
-test("die Rueckmeldung wartet auf die Aufzeichnung, aber nur kurz und nur offiziell", async (t) => {
-  const g = `g-${eindeutig()}`;
-  const userId = await konto(t, g);
+test("die Rueckmeldung wartet auf die Aufzeichnung, aber nur kurz", () => {
   const e = (mehr) => ({ source: "Garmin", garminDetailAt: null, createdAt: new Date(), ...mehr });
-  assert.equal(await wartetAufAufzeichnung(userId, [e({})]), true);
-  assert.equal(await wartetAufAufzeichnung(userId, [e({ garminDetailAt: new Date() })]), false);
-  assert.equal(await wartetAufAufzeichnung(userId, [e({ createdAt: new Date(Date.now() - 16 * 60_000) })]), false);
-  assert.equal(await wartetAufAufzeichnung(userId, [e({ source: "Strava" })]), false);
-  await db.update(connections).set({ meta: {} }).where(eq(connections.userId, userId));
-  assert.equal(await wartetAufAufzeichnung(userId, [e({})]), false, "der alte Weg holt das Detail im selben Lauf");
+  assert.equal(wartetAufAufzeichnung([e({})]), true);
+  assert.equal(wartetAufAufzeichnung([e({ garminDetailAt: new Date() })]), false);
+  assert.equal(wartetAufAufzeichnung([e({ createdAt: new Date(Date.now() - 16 * 60_000) })]), false);
+  assert.equal(wartetAufAufzeichnung([e({ source: "Strava" })]), false);
 });
 
 // ── Die Adresse ─────────────────────────────────────────────────────────────

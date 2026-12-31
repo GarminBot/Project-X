@@ -17,7 +17,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COACH_TOOLS, coachTools } from "../lib/coachTools.ts";
-import { GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT } from "../lib/garminWeg.ts";
 
 const namen = (liste) => liste.map((t) => t.name);
 
@@ -188,22 +187,6 @@ test("was sich noch nicht verbinden laesst, heisst „kommt bald“ — kein Ver
     assert.ok(nicht.includes(name), `${name} fehlt unter „Nicht verbunden“: ${nicht}`);
     assert.ok(!baldListe.includes(name), `${name} steht unter „kommt bald“, laesst sich aber verbinden: ${baldListe}`);
   }
-});
-
-test("haengt Garmin noch am Passwort, weiss der Coach, dass eine Umstellung nicht gelungen ist", () => {
-  // Am 28.12.2026 schrieb ein Athlet «Gemacht», und der Coach bestaetigte: «Gut, dann läuft es ab jetzt
-  // direkt über Garmin». Umgestellt war nichts. Im Kontext stand nur, dass Garmin verbunden ist.
-  const alt = kontext(new Set(["garmin", GARMIN_PER_PASSWORT]));
-  const zeile = alt.split("\n").find((z) => z.startsWith("Garmin: NICHT umgestellt"));
-  assert.ok(zeile, "die Zeile fehlt");
-  assert.match(zeile, /auch wenn er schreibt, er habe es gemacht.*nicht angekommen.*bestaetige nichts.*\/verbindungen.*15\. Januar 2027.*Sprich es nicht von dir aus an/);
-  assert.doesNotMatch(alt, new RegExp(GARMIN_PER_PASSWORT), "die Kennung ist kein Name fuer ein Geraet");
-  assert.match(alt, /^Garmin$/m, "verbunden ist Garmin trotzdem");
-  const neu = kontext(new Set(["garmin", GARMIN_UMGESTELLT]));
-  assert.doesNotMatch(neu, new RegExp(`NICHT umgestellt|Garmin-Passwort|${GARMIN_UMGESTELLT}`));
-  assert.match(neu, /^Garmin: umgestellt, .*ob das geklappt hat: ja\./m, "sonst sagt er, das koenne er nicht sehen");
-  for (const ohne of [["polar"], ["garmin"]]) assert.doesNotMatch(kontext(new Set(ohne)), /umgestellt/, "ohne Angabe aus der Datenbank sagt er nichts dazu");
-  for (const zusatz of [GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT]) assert.deepEqual(coachTools(new Set(["garmin", zusatz])), coachTools(new Set(["garmin"])), "dieselben Werkzeuge");
 });
 
 test("ohne den Parameter entfaellt der Block ganz", () => {

@@ -4,11 +4,9 @@
 // app/page.tsx (automatischer Sync beim Öffnen des Dashboards) gemeinsam
 // genutzt, damit die Logik nicht doppelt gepflegt werden muss.
 //
-// Garmin läuft über die unoffizielle Login-Anbindung in
-// lib/garminConnect.ts (Benutzername/Passwort statt offiziellem OAuth,
-// siehe dort für Details/Einschränkungen) — das ursprünglich vorbereitete
-// offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
-// da Garmins Developer-Program-Freigabe weiterhin aussteht.
+// Garmin ist die Ausnahme: dort wird nichts abgerufen, Garmin schickt
+// (lib/garminPush.ts). Der Lauf hier hält nur den Zugang am Leben und
+// verarbeitet, was liegenblieb (lib/garminOffiziell.ts).
 
 import { zustellen, zustellwege } from "./deliver";
 import { hatSpur, type Route } from "./route";
@@ -22,8 +20,6 @@ import { reicheresDetail } from "./einheitDetail";
 import { brauchtOhneSoll, OHNE_SOLL, vergleichText, verlaufText, werteZeilen, type VergleichsEinheit, type WerteEinheit } from "./einheitWerte";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
-import { syncGarminForUser } from "./garminConnect";
-import { istOffiziell } from "./garminWeg";
 import { fetchOuraDailyMetrics } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -48,7 +44,6 @@ import {
   getSourceOrder,
   beanspruecheSync,
   gibSyncFrei,
-  getConnectionOhneToken,
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
@@ -271,9 +266,8 @@ export async function syncOuraForUser(userId: string): Promise<number> {
  *     "quittiert und dabei verloren" gehen.
  *  3. Trainings zuerst, Gesundheitsdaten danach mit gesammelten Fehlern:
  *     scheitert der Schlafabruf, sind die Trainings trotzdem gespeichert.
- *     Erst am Ende wird geworfen — dieselbe Aufteilung wie bei Garmin, und
- *     genau deshalb laufen afterSync/revalidatePath in den Aufrufern
- *     ausserhalb des try.
+ *     Erst am Ende wird geworfen, und genau deshalb laufen
+ *     afterSync/revalidatePath in den Aufrufern ausserhalb des try.
  *
  * Ein Fehler hier kann keinen anderen Anbieter mitreissen: syncAllProviders
  * fängt pro Verbindung einzeln ab (siehe Schleife unten).
@@ -423,9 +417,8 @@ export async function syncPolarForUser(userId: string): Promise<number> {
  * Suunto — Trainingseinheiten und Schlaf.
  *
  * Beide Teile sind gegeneinander isoliert: ein Fehler beim Schlaf darf die
- * bereits gespeicherten Trainings nicht mitreissen (dieselbe Lektion wie bei
- * Garmin, wo ein Gesundheitsdaten-Teilfehler die Rueckmeldung nach dem
- * Training verschluckt hat).
+ * bereits gespeicherten Trainings nicht mitreissen. Ein solcher Teilfehler
+ * hat schon einmal die Rueckmeldung nach dem Training verschluckt.
  */
 export async function syncSuuntoForUser(userId: string): Promise<number> {
   const { fetchSuuntoWorkouts, fetchSuuntoSleep, SUUNTO_SOURCE } = await import("./suunto");
@@ -507,20 +500,6 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
 // Zugangs-Test (tests/syncZugang.test.mjs) einen Ort haben — wie bei Polar.
 export { syncGoogleHealthForUser };
 
-/**
- * Garmin, ueber den Weg, auf dem das Konto verbunden ist (lib/garminWeg.ts).
- *
- * Offiziell heisst: es wird nichts abgerufen, Garmin schickt. Der Lauf haelt
- * nur den Zugang am Leben und verarbeitet, was liegenblieb. Der alte Weg
- * bleibt, wie er war.
- */
-export async function syncGarminJeWeg(userId: string): Promise<number> {
-  if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) {
-    return (await import("./garminOffiziell")).syncGarminOffiziell(userId);
-  }
-  return syncGarminForUser(userId);
-}
-
 // Ein Syncer meldet zurueck, WIEVIEL er gespeichert hat — nicht nur, dass er
 // nicht geworfen hat. Daran haengt meta.letzteLieferung und damit die einzige
 // Anzeige, die einen stillen Ausfall von einem ruhigen Tag unterscheidet.
@@ -528,7 +507,9 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
-  garmin: syncGarminJeWeg,
+  // Garmin schickt selbst. Der Lauf haelt den Zugang am Leben und arbeitet
+  // Liegengebliebenes ab; seine Spur schreibt er selbst (EIGENE_SYNC_SPUR).
+  garmin: async (u) => (await import("./garminOffiziell")).syncGarminOffiziell(u),
   polar: syncPolarForUser,
   suunto: syncSuuntoForUser,
   // Wahoo. Dynamisch importiert wie die Indoor-Plattformen: das Modul zieht
@@ -568,6 +549,9 @@ const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>([
   "suunto",
   "coros",
   "google_health",
+  // Bei Garmin wird nichts abgerufen: "keine neuen Daten" bei jedem Takt
+  // klaenge nach einem Ausfall.
+  "garmin",
   // Kalender schreiben ihre Spur je Kalender selbst — eine pauschale Zeile
   // "Abruf: erfolgreich" waere falsch, wenn wegen der Drossel gar nichts lief.
   "google_calendar",
@@ -605,8 +589,7 @@ const SYNC_POLL_MS = 500;
  * abgerufen.
  *
  * Die Folgen sind anbieterabhaengig und teils dauerhaft: WHOOP hat ein
- * EINWEG-Refresh-Token, Garmin laeuft ueber eine inoffizielle Schnittstelle mit
- * Anti-Bot-Systemen, und Strava zaehlt sein Limit pro ANWENDUNG.
+ * EINWEG-Refresh-Token, und Strava zaehlt sein Limit pro ANWENDUNG.
  *
  * @param minAbstandMs  > 0 macht den Mindestabstand zum Teil derselben atomaren
  *                      Bedingung (ersetzt die isStale-Pruefung).
@@ -655,11 +638,10 @@ export async function syncAllProviders(
   const connections = await getConnections(userId);
   const synced: string[] = [];
   const errors: string[] = [];
-  // Getrennt von "synced" verfolgt: syncGarminForUser() etc. können werfen,
-  // OBWOHL Aktivitäten bereits gespeichert wurden (z.B. bei einem reinen
-  // Gesundheitsdaten-Teilfehler, siehe garminConnect.ts) — "synced" allein
-  // würde die proaktive Rückmeldung dann fälschlich überspringen, auch wenn
-  // neue Trainings tatsächlich da sind.
+  // Getrennt von "synced" verfolgt: ein Syncer kann werfen, OBWOHL
+  // Aktivitäten bereits gespeichert wurden (z.B. Polar, wenn nur der Schlaf
+  // scheitert) — "synced" allein würde die proaktive Rückmeldung dann
+  // fälschlich überspringen, auch wenn neue Trainings tatsächlich da sind.
   let attemptedAny = false;
 
   for (const conn of connections) {
@@ -706,9 +688,7 @@ export async function syncAllProviders(
       // Die Zahl kommt jetzt vom Syncer selbst. Sie geht zusaetzlich an
       // merkeSyncSpur, das daraus meta.letzteLieferung fortschreibt — den
       // einzigen Wert, der "seit wann kommt nichts mehr" beantworten kann.
-      // Garmin offiziell schreibt sie auch selbst: dort wird nichts abgerufen,
-      // "keine neuen Daten" bei jedem Takt klaenge nach einem Ausfall.
-      if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider) && !(provider === "garmin" && istOffiziell(conn))) {
+      if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider)) {
         await merkeSyncSpur(
           userId,
           conn.provider as ConnectionProvider,
@@ -717,7 +697,7 @@ export async function syncAllProviders(
         );
       }
     } catch (err) {
-      // Auch ein geworfener Durchgang ZAEHLT als Versuch: Garmin wirft z.B. bei
+      // Auch ein geworfener Durchgang ZAEHLT als Versuch: Polar wirft z.B. bei
       // einem reinen Gesundheitsdaten-Teilfehler, obwohl Aktivitaeten bereits
       // gespeichert wurden — die Rueckmeldung soll das nicht verpassen.
       attemptedAny = true;
@@ -797,19 +777,12 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
   //
   // REPARIERT: Die Abbruchbedingung prüfte früher nur lthrRun UND
   // thresholdPaceMinPerKm. Genau diese beiden setzt aber uebernehmeSchwellenwerte
-  // (lib/garminMetrics.ts) bei JEDEM Garmin-Sync aus Garmins eigenen Werten —
-  // der Rest dieser Funktion lief damit praktisch nie, und lthrRide blieb bei
-  // jedem Garmin-Nutzer dauerhaft leer, obwohl er sich aus den Ausfahrten
-  // schätzen lässt. Ohne lthrRide rechnet die Trainingslast für Radeinheiten
-  // mit dem pauschalen Ersatzfaktor.
-  if (
-    s?.lthrRun != null &&
-    s?.lthrRide != null &&
-    s?.thresholdPaceMinPerKm != null &&
-    s?.ftpWatts != null
-  ) {
-    return;
-  }
+  // (lib/garminMetrics.ts) aus Garmins eigenen Werten — der Rest dieser
+  // Funktion lief damit praktisch nie, und lthrRide blieb bei jedem
+  // Garmin-Nutzer dauerhaft leer, obwohl er sich aus den Ausfahrten schätzen
+  // lässt. Ohne lthrRide rechnet die Trainingslast für Radeinheiten mit dem
+  // pauschalen Ersatzfaktor.
+  if (s?.lthrRun != null && s?.lthrRide != null && s?.thresholdPaceMinPerKm != null) return;
 
   // LAST_ZEILEN wie ueberall: hier entsteht zwar keine Lastreihe, aber es ist
   // dasselbe Historienfenster — und fuer eine Schwellenwert-Schaetzung sind mehr
@@ -817,31 +790,12 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
   // fehlt.
   const [roh, quellenReihenfolge] = await Promise.all([getActivities(userId, LAST_ZEILEN), getSourceOrder(userId)]);
   const activities = mergeDuplicateActivities(roh, quellenReihenfolge);
-  // Garmins Profil NUR befragen, wenn davon überhaupt noch etwas fehlen kann:
-  // es liefert lthrRun, Schwellenpace und FTP. Sind die drei bereits belegt
-  // (in der Regel, weil der Schnappschuss sie gerade übernommen hat), wäre das
-  // eine Anfrage an Garmins inoffizielle Schnittstelle für nichts — und die
-  // fehlende lthrRide kommt ohnehin nur aus der Schätzung darunter.
-  const garminKannHelfen = s?.lthrRun == null || s?.thresholdPaceMinPerKm == null || s?.ftpWatts == null;
-  // Nur ueber den alten Weg: offiziell lassen sich die Schwellen nicht
-  // abfragen, sie kommen mit der Aufzeichnung (lib/garminPush.ts).
-  const garminConn = garminKannHelfen ? await getConnection(userId, "garmin") : null;
-  const hatGarmin = garminConn?.accessTokenEnc != null && !istOffiziell(garminConn);
-
-  const schaetzung = await bestimmeSchwellen(
-    activities,
-    hatGarmin
-      ? async () => {
-          const { garminRawGet } = await import("./garminConnect");
-          return garminRawGet(userId, "/userprofile-service/userprofile/user-settings");
-        }
-      : undefined,
-  );
+  const schaetzung = bestimmeSchwellen(activities);
   if (!schaetzung) return;
   // ── AUS DEM STAND IM MOMENT DES SCHREIBENS ──────────────────────────────
   //
-  // Bis zum 17.10.2026 rechnete ergaenzeSchwellen aus `s` — dem Profil von
-  // VOR der Garmin-Abfrage — und schrieb die ganzen performance_settings
+  // Bis zum 17.10.2026 rechnete ergaenzeSchwellen aus `s` — dem Profil vom
+  // Anfang dieser Funktion — und schrieb die ganzen performance_settings
   // daraus zurueck. Der Sync laeuft im Hintergrund, waehrend der Athlet
   // chattet: was der Coach (update_performance_settings), das Formular auf
   // /analytics oder der Garmin-Abgleich in dieser Zeit gesetzt hatte, war
@@ -882,8 +836,7 @@ type CoachableActivity = {
 
 // Für die Einordnung zählt die GERÄTE-Aufzeichnung: Titel, Sportart und Dauer
 // kommen von der Uhr, nicht von der Weiterleitung. Einzelne Kennzahlen, die
-// dort fehlen (Garmin liefert Ø-Puls nur beim Detail-Abruf, siehe
-// garminConnect.ts), werden aus der Zweitquelle ergänzt, statt die ganze
+// dort fehlen, werden aus der Zweitquelle ergänzt, statt die ganze
 // Zeile zu verwerfen — vorher gewann pauschal die Zeile MIT Puls, also fast
 // immer Strava, was der Geräte-zuerst-Regel widersprach.
 //
@@ -913,8 +866,7 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Kalorien liegen meist nur auf der Strava-Zeile (Detailabruf), die Basis
     // ist aber die Garmin-Zeile — ergänzen, wie beim Puls.
     if (base.calories == null && other.calories != null) base.calories = other.calories;
-    // Hoehenmeter ebenso: bei Garmin vorn liegen sie oft nur auf der
-    // Strava-Zeile (Garmin traegt sie erst nach dem Detailabruf).
+    // Hoehenmeter ebenso: sie liegen oft nur auf einer der beiden Zeilen.
     if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
     // Aufzeichnung und Leistung wie in der App (mergeDuplicateActivities): fuehrt
     // eine Zeile ohne Runden und Watt, sah der Coach die der anderen Quelle nicht.
@@ -1002,9 +954,8 @@ export function describeCompletedWorkout(
     );
   }
 
-  // Pace notfalls selbst ausrechnen: Garmin-Aktivitäten liefern sie beim
-  // Sync bewusst nicht mit (siehe garminConnect.ts), sie ist aber genau die
-  // Zahl, an der der Coach die Intensität festmacht.
+  // Pace notfalls selbst ausrechnen: nicht jede Quelle liefert sie mit, sie
+  // ist aber genau die Zahl, an der der Coach die Intensität festmacht.
   const pace = activity.avgPaceMinPerKm ?? (activity.distanceKm > 0 && activity.durationMin > 0 ? activity.durationMin / activity.distanceKm : null);
   if (pace) {
     // formatTempo statt formatPace: die Einheit haengt an der Sportart.
@@ -1303,19 +1254,15 @@ export function waehleSpurFuerBild(
 const AUFZEICHNUNG_GEDULD_MS = 15 * 60 * 1000;
 
 /**
- * Offiziell mit Garmin verbunden, kommen Einheit und Aufzeichnung einzeln an —
- * meist Sekunden auseinander. Faellt der Takt genau dazwischen, schriebe der
- * Coach ueber ein Training ohne Runden, Zonen und Anstrengung. Dann wartet er
- * auf den naechsten Lauf; die Aufzeichnung loest ihn selbst aus.
+ * Von Garmin kommen Einheit und Aufzeichnung einzeln an — meist Sekunden
+ * auseinander. Faellt der Takt genau dazwischen, schriebe der Coach ueber ein
+ * Training ohne Runden, Zonen und Anstrengung. Dann wartet er auf den
+ * naechsten Lauf; die Aufzeichnung loest ihn selbst aus.
  */
-export async function wartetAufAufzeichnung(
-  userId: string,
-  einheiten: { source: string; garminDetailAt: Date | null; createdAt: Date }[],
-): Promise<boolean> {
-  const jung = einheiten.some(
+export function wartetAufAufzeichnung(einheiten: { source: string; garminDetailAt: Date | null; createdAt: Date }[]): boolean {
+  return einheiten.some(
     (a) => a.source === "Garmin" && a.garminDetailAt == null && Date.now() - new Date(a.createdAt).getTime() < AUFZEICHNUNG_GEDULD_MS,
   );
-  return jung && istOffiziell(await getConnectionOhneToken(userId, "garmin"));
 }
 
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
@@ -1352,7 +1299,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // (hoechstens zehn Minuten) wertet sie aus. Warten geht hier schlecht: die Webhooks haben 60 s,
   // und der Modellaufruf kommt erst noch (R-140).
   if ((await antwortStehtAusMs(userId).catch(() => 0)) > 0) return;
-  if (await wartetAufAufzeichnung(userId, uncoached)) return;
+  if (wartetAufAufzeichnung(uncoached)) return;
   // Fehlt noch eine Quelle, die solche Einheiten ueblicherweise liefert, wartet
   // die Auswertung auf den naechsten Lauf (R-132). Eine leere Aufzeichnung und
   // eine, die nur neu hereinkam, bekommen keine (R-153). Vor allem Teuren, und je

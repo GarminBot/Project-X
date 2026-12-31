@@ -3,7 +3,7 @@
  * die jeder Leser an activities.garmin_detail.wetter geht.
  *
  * ── DER ANLASS (23.12.2026) ─────────────────────────────────────────────────
- * Garmins alter (inoffizieller) Weg liefert die Temperatur immer in Fahrenheit.
+ * Der Passwort-Weg zu Garmin (bis Ende 2026) lieferte die Temperatur immer in Fahrenheit.
  * Bis zum 23.12.2026 rechnete `celsius()` (lib/garminActivityDetail.ts) nur Werte
  * ueber 40 um (bis zum 19.09.2026 nur ueber 45). Im Sommer fiel das nicht auf:
  * was gespeichert wurde, war schon umgerechnet. Im Dezember liegen die Rohwerte
@@ -11,12 +11,12 @@
  * bei −3 bis +4 °C. Der Coach schob den hohen Puls auf die Hitze, und die
  * Trinkmenge rechnete mit einem Sommertag.
  *
- * Neue Zeilen des alten Wegs tragen seither die Marke `einheit: "C"`. Die alten
- * Zeilen bleiben, wie sie sind (nichts in Produktion ohne Auftrag); hier werden
- * sie beim Lesen gedeutet.
+ * Was dieser Weg danach noch schrieb, traegt die Marke `einheit: "C"`. Die
+ * Zeilen davor bleiben, wie sie sind (nichts in Produktion ohne Auftrag); hier
+ * werden sie beim Lesen gedeutet.
  *
  * ── WORAN MAN EINE ALTE ZEILE ERKENNT ───────────────────────────────────────
- * An der Startzeit im selben Detail: der alte Weg uebernimmt Garmins
+ * An der Startzeit im selben Detail: der alte Weg uebernahm Garmins
  * «2026-12-05T08:28:54.0», der offizielle schreibt unsere Ortszeit
  * «2026-12-05 08:28:54». Der offizielle Weg (lib/garminFit.ts) liefert echte °C
  * und wird nie angefasst — auch nicht, wenn jemand im Dezember bei 28 °C auf
@@ -38,18 +38,18 @@ import type { GarminActivityDetail, GarminWetter } from "@/db/schema";
 import { STARTWERTE } from "./startwerte";
 
 /** Was gespeichert ist. `einheit` traegt nur, wer sicher °C geschrieben hat. */
-export type GespeichertesWetter = GarminWetter & { einheit?: "C" };
+type GespeichertesWetter = GarminWetter & { einheit?: "C" };
 
 /** Kleiner kann ein von `celsius()` umgerechneter Wert nicht sein: 41 °F sind 5 °C. */
 const KLEINSTER_UMGERECHNET = 5;
 
-/** Garmins eigene Startzeit («2026-12-05T08:28:54.0»), ohne Zone — nur der alte Weg legt sie so ab. */
+/** Garmins eigene Startzeit («2026-12-05T08:28:54.0»), ohne Zone — nur der alte Weg legte sie so ab. */
 const ALTE_STARTZEIT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 /** Einheiten bis zu diesem Tag koennen altes Wetter neben einer offiziellen Startzeit tragen. */
 const MISCHZEILEN_BIS = "2026-12-31";
 
-export function fahrenheitZuCelsius(f: number): number {
+function fahrenheitZuCelsius(f: number): number {
   return Math.round(((f - 32) * 5) / 9);
 }
 

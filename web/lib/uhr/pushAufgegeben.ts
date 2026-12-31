@@ -2,7 +2,7 @@
 // Daten des Trainings.
 //
 // ── DER BEFUND ─────────────────────────────────────────────────────────────
-// Ein Push auf die Garmin-Uhr scheitert (Sitzung abgelaufen, Rate-Limit,
+// Ein Push auf die Garmin-Uhr scheitert (Zugang beendet, Rate-Limit,
 // offener Schritt). Das Aufhol-Netz (lib/proactive.ts) versucht es bis zu
 // WATCH_PUSH_MAX_VERSUCHE mal, dann liegt die Einheit still auf
 // "push_failed". Sichtbar war das nur, wer /plan oeffnete — der Athlet stand
@@ -128,7 +128,7 @@ export function pushAufgegebenText(
   }
   zeilen.push(
     "",
-    `Neu anstossen kannst du es auf ${planUrl} (Knopf an der Einheit). Steht dort „Sitzung abgelaufen" oder „neu mit Garmin verbinden", verbinde Garmin unter /verbindungen neu — dann läuft es wieder von selbst.`,
+    `Neu anstossen kannst du es auf ${planUrl} (Knopf an der Einheit). Steht dort „neu mit Garmin verbinden", verbinde Garmin unter /verbindungen neu — dann läuft es wieder von selbst.`,
   );
   return zeilen.filter((z) => z !== null).join("\n");
 }
@@ -162,7 +162,7 @@ async function meldeUhrPushAufgegeben(id: string, versuche: number): Promise<voi
           ...(w.detail?.trim() ? [{ art: "text" as const, inhalt: w.detail.trim().slice(0, 600) }] : []),
           ...(struktur.length > 0 ? [{ art: "punkte" as const, punkte: struktur }] : []),
           { art: "knopf", text: "Auf /plan neu anstossen", href: planUrl },
-          { art: "klein", inhalt: `Steht dort „Sitzung abgelaufen" oder „neu mit Garmin verbinden", verbinde Garmin unter ${basis}/verbindungen neu — dann läuft es wieder von selbst.` },
+          { art: "klein", inhalt: `Steht dort „neu mit Garmin verbinden", verbinde Garmin unter ${basis}/verbindungen neu — dann läuft es wieder von selbst.` },
           { art: "klein", inhalt: "— dein Coach bei Sniixx" },
         ],
         fussnote: "Du bekommst diese Mail, weil eine geplante Einheit nach allen Versuchen nicht auf deine Uhr kam. Sie kommt einmal je Einheit.",

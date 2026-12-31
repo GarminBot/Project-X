@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 
 const quelle = (pfad) => readFileSync(new URL(`../${pfad}`, import.meta.url), "utf8");
 
-const { LOGIN_REGEL, LOGIN_IP_REGEL, SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL, GARMIN_LOGIN_REGEL } = await import("../lib/rateLimit.ts");
+const { LOGIN_REGEL, LOGIN_IP_REGEL, SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL } = await import("../lib/rateLimit.ts");
 
 test("Drosseln: zwanzig Registrierungen hinter einer Adresse, aber hoechstens fuenf je E-Mail", () => {
   // Am Anlass sitzen Dutzende hinter derselben IPv4 (app.sniixx.com hat kein IPv6).
@@ -41,22 +41,6 @@ test("Drosseln: die Registrierung zaehlt IP UND Adresse, beide im Zweifel sperre
   assert.match(route, /const drossel = !proIp\.erlaubt \? proIp : proAdresse;/);
   const login = quelle("app/api/auth/login/route.ts");
   assert.match(login, /pruefeUndZaehle\("login-ip",\s*ip,\s*LOGIN_IP_REGEL,\s*"sperren"\)/);
-});
-
-test("Garmin verbinden: hoechstens drei Anlaeufe je 30 Minuten und Konto — gezaehlt VOR dem Login, zurueckgesetzt erst nach dem Erfolg", () => {
-  assert.ok(GARMIN_LOGIN_REGEL.maxVersuche <= 3, "Garmins Anti-Bot sperrte das Konto nach zwei Fehlversuchen");
-  assert.ok(GARMIN_LOGIN_REGEL.fensterMinuten >= 30);
-  const src = quelle("lib/actions.ts");
-  const start = src.indexOf("export async function connectGarminAction");
-  const ende = src.indexOf("export async function confirmGarminMfaAction");
-  const fn = src.slice(start, ende);
-  const zaehlen = fn.indexOf('pruefeUndZaehle("garmin-login", user.sub, GARMIN_LOGIN_REGEL)');
-  const login = fn.indexOf("connectGarminForUser(");
-  const fehlschlag = fn.indexOf("if (!result.ok)");
-  const zurueck = fn.indexOf('limitZuruecksetzen("garmin-login", user.sub)');
-  assert.ok(zaehlen > 0, "der Garmin-Login wird nicht gezaehlt");
-  assert.ok(zaehlen < login, "gezaehlt werden muss VOR dem Login bei Garmin");
-  assert.ok(fehlschlag > login && zurueck > fehlschlag, "zurueckgesetzt werden darf erst nach dem Erfolg");
 });
 
 const { anmeldeFehler, istSupabaseDrossel, DROSSEL_TEXT, AUSFALL_TEXT, FALSCH_TEXT } = await import("../lib/anmeldeFehler.ts");

@@ -17,7 +17,6 @@ const { normalisiereSchritte, geschaetzteMinuten, strukturBefunde, uhrNachbesser
 const { bereinigeZiele, zielePlausibel } = await import("../lib/uhr/zielPlausibilitaet.ts");
 const { pruefeKraftStruktur } = await import("../lib/uhrStrukturTreue.ts");
 const { baueTraining, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
-const { kraftVerluste } = await import("../lib/uhr/garminKraft.ts");
 const { nimmtMehrsport } = await import("../lib/uhr/garminGeraete.ts");
 const { baueAufbau } = await import("../lib/uhr/aufbau.ts");
 const { strukturZeilen } = await import("../lib/uhr/pushAufgegeben.ts");
@@ -344,10 +343,8 @@ test("Geraete mit einer Sportart: alles unter der Sportart der Planzeile, die an
   assert.match(s.description, /^Rad: Locker, .*125.*140/);
   // Der Radschritt ist keine Uebung, die im Katalog fehlt; die unbekannte Uebung daneben schon.
   const mitFremder = { ...unterKraft, steps: [...unterKraft.steps, einzeln("interval", 1, { description: "Zottelhopser" }), einzeln("cooldown", 5, { sport: "cycling" }), einzeln("interval", 5, { sport: "cycling" })] };
-  for (const verluste of [trainingVerluste, kraftVerluste]) {
-    assert.deepEqual(verluste(bildeAb(unterKraft, GARMIN, null).plan), []);
-    assert.match(verluste(bildeAb(mitFremder, GARMIN, null).plan)[0].text, /^Eine Übung hat .*: Zottelhopser\.$/);
-  }
+  assert.deepEqual(trainingVerluste(bildeAb(unterKraft, GARMIN, null).plan), []);
+  assert.match(trainingVerluste(bildeAb(mitFremder, GARMIN, null).plan)[0].text, /^Eine Übung hat .*: Zottelhopser\.$/);
   // Wo ohnehin nur Titel und Beschreibung ankommen, gibt es dazu nichts zu sagen.
   assert.equal(bildeAb(RAD_KRAFT, KALENDER, null).verluste.filter((v) => /Sportarten/.test(v.text)).length, 0);
 });

@@ -5,8 +5,8 @@
  * `connections`-Zeile: `byProvider.has(p.id)` hiess "oben bei den aktiven
  * Geraeten". Fuer vierzehn der fuenfzehn Anbieter stimmt das auch, denn ihre
  * Zeile entsteht erst NACH einem erfolgreichen Vorgang — nach dem
- * OAuth-Callback (Strava, Whoop, Oura, Polar, Suunto, Wahoo, Google-, Microsoft-
- * Kalender), nach einem geglueckten Login (Garmin, Zwift, MyWhoosh), nach einem
+ * OAuth-Callback (Garmin, Strava, Whoop, Oura, Polar, Suunto, Wahoo, Google-,
+ * Microsoft-Kalender), nach einem geglueckten Login (Zwift, MyWhoosh), nach einem
  * geprueften Schluessel (Intervals), nach einem gelesenen Kalender (ICS,
  * CalDAV) oder nach dem Einloesen des Codes im Messenger (Telegram, WhatsApp).
  *

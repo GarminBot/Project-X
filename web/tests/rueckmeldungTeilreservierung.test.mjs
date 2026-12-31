@@ -78,7 +78,7 @@ async function erichMitZweiQuellen() {
   await db.insert(connections).values({ userId: id, provider: "telegram", externalId: "990301" });
   const lauf = { userId: id, type: "Lauf", title: "Bakken", date: HEUTE, distanceKm: 12.4, durationMin: 64, avgHr: 141, startedAt: `${HEUTE} 11:36:46` };
   // Lauf A haelt die Garmin-Zeile: reserviert, die Notiz steht noch nicht.
-  const [g] = await db.insert(activities).values({ ...lauf, source: "Garmin", externalId: `g-${randomUUID()}`, coachNoteClaimedAt: new Date() }).returning({ id: activities.id });
+  const [g] = await db.insert(activities).values({ ...lauf, source: "Garmin", externalId: `g-${randomUUID()}`, garminDetailAt: new Date(), coachNoteClaimedAt: new Date() }).returning({ id: activities.id });
   // Die Kopie aus Apple Health kommt gerade herein.
   const [s] = await db.insert(activities).values({ ...lauf, type: "Lauf", source: "Apple Health", externalId: `a-${randomUUID()}`, startedAt: `${HEUTE}T11:36:46Z` }).returning({ id: activities.id });
   return { id, garmin: g.id, kopie: s.id };

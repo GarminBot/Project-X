@@ -107,10 +107,9 @@ async function planNeuErstellen(req: Request) {
   //
   // "watch" ist die Garmin-Phase: alte Uhr-Termine entfernen, neue pushen.
   // Sie lief bisher im Anschluss an die Planung in DERSELBEN Invocation und
-  // war damit ein zweiter, unabhängiger Weg ins Timeout — gemessen 10 bis 20
-  // sequenzielle Garmin-Requests plus zwei getrennte Sitzungsaufbauten, also
-  // 5 bis 19 Sekunden, die zusätzlich zum Modellaufruf ins 60-Sekunden-Budget
-  // mussten. Schlimmer noch: der Erfolg der Planung war zu diesem Zeitpunkt
+  // war damit ein zweiter, unabhängiger Weg ins Timeout — damals gemessen 10
+  // bis 20 Garmin-Requests nacheinander, also 5 bis 19 Sekunden, die
+  // zusätzlich zum Modellaufruf ins 60-Sekunden-Budget mussten. Schlimmer noch: der Erfolg der Planung war zu diesem Zeitpunkt
   // bereits protokolliert, ein Abbruch hier hätte also einen protokollierten
   // Erfolg neben einer halb aktualisierten Uhr hinterlassen.
   if (body.mode === "watch") {

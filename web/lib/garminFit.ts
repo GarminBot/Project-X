@@ -175,7 +175,7 @@ function zonenVonDerUhr(m: FitNachrichten, art: "bpm" | "watt"): GarminZonenMinu
   return erg;
 }
 
-/** "barbellBenchPress" -> "barbell bench press", wie der alte Weg es ablegte. */
+/** "barbellBenchPress" -> "barbell bench press", so stehen auch die aelteren Einheiten da. */
 const klartext = (s: string): string =>
   s
     .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
@@ -295,7 +295,7 @@ export async function werteAus(
   const detail: GarminActivityDetail = { ...basis.detail };
   // Der Vermerk nennt die Quelle nur, wenn sie NICHT Garmin ist (db/schema.ts).
   delete detail.quelle;
-  // Ortszeit wie beim alten Weg: der Coach liest daraus die Uhrzeit.
+  // Ortszeit: der Coach liest daraus die Uhrzeit.
   if (p.startZeit) detail.startZeit = p.startZeit;
 
   // Die eigenen Zonen des Athleten gewinnen; ohne sie die Einteilung der Uhr.
@@ -327,7 +327,7 @@ export async function werteAus(
     detail,
     avgHr: basis.avgHr,
     watt: basis.watt,
-    selbst: leseSelbstEinschaetzung({ directWorkoutRpe: s?.workoutRpe, directWorkoutFeel: s?.workoutFeel }),
+    selbst: leseSelbstEinschaetzung({ rpe: s?.workoutRpe, gefuehl: s?.workoutFeel }),
     route: strecke(m) ?? leereRoute("garmin"),
     verlauf: basis.verlauf ? verdichte(basis.verlauf) : null,
     schwellen: {

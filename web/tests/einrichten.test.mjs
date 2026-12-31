@@ -164,6 +164,8 @@ async function einheit(userId, ext, createdAt) {
     distanceKm: 8,
     durationMin: 45,
     createdAt,
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    garminDetailAt: createdAt,
   });
 }
 

@@ -184,13 +184,14 @@ export async function setzeGarminRechte(userId: string, rechte: GarminRecht[]): 
 const ALTE_UHR_FRIST_MS = 20_000;
 
 /**
- * Beim Wechsel vom Passwort-Weg: was der alte Weg auf die Uhr gelegt hat, mit
- * der alten Sitzung abraeumen, solange es sie noch gibt.
+ * Beim Wechsel auf ein anderes Garmin-Konto: unsere Trainings dort abraeumen,
+ * solange der Zugang noch gilt.
  *
- * Danach legt der neue Weg dieselben Trainings neu an. Ohne das Raeumen
+ * Danach legt der naechste Lauf dieselben Trainings neu an. Ohne das Raeumen
  * stuende jede Einheit der Woche doppelt auf der Uhr. Gibt zurueck, wie viele
  * Eintraege stehenblieben: die muss der Athlet von Hand loeschen, und das
- * erfaehrt er.
+ * erfaehrt er. Bei einer Zeile aus der Zeit des Passwort-Logins sind das alle
+ * kommenden: in jenes Konto kommen wir nicht mehr.
  */
 async function raeumeAlteUhr(userId: string): Promise<number> {
   let reste = 0;
@@ -204,16 +205,16 @@ async function raeumeAlteUhr(userId: string): Promise<number> {
     const offen = (await getAthleteProfile(userId)).watchOrphans;
     reste = Array.isArray(offen) ? offen.length : 0;
   } catch (err) {
-    console.warn(`Garmin-Wechsel: Uhr des alten Wegs fuer ${userId} nicht geraeumt:`, err);
+    console.warn(`Garmin-Wechsel: Uhr des bisherigen Kontos fuer ${userId} nicht geraeumt:`, err);
   }
-  // Wie beim Trennen: die Kennungen des alten Wegs sind danach wertlos.
+  // Wie beim Trennen: die Kennungen des bisherigen Kontos sind danach wertlos.
   await updateAthleteProfile(userId, { watchOrphans: null });
   await setzeUhrFelderZurueck(userId);
   return reste;
 }
 
 export type VerbindErgebnis = {
-  /** Trainings, die der alte Weg auf der Uhr liess und wir nicht entfernen konnten. */
+  /** Trainings aus der bisherigen Verbindung, die wir nicht von der Uhr nehmen konnten. */
   uhrReste: number;
   /** Was der Athlet NICHT freigegeben hat; null = Garmin sagte es nicht. */
   fehlendeRechte: GarminRecht[] | null;
@@ -257,7 +258,8 @@ export async function verbindeOffiziell(userId: string, token: GarminTokenAntwor
   meta.garminVerlauf = verlaufAlt ?? neuerVerlauf();
 
   // Token, Nutzer-ID und Marke in EINER Anweisung: stuende das Token auch nur
-  // kurz ohne Marke da, hielte der alte Weg es fuer seines und loeschte es.
+  // kurz ohne Marke da, gaelte die Zeile als alte, und der Aufraeumlauf
+  // (app/api/cron/watchdog) naehme ihr das frische Token wieder weg.
   await upsertConnection(userId, "garmin", {
     accessTokenEnc: encrypt(token.access_token),
     refreshTokenEnc: encrypt(token.refresh_token),

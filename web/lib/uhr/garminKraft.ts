@@ -1,29 +1,22 @@
 // Kraft auf der Garmin-Uhr — so, wie Garmin selbst ein Kraft-Workout beschreibt.
 //
 // ── WARUM ES DAS BRAUCHT ─────────────────────────────────────────────────────
-// Bis zum 23.09.2026 ging eine Krafteinheit als Folge zeitbasierter
-// "interval"-Schritte auf die Uhr: der Uebungsname stand nur in der Notiz,
-// die Uhr zaehlte einen Countdown von "2:00" fuer "Kniebeuge 4 Wdh." und zeigte
-// als Schrittnamen "Interval". Garmin kennt Kraft anders: jeder Schritt ist
-// eine UEBUNG aus dem eigenen Katalog (category + exerciseName), endet nach
-// WIEDERHOLUNGEN (endCondition "reps") statt nach Zeit, traegt optional ein
-// Gewicht, und die Satzpause ist ein "rest"-Schritt. So zeigt die Uhr
-// "Kniebeuge · 4 Wdh. · 55 kg", zaehlt die Wiederholungen und laeuft nach dem
-// Satz in die Pause.
+// Bis zum 23.09.2026 ging eine Krafteinheit als Folge von Zeitschritten auf die
+// Uhr: der Uebungsname stand nur in der Notiz, und fuer "Kniebeuge 4 Wdh." lief
+// ein Countdown von "2:00". Garmin kennt Kraft anders: jeder Schritt ist eine
+// UEBUNG aus dem eigenen Katalog, endet nach WIEDERHOLUNGEN statt nach Zeit,
+// traegt optional ein Gewicht, und danach laeuft die Satzpause. So zeigt die
+// Uhr "Kniebeuge · 4 Wdh. · 55 kg" und zaehlt mit.
 //
-// ── QUELLEN (nichts davon ist geraten) ───────────────────────────────────────
+// Hier steht das Lesen: welche Uebung, wie viele Wiederholungen, welches
+// Gewicht, welche Pause. Die Nutzlast baut daraus lib/uhr/garminTraining.ts.
+//
+// ── QUELLE DER KENNUNGEN (nichts davon ist geraten) ──────────────────────────
 //   - Garmins Uebungskatalog: https://connect.garmin.com/web-data/exercises/Exercises.json
-//     (47 Kategorien, 1531 Uebungen; jede Kennung unten steht dort, geprueft
-//     am 23.09.2026 mit scripts-freiem Abgleich in der Session, siehe
-//     tests/garminKraft.test.mjs fuer die Form).
+//     (47 Kategorien, 1531 Uebungen; jede Kennung unten steht dort, geprueft am
+//     23.09.2026). Wo die Training API einen Namen nicht kennt, uebersetzt
+//     KATALOG_ERSATZ in lib/uhr/garminTraining.ts.
 //   - Deutsche Anzeigenamen: .../web-translations/exercise_types/exercise_types_de.properties
-//   - Nutzlast-Form: github.com/n1t3k/garmin-strength-api (inoffizielle
-//     Dokumentation) und die Garmin-Connect-Fixtures in
-//     github.com/dugganm24/workout_editor (PR 17): endCondition "reps" hat die
-//     conditionTypeId 10; "recovery" als Pausentyp zeigt in der App "--", die
-//     Pause ist "rest" (5); ein unbekannter exerciseName wird angenommen und
-//     leer gespeichert (kein 400); Gewicht als weightValue in der Einheit
-//     weightUnit (kilogram: unitId 8, factor 1000).
 //
 // ── WAS HIER NICHT STEHT ─────────────────────────────────────────────────────
 // Keine Garmin-Kennung im Datenmodell. Der Plan (WatchPlan) bleibt
@@ -254,13 +247,6 @@ export function gewichtAusText(text: string | null | undefined): number | null {
   return Number.isFinite(kg) && kg > 0 ? kg : null;
 }
 
-// ── Garmins Nutzlast-Bausteine (siehe Quellen im Kopf) ────────────────────────
-export const GARMIN_REPS = { conditionTypeId: 10, conditionTypeKey: "reps", displayOrder: 10, displayable: true } as const;
-export const GARMIN_REST = { stepTypeId: 5, stepTypeKey: "rest", displayOrder: 5 } as const;
-export const GARMIN_KILOGRAMM = { unitId: 8, unitKey: "kilogram", factor: 1000.0 } as const;
-
-type RohSchritt = Record<string, unknown> & { type?: string; workoutSteps?: RohSchritt[] };
-
 /** Wiederholungen eines Schritts: das Feld zuerst, sonst der Text. */
 export function repsFuer(step: WatchSingleStep): number | null {
   if (typeof step.reps === "number" && Number.isInteger(step.reps) && step.reps > 0) return step.reps;
@@ -271,37 +257,6 @@ export function repsFuer(step: WatchSingleStep): number | null {
 export function gewichtFuer(step: WatchSingleStep): number | null {
   if (typeof step.gewichtKg === "number" && Number.isFinite(step.gewichtKg) && step.gewichtKg > 0) return step.gewichtKg;
   return gewichtAusText(step.description);
-}
-
-function bereichereEinzeln(roh: RohSchritt, step: WatchSingleStep): RohSchritt {
-  const neu: RohSchritt = { ...roh };
-  // Die Satzpause heisst bei Garmin "rest". "recovery" ist der Lauf-Begriff;
-  // in einem Kraft-Workout zeigt die App dafuer "--".
-  if (step.stepType === "recovery" || step.stepType === "rest") {
-    neu.stepType = { ...GARMIN_REST };
-    return neu;
-  }
-  // Der reine Name zuerst (seit 23.09.2026 ein eigenes Feld), sonst die
-  // Uhr-Beschriftung — aeltere Strukturen tragen nur die.
-  const uebung = findeUebung(step.uebung) ?? findeUebung(step.description);
-  if (uebung) {
-    neu.category = uebung.category;
-    neu.exerciseName = uebung.exerciseName;
-  }
-  if (step.stepType === "interval") {
-    const reps = repsFuer(step);
-    if (reps) {
-      neu.endCondition = { ...GARMIN_REPS };
-      neu.endConditionValue = reps;
-    }
-    const kg = gewichtFuer(step);
-    if (kg) {
-      neu.weightValue = kg;
-      neu.weightUnit = { ...GARMIN_KILOGRAMM };
-      neu.weightDisplayUnit = { ...GARMIN_KILOGRAMM };
-    }
-  }
-  return neu;
 }
 
 const istPause = (s: WatchSingleStep | undefined) => s?.stepType === "rest" || s?.stepType === "recovery";
@@ -328,45 +283,12 @@ export function letztePauseEntfaellt(steps: WatchStep[], i: number): boolean {
 }
 
 /**
- * Reichert das vom SDK gebaute Roh-Payload mit Garmins Kraft-Feldern an —
- * Schritt fuer Schritt parallel zum Plan, dessen Reihenfolge und
- * Verschachtelung das SDK unveraendert uebernimmt.
- *
- * Gibt ein NEUES Objekt zurueck; das Eingangs-Payload bleibt unangetastet
- * (der Rueckfall ohne Katalog baut ohnehin neu).
- */
-export function bereichereKraftPayload<T extends { workoutSegments?: unknown }>(payload: T, plan: WatchPlan): T {
-  const segmente = payload.workoutSegments;
-  if (!Array.isArray(segmente) || segmente.length === 0) return payload;
-  const segment = segmente[0] as { workoutSteps?: RohSchritt[] };
-  const roh = segment.workoutSteps ?? [];
-  const neu = roh.map((r, i) => {
-    const step = plan.steps[i] as WatchStep | undefined;
-    if (!step) return r;
-    if (step.kind === "repeat") {
-      const kinder = (r.workoutSteps ?? []).map((k, j) => (step.steps[j] ? bereichereEinzeln(k, step.steps[j]) : k));
-      return {
-        ...r,
-        workoutSteps: kinder,
-        // Auch false ausdruecklich, statt das Feld wegzulassen: laut Garmins
-        // Forum laesst der Workout-Editor die letzte Pause bei neuen Workouts
-        // inzwischen von selbst weg. Ob der Server ein fehlendes Feld genauso
-        // liest, ist nicht belegt.
-        ...(istPause(step.steps[step.steps.length - 1]) ? { skipLastRestStep: letztePauseEntfaellt(plan.steps, i) } : {}),
-      };
-    }
-    return bereichereEinzeln(r, step);
-  });
-  return { ...payload, workoutSegments: [{ ...segment, workoutSteps: neu }, ...segmente.slice(1)] };
-}
-
-/**
  * Was der Athlet ueber die Uebersetzung wissen muss: welche Belastungsschritte
  * KEINEN Katalog-Eintrag haben (sie laufen als Zeitschritt mit Notiz) —
- * eine Meldung, mit den Namen. `finde`: die Training API kennt weniger
- * Uebungen als die Garmin-Connect-Seite (lib/uhr/garminTraining.ts).
+ * eine Meldung, mit den Namen. `finde` sagt, was die Training API kennt
+ * (findeUebungOffiziell, lib/uhr/garminTraining.ts) — weniger als der Katalog.
  */
-export function kraftVerluste(plan: WatchPlan, finde: (text: string | null | undefined) => GarminUebung | null = findeUebung): Verlust[] {
+export function kraftVerluste(plan: WatchPlan, finde: (text: string | null | undefined) => GarminUebung | null): Verlust[] {
   if (!istKraftFamilie(plan.sport)) return [];
   const ohne: string[] = [];
   const pruefe = (s: WatchSingleStep) => {

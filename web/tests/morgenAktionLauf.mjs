@@ -7,7 +7,6 @@ import Module from "node:module";
 const [, , userId, schritte] = process.argv;
 const echtLaden = Module._load;
 Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
   if (anfrage === "server-only") return {};
   if (anfrage === "next/cache") return { ...echtLaden.call(this, anfrage, ...rest), revalidatePath: () => {} };
   if (anfrage === "./auth") return { ...echtLaden.call(this, anfrage, ...rest), requireUser: async () => ({ sub: userId }) };

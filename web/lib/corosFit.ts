@@ -47,7 +47,7 @@ export const FIT_MAX_BYTES = 25 * 1024 * 1024;
  * offiziellen Garmin-Weg fehlte die dritte Serie: 3x13x 30/15 Sekunden sind 82 Runden.
  */
 const MAX_RUNDEN = 200;
-/** Darunter (m/s) steht man: 1 m in 15 Sekunden ist kein Tempo von 250 min/km. Wie leseRunden in lib/garminActivityDetail.ts. */
+/** Darunter (m/s) steht man: 1 m in 15 Sekunden ist kein Tempo von 250 min/km. */
 const TEMPO_AB_MPS = 0.5;
 
 export class CorosFitError extends Error {

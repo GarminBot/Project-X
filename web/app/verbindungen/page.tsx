@@ -17,9 +17,6 @@ import StravaPushSetup from "@/components/StravaPushSetup";
 import AnbieterLogo from "@/components/AnbieterLogo";
 import { logoFuer, markenVermerk } from "@/lib/anbieterLogos";
 import {
-  cancelGarminMfaAction,
-  confirmGarminMfaAction,
-  connectGarminAction,
   connectIntervalsAction,
   connectMyWhooshAction,
   connectZwiftAction,
@@ -41,9 +38,8 @@ import { requireExistingUser } from "@/lib/auth";
 import { istBetreiber } from "@/lib/rollen";
 import { todayIsoZurich } from "@/lib/time";
 import { garminOffiziellBereit } from "@/lib/garmin";
-import { getPendingGarminMfa } from "@/lib/garminConnect";
 import { fehlendeRechte, rechteText } from "@/lib/garminOffiziell";
-import { garminRechte, istOffiziell } from "@/lib/garminWeg";
+import { garminNeuVerbinden, garminRechte, istOffiziell } from "@/lib/garminWeg";
 import {
   getActivities,
   getActivitySources,
@@ -86,12 +82,6 @@ import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/sync
 const QUELLE_ZU_PROVIDER: Record<string, ConnectionProvider> = Object.fromEntries(
   Object.entries(SOURCE_BY_PROVIDER).map(([provider, quelle]) => [quelle, provider as ConnectionProvider]),
 );
-
-function garminMfaMethodLabel(method: string): string {
-  if (method === "email") return "per E-Mail";
-  if (method === "sms" || method === "phone") return "per SMS";
-  return "an dein Garmin-Konto";
-}
 
 /**
  * Kalender samt Terminzahl, fertig fuer die Anzeige.
@@ -168,13 +158,10 @@ const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
   google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
 };
 
-/**
- * Garmin, offizieller Weg (lib/garminOffiziell.ts). Eigener Text statt eines
- * Eintrags oben: er gilt nur, solange der Betreiber Garmins Schlüssel gesetzt
- * hat — ohne sie steht hier das Formular des alten Wegs mit seiner Warnung.
- */
+/** Garmin (lib/garminOffiziell.ts). Eigener Name, weil er auch neben «Neu mit Garmin verbinden» steht. */
 const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, Blutdruck, VO2max, Gewicht, Schritte und was du in Garmin Connect isst und trinkst, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Zyklusdaten nur, wenn du sie in deinem Profil erlaubst. Geplante Trainings gehen auf deine Uhr, eine Strecke, wenn du sie schickst. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
 const GARMIN_ANMELDEN = "/api/connections/garmin/authorize";
+OFFENLEGUNG.garmin = GARMIN_OFFENLEGUNG;
 
 type Provider = {
   id: ConnectionProvider;
@@ -192,7 +179,7 @@ type Provider = {
   // "link-code" (Telegram, WhatsApp) gibt es hier seit dem 15.09.2026 nicht
   // mehr: die Messenger liefern keine Daten, sie sind der Kanal des Coachs —
   // und stehen deshalb im Coach-Chat (components/coach/CoachEinstellungen.tsx).
-  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "apple-health" | "health-connect" | "api-key";
+  kind: "oauth" | "indoor-credentials" | "apple-health" | "health-connect" | "api-key";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -216,15 +203,11 @@ const PROVIDERS: Provider[] = [
     id: "garmin",
     name: "Garmin Connect",
     description: "Trainings, Schlaf, HRV, Body Battery",
-    // Zwei Wege, zwei Listen: Trainingsstatus und Bestleistungen gibt Garmin
-    // offiziell nicht weiter (nichtOffiziell, lib/garminLesen.ts).
-    info: garminOffiziellBereit()
-      ? "Dazu Runden und Zonen, Stress, VO2max, Blutdruck und was du in Garmin Connect isst und trinkst. Und zurück: geplante Einheiten und Strecken auf deine Uhr."
-      : "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
-    kind: "garmin-credentials",
-    envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
-    setupNote:
-      "Login mit deinem normalen Garmin-Connect-Benutzernamen/Passwort (kein offizieller API-Zugang nötig). Falls dein Konto Zwei-Faktor-Authentisierung nutzt, fragen wir den Code direkt danach ab — genau wie beim normalen Garmin-Login.",
+    info: "Dazu Runden und Zonen, Stress, VO2max, Blutdruck und was du in Garmin Connect isst und trinkst. Und zurück: geplante Einheiten und Strecken auf deine Uhr.",
+    kind: "oauth",
+    envReady: garminOffiziellBereit(),
+    authorizeHref: GARMIN_ANMELDEN,
+    setupNote: "App im Garmin Developer Portal → GARMIN_CLIENT_ID/SECRET und GARMIN_PUSH_SECRET in .env.local (siehe DEPLOYMENT.md)",
   },
   {
     id: "whoop",
@@ -507,13 +490,10 @@ function Chevron({ mitte = false }: { mitte?: boolean }) {
   );
 }
 
-/** Hat Garmin den offiziellen Zugang beendet (lib/garminPush.ts)? */
-const garminBeendet = (meta: Record<string, unknown> | null) => Boolean(meta?.garminBeendetAm);
-
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string; verbunden?: string }>;
+  searchParams: Promise<{ error?: string; connected?: string; zurueck?: string; fokus?: string; verbunden?: string }>;
 }) {
   const user = await requireExistingUser();
   const { error, connected, zurueck, fokus, verbunden } = await searchParams;
@@ -526,10 +506,9 @@ export default async function VerbindungenPage({
   // dorthin (lib/verbindungenKlartext.ts) — dann steht er offen, und die
   // Seite springt hin.
   const kalenderOffen = kalenderAufgeklappt({ fokus, verbunden });
-  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage, stravaFrei] = await Promise.all([
+  const [connections, garminAutoPush, profile, activitySources, healthSources, stravaLage, stravaFrei] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
-    getPendingGarminMfa(user.sub),
     getAthleteProfile(user.sub),
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
@@ -539,7 +518,6 @@ export default async function VerbindungenPage({
     stravaPlaetzeFrei().catch(() => null),
   ]);
   const stravaVoll = stravaFrei === 0;
-  const garminOffiziell = garminOffiziellBereit();
   const stravaBeschreibungAn = stravaLage?.an ?? true;
   // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
   // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
@@ -584,7 +562,7 @@ export default async function VerbindungenPage({
 
   // BETREIBER-HINWEISE NUR FÜR DEN ADMIN: was Umgebungsvariablen und
   // Entwicklerportale nennt, kann ein Athlet nicht ändern und liest nur
-  // Rauschen. Was der ATHLET wissen muss (Garmin-Passwort, ein gescheiterter
+  // Rauschen. Was der ATHLET wissen muss (neu verbinden, ein gescheiterter
   // Abruf, eine Pause), bleibt für alle sichtbar.
   const istAdmin = istBetreiber(profile.role);
   const taktStale = taktAbgerissen(profile.lastBackgroundCheckAt);
@@ -647,7 +625,7 @@ export default async function VerbindungenPage({
   const vermerk = markenVermerk([...verbundene, ...offene, ...bald].map((p) => p.id).filter((id) => logoFuer(id) != null));
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
-  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" && istOffiziell(byProvider.get(id)) });
+  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" });
   const kopf = verbindungenSchlagzeile(
     geraete.map((p) => {
       const meta = (byProvider.get(p.id)?.meta as Record<string, unknown> | null) ?? null;
@@ -656,6 +634,7 @@ export default async function VerbindungenPage({
       return {
         name: p.name,
         ...quellenArt(p.id),
+        neuVerbinden: garminNeuVerbinden(byProvider.get(p.id)),
         pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
         abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
@@ -734,6 +713,8 @@ export default async function VerbindungenPage({
         wohin.length > 0
           ? { ton: "gut", text: `reicht weiter an ${aufzaehlung(wohin)}` }
           : { ton: "warn", text: "kein Gerät eingestellt" };
+    } else if (garminNeuVerbinden(connection)) {
+      stand = { ton: "warn", text: "neu verbinden" };
     } else if (pause) {
       stand = { ton: "warn", text: `pausiert bis ${pause.uhrzeit} Uhr` };
     } else if (lief?.still) {
@@ -882,43 +863,35 @@ export default async function VerbindungenPage({
 
             {/* Garmin: was der Athlet selbst tun muss. Eine ausgeschaltete
                 Freigabe und ein beendeter Zugang lassen sich nur bei Garmin
-                beheben; der alte Weg bekommt den Umstieg angeboten. */}
-            {p.id === "garmin" && istOffiziell(connection) && (garminBeendet(meta) || fehlendeRechte(connection).length > 0) && (
-              <p className={`max-w-[80ch] text-[12.5px] leading-snug ${tonKlasse("warn")}`}>
-                {garminBeendet(meta) ? (
-                  <>
-                    Garmin hat die Verbindung beendet.{" "}
-                    <a href={anmelden(GARMIN_ANMELDEN)} className="font-medium underline underline-offset-2">
-                      Neu mit Garmin verbinden
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    Bei Garmin ausgeschaltet: {rechteText(fehlendeRechte(connection))}. Schalte es in Garmin Connect bei den
-                    verbundenen Apps unter Sniixx Coach ein.
-                  </>
-                )}
-              </p>
-            )}
-            {p.id === "garmin" && garminOffiziell && !istOffiziell(connection) && (
+                beheben. */}
+            {p.id === "garmin" && garminNeuVerbinden(connection) && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
-                <p className="max-w-[60ch] text-[13px] leading-snug text-muted">
-                  Garmin verbindet Sniixx jetzt offiziell: Anmeldung direkt bei Garmin, und neue Trainings kommen von selbst.
-                  Deine bisherigen Daten bleiben.
+                <p className={`max-w-[60ch] text-[13px] leading-snug ${tonKlasse("warn")}`}>
+                  {istOffiziell(connection)
+                    ? "Garmin hat die Verbindung beendet. Seither kommt nichts Neues, und auf deine Uhr geht auch nichts."
+                    : "Deine Verbindung mit Passwort gilt nicht mehr. Melde dich einmal direkt bei Garmin an, dann kommt alles wieder von selbst. Nicht vorher trennen: so bleiben deine bisherigen Daten."}
                 </p>
                 <a href={anmelden(GARMIN_ANMELDEN)} className={knopfLeise}>
-                  Offiziell verbinden
+                  Neu mit Garmin verbinden
                   <span aria-hidden="true" className="ml-2 text-[11px]">
                     ↗
                   </span>
                 </a>
-                {/* Offiziell kommt mehr an als ueber das Passwort: wer umsteigt,
+                {/* Es kommt mehr an als frueher ueber das Passwort: wer umsteigt,
                     liest dasselbe wie jemand, der neu verbindet. */}
-                <p className="max-w-[80ch] text-[12px] leading-snug text-faint">{GARMIN_OFFENLEGUNG} Bei Garmin alle Freigaben eingeschaltet lassen.</p>
+                {!istOffiziell(connection) && (
+                  <p className="max-w-[80ch] text-[12px] leading-snug text-faint">{GARMIN_OFFENLEGUNG} Bei Garmin alle Freigaben eingeschaltet lassen.</p>
+                )}
               </div>
             )}
+            {p.id === "garmin" && !garminNeuVerbinden(connection) && fehlendeRechte(connection).length > 0 && (
+              <p className={`max-w-[80ch] text-[12.5px] leading-snug ${tonKlasse("warn")}`}>
+                Bei Garmin ausgeschaltet: {rechteText(fehlendeRechte(connection))}. Schalte es in Garmin Connect bei den
+                verbundenen Apps unter Sniixx Coach ein.
+              </p>
+            )}
 
-            {p.id === "garmin" && (
+            {p.id === "garmin" && !garminNeuVerbinden(connection) && (
               <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
                 <label className="flex items-center gap-2 text-[13px] text-ink">
                   <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand-fill" />
@@ -1009,15 +982,13 @@ export default async function VerbindungenPage({
    * ist (höchstens fünf Wörter), mehr hinter dem «i», der Verbinden-Weg.
    */
   const offeneZeile = (p: Provider) => {
-    const mfa = p.id === "garmin" && garminMfaPending;
     const offenlegung = p.id === "strava" && stravaVoll ? undefined : OFFENLEGUNG[p.id];
-    // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
-    // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
+    // Die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter einem
+    // Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
     // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
-    // Google ebenso: dort steht im Aufklapper die Offenlegung, und erst
-    // darunter der Weg zu Google (OFFENLEGUNG), bei Strava Stravas Knopf.
-    const mitAufklapper =
-      (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key" || offenlegung != null;
+    // Garmin und Google ebenso: dort steht im Aufklapper die Offenlegung, und
+    // erst darunter der Weg zum Anbieter (OFFENLEGUNG), bei Strava Stravas Knopf.
+    const mitAufklapper = p.kind === "indoor-credentials" || p.kind === "api-key" || offenlegung != null;
     // Zugang ausgestellt, aber noch nichts angekommen — der Athlet muss sehen,
     // dass er mitten in der Einrichtung steht und nicht bei null anfaengt.
     const einrichtung = inEinrichtung(p) ? verbindungsLage(p.id, null).hinweis : null;
@@ -1073,10 +1044,10 @@ export default async function VerbindungenPage({
               <span className={knopfLeise}>
                 {/* "Einrichten" statt "Verbinden": hier oeffnet sich ein
                     Formular auf DIESER Seite, es springt nichts weg. Das
-                    Chevron dreht sich beim Aufklappen. Bei Google
+                    Chevron dreht sich beim Aufklappen. Bei Garmin und Google
                     "Anmelden": es oeffnet sich die Offenlegung, darunter der
-                    Weg zu Google. */}
-                {offenlegung || (p.id === "garmin" && garminOffiziell) ? "Anmelden" : "Einrichten"}
+                    Weg dorthin. */}
+                {offenlegung ? "Anmelden" : "Einrichten"}
                 <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
                   ›
                 </span>
@@ -1088,6 +1059,7 @@ export default async function VerbindungenPage({
                   {/* Die Offenlegung, die Googles Verifizierung vor dem
                       Verbinden verlangt — im Weg, nicht hinter dem «i». */}
                   <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{offenlegung}</p>
+                  {p.id === "garmin" && <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>}
                   {p.id === "google_health" && (
                     <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
                       Beim Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem
@@ -1112,7 +1084,7 @@ export default async function VerbindungenPage({
                     </a>
                   ) : (
                     <a href={anmelden(p.authorizeHref)} className={knopfPrimaer}>
-                      Weiter zu Google
+                      Weiter zu {p.id === "garmin" ? "Garmin" : "Google"}
                       <span aria-hidden="true" className="ml-2 text-[11px]">
                         ↗
                       </span>
@@ -1159,77 +1131,41 @@ export default async function VerbindungenPage({
                     Geräte bekommen von Intervals immer nur die nächsten sieben Tage — der Rest rutscht automatisch nach.
                   </p>
                 </>
-              ) : p.id === "garmin" && garminOffiziell ? (
-                // Garmin nur noch offiziell: wer neu verbindet, bekommt kein
-                // Passwortfeld mehr. Bestehende Verbindungen mit Passwort laufen
-                // weiter, bis der alte Weg ganz wegfaellt (Knopf «Offiziell verbinden» oben).
-                <>
-                  <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{GARMIN_OFFENLEGUNG}</p>
-                  <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>
-                  <a href={anmelden(GARMIN_ANMELDEN)} className={knopfPrimaer}>
-                    Weiter zu Garmin
-                    <span aria-hidden="true" className="ml-2 text-[11px]">
-                      ↗
-                    </span>
-                  </a>
-                </>
               ) : (
                 <>
-              {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
-                  fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
-                  wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
-              <Hinweis art="warnung">
-                {p.kind === "indoor-credentials" ? (
-                  <>
+                  {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
+                      fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
+                      wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
+                  <Hinweis art="warnung">
                     Dein Passwort wird nicht gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür
                     keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Kommen deine Fahrten schon über
                     Garmin, brauchst du sie nicht.
-                  </>
-                ) : (
-                  <>
-                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). Garmin hat dafür keine
-                    offizielle Schnittstelle — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
-                    einmal richtig tippen. Hat dein Konto Zwei-Faktor, fragen wir den Code direkt danach ab.
-                  </>
-                )}
-              </Hinweis>
-              <form
-                action={p.id === "garmin" ? connectGarminAction : p.id === "zwift" ? connectZwiftAction : connectMyWhooshAction}
-                className="flex flex-wrap items-end gap-2"
-              >
-                {/* Der Rueckweg muss den zweistufigen Garmin-Login (Passwort,
-                    dann ggf. 2FA-Code) ueberleben — deshalb als verstecktes Feld. */}
-                {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
-                <div className="min-w-[11rem] flex-1">
-                  <label className={feldLabel} htmlFor={`${p.id}Email`}>
-                    {p.id === "garmin" ? "Garmin-Benutzername / E-Mail" : `${p.name}-E-Mail`}
-                  </label>
-                  <input
-                    id={`${p.id}Email`}
-                    name={p.id === "garmin" ? "garminEmail" : "email"}
-                    type={p.id === "garmin" ? "text" : "email"}
-                    required
-                    autoComplete="username"
-                    className={eingabe}
-                  />
-                </div>
-                <div className="min-w-[11rem] flex-1">
-                  <label className={feldLabel} htmlFor={`${p.id}Password`}>
-                    Passwort
-                  </label>
-                  <input
-                    id={`${p.id}Password`}
-                    name={p.id === "garmin" ? "garminPassword" : "password"}
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    className={eingabe}
-                  />
-                </div>
-                <SubmitButton pendingText="Verbinde…" className={knopfPrimaer}>
-                  Verbinden
-                </SubmitButton>
-              </form>
+                  </Hinweis>
+                  <form action={p.id === "zwift" ? connectZwiftAction : connectMyWhooshAction} className="flex flex-wrap items-end gap-2">
+                    {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
+                    <div className="min-w-[11rem] flex-1">
+                      <label className={feldLabel} htmlFor={`${p.id}Email`}>
+                        {p.name}-E-Mail
+                      </label>
+                      <input id={`${p.id}Email`} name="email" type="email" required autoComplete="username" className={eingabe} />
+                    </div>
+                    <div className="min-w-[11rem] flex-1">
+                      <label className={feldLabel} htmlFor={`${p.id}Password`}>
+                        Passwort
+                      </label>
+                      <input
+                        id={`${p.id}Password`}
+                        name="password"
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        className={eingabe}
+                      />
+                    </div>
+                    <SubmitButton pendingText="Verbinde…" className={knopfPrimaer}>
+                      Verbinden
+                    </SubmitButton>
+                  </form>
                 </>
               )}
             </div>
@@ -1238,42 +1174,6 @@ export default async function VerbindungenPage({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {kopfZeile}
             {aktion}
-          </div>
-        )}
-
-        {/* Garmin, zweiter Schritt: der Bestaetigungscode. */}
-        {mfa && (
-          <div className="mt-3 border-t border-hairline pt-3">
-            <p className="max-w-[80ch] text-[13px] leading-snug text-muted">
-              Garmin verlangt einen Bestätigungscode ({garminMfaMethodLabel(garminMfaPending!.mfaMethod)} für{" "}
-              {garminMfaPending!.email}) — hier eingeben, gültig ca. 10 Minuten.
-            </p>
-            <form action={confirmGarminMfaAction} className="mt-2 flex flex-wrap items-end gap-2">
-              {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
-              <div className="min-w-[10rem] flex-1">
-                <label className={feldLabel} htmlFor="garminMfaCode">
-                  Code
-                </label>
-                <input
-                  id="garminMfaCode"
-                  name="garminMfaCode"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  required
-                  autoFocus
-                  className={eingabe}
-                />
-              </div>
-              <SubmitButton pendingText="Prüfe…" className={knopfPrimaer}>
-                Bestätigen
-              </SubmitButton>
-            </form>
-            <form action={cancelGarminMfaAction} className="mt-2">
-              <button type="submit" className={textlink}>
-                Abbrechen und von vorne beginnen
-              </button>
-            </form>
           </div>
         )}
       </li>
@@ -1335,22 +1235,14 @@ export default async function VerbindungenPage({
       )}
       {connected === "garmin" && (
         <div className="rise rise-1">
-          {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
-              Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
-              den Athleten die leere Anzeige fuer einen Defekt halten. */}
-          {istOffiziell(byProvider.get("garmin")) ? (
-            // Den Verlauf nur versprechen, wenn Garmin ihn herausgibt (darfVerlauf).
-            garminRechte(byProvider.get("garmin"))?.includes("HISTORICAL_DATA_EXPORT") ? (
-              <Hinweis>Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein.</Hinweis>
-            ) : (
-              <Hinweis>
-                Garmin verbunden. Neue Trainings und Werte kommen von selbst, sobald deine Uhr synchronisiert. Was davor war, schickt
-                Garmin nicht nach.
-              </Hinweis>
-            )
-          ) : (
-            <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
-          )}
+          {/* Verbinden holt noch nichts. Ohne diesen Satz haelt der Athlet die
+              leere Anzeige fuer einen Defekt. Den Verlauf nur versprechen, wenn
+              Garmin ihn herausgibt (darfVerlauf). */}
+          <Hinweis>
+            {garminRechte(byProvider.get("garmin"))?.includes("HISTORICAL_DATA_EXPORT")
+              ? "Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein."
+              : "Garmin verbunden. Neue Trainings und Werte kommen von selbst, sobald deine Uhr synchronisiert. Was davor war, schickt Garmin nicht nach."}
+          </Hinweis>
         </div>
       )}
 

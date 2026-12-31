@@ -219,7 +219,7 @@ test("merkeSyncSpur merged in meta, ohne chatId zu verlieren, und legt keine Gei
 test("die schlanken Getter tragen die grossen Spalten nicht — die gebrauchten sehr wohl", async () => {
   const id = await testkonto();
   try {
-    await repo.upsertConnection(id, "garmin", { accessTokenEnc: "geheim", refreshTokenEnc: "geheim2", meta: { autoPushWorkouts: true } });
+    await repo.upsertConnection(id, "garmin", { accessTokenEnc: "geheim", refreshTokenEnc: "geheim2", meta: { weg: "offiziell", autoPushWorkouts: true } });
     const schlank = await repo.getConnectionOhneToken(id, "garmin");
     assert.equal("accessTokenEnc" in schlank, false, "kein Token in der schlanken Zeile");
     assert.equal("refreshTokenEnc" in schlank, false);

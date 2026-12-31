@@ -217,8 +217,8 @@ export function coachTools(verbundeneApps?: ReadonlySet<string> | null): Anthrop
   // (seit dem 23.11.2026, find_exercise_video; der Deckel steht in
   // tests/liveWerkzeuge.test.mjs, ein Athlet sieht nur die seiner Apps).
   // Steigt die Zahl deutlich, ist die Antwort NICHT wieder Zurueckhaltung,
-  // sondern Zusammenlegen — nach dem Muster von get_live_garmin_data, das 24
-  // Abrufe hinter EINER `category` buendelt.
+  // sondern Zusammenlegen — nach dem Muster von get_live_garmin_data, das alle
+  // Abfragen hinter EINER `category` buendelt.
   // GEFILTERT WIRD AUSSCHLIESSLICH NACH VERBUNDENEN APPS (siehe oben), nie
   // danach, ob ein Werkzeug gerade "relevant" scheint. Der Unterschied ist der
   // ganze Punkt: was nicht verbunden ist, kann nichts liefern — was relevant

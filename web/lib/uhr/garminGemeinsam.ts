@@ -1,9 +1,6 @@
-// Was beide Garmin-Wege beim Bauen eines Uhr-Trainings gemeinsam haben: der
-// Herkunfts-Marker, die Pruefung eines Schritts und die Umrechnung der Pace.
-//
-// Der alte Weg (Passwort-Login, SDK) baut in lib/garminWorkouts.ts, der
-// offizielle (Training API) in lib/uhr/garminTraining.ts. Dieselbe unbrauchbare
-// Struktur soll auf beiden dieselbe Meldung geben.
+// Was der Bau eines Uhr-Trainings (lib/uhr/garminTraining.ts) und sein Ablauf
+// (lib/garminWorkouts.ts) gemeinsam brauchen: der Herkunfts-Marker, die Pruefung
+// eines Schritts, die Umrechnung der Pace und die Schnittstelle zur Uhr.
 //
 // REINE FUNKTIONEN: kein Netz, keine Datenbank.
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
@@ -152,16 +149,16 @@ export function pruefeBlock(step: Extract<WatchStep, { kind: "repeat" }>, positi
 }
 
 /**
- * Der Zugang zur Uhr, so wie lib/garminWorkouts.ts ihn braucht. Zwei
- * Umsetzungen: das SDK des alten Wegs und die Training API. Alles, was ein
- * doppeltes Training verhindert (Reservierung, erst raeumen dann anlegen,
- * Waisen), steht EINMAL in garminWorkouts.ts und gilt fuer beide.
+ * Der Zugang zur Uhr, so wie lib/garminWorkouts.ts ihn braucht. Die Umsetzung
+ * steht in lib/garminTraining.ts. Alles, was ein doppeltes Training verhindert
+ * (Reservierung, erst raeumen dann anlegen, Waisen), steht in garminWorkouts.ts
+ * und kennt nur diese Schnittstelle.
  */
 export type UhrZugang = {
   /**
    * Die Nutzlast bauen. Wirft WatchPlanValidationError, bevor etwas an Garmin geht.
    * `katalog: false` oder `ziele: false` ist der zweite Versuch nach einer Ablehnung;
-   * auf beiden Wegen faellt dann auch der Ablauf in der Beschreibung weg.
+   * dann faellt auch der Ablauf in der Beschreibung weg.
    * `text` ist der Text der Einheit, fuer die Beschreibung (trainingsBeschreibung).
    */
   baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { katalog?: boolean; ziele?: boolean; text?: string }): Promise<unknown>;
@@ -169,28 +166,21 @@ export type UhrZugang = {
   anlegen(nutzlast: unknown): Promise<string>;
   /** Auf einen Kalendertag legen; gibt die Termin-Kennung zurueck, soweit Garmin sie nennt. */
   einplanen(workoutId: string, datum: string): Promise<string | null>;
+  /** Die Termin-Kennung zu einem Training, wenn sie nie gespeichert wurde; null heisst, es steht auf keinem Tag. */
+  terminVon(workoutId: string): Promise<string | null>;
   ausplanen(scheduleId: string): Promise<void>;
   loeschen(workoutId: string): Promise<void>;
-  /** Was auf diesem Weg beim Uebersetzen verlorengeht. */
+  /** Was beim Uebersetzen verlorengeht. */
   verluste(plan: WatchPlan): Verlust[];
   /**
    * Was fehlt der Einheit im zweiten Versuch? null heisst: nichts, was der
    * Athlet wissen muss (der Ablauf in der Beschreibung ist nur zum Lesen da).
    */
   einfacher(plan: WatchPlan): Verlust | null;
-  /**
-   * Nehmen die Uhren dieses Athleten ein Training mit zwei Sportarten an
-   * (lib/uhr/garminGeraete.ts)? Fehlt die Funktion, dann nicht: der alte Weg
-   * kennt keines.
-   */
-  mehrsport?(plan: WatchPlan): Promise<boolean>;
-  /** Nimmt der Weg Schritte an, die erst auf Tastendruck enden (WatchSingleStep.offen)? Der alte nicht. */
-  offeneSchritte?: true;
-  /**
-   * Was Garmin unter dieser Kennung gespeichert hat, fuer den Vergleich nach dem Senden
-   * (lib/uhr/zuruecklesen.ts). Der alte Weg kennt es nicht: dort bleibt es bei «gesendet».
-   */
-  lesen?(workoutId: string): Promise<unknown>;
+  /** Nehmen die Uhren dieses Athleten ein Training mit zwei Sportarten an (lib/uhr/garminGeraete.ts)? */
+  mehrsport(plan: WatchPlan): Promise<boolean>;
+  /** Was Garmin unter dieser Kennung gespeichert hat, fuer den Vergleich nach dem Senden (lib/uhr/zuruecklesen.ts). */
+  lesen(workoutId: string): Promise<unknown>;
   /** Die Trainings eines Tages, um alte Fassungen derselben Einheit zu finden. */
-  amTag?(datum: string): Promise<{ workoutId: string; scheduleId: string; beschreibung: string | null }[]>;
+  amTag(datum: string): Promise<{ workoutId: string; scheduleId: string; beschreibung: string | null }[]>;
 };

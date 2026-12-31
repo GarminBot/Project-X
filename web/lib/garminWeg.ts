@@ -1,53 +1,40 @@
-// Ueber welchen Weg ist ein Konto mit Garmin verbunden?
+// Traegt diese Garmin-Verbindung einen Zugang, der noch gilt?
 //
-// Es gibt zwei, und beide stehen in DERSELBEN Zeile (connections, provider
-// "garmin"), weil sie dieselben Daten liefern und ein Athlet nie beide zugleich
-// haben soll:
+// Verbunden wird ueber das Garmin Connect Developer Program (lib/garmin.ts):
+// OAuth, Garmin schickt die Daten per Push, Trainings gehen ueber die Training
+// API auf die Uhr. external_id ist Garmins Nutzer-ID.
 //
-//   passwort   der alte Weg (lib/garminConnect.ts): Login mit Benutzername und
-//              Passwort, in access_token_enc liegt ein JSON-Paket des SDK.
-//   offiziell  das Garmin Connect Developer Program (lib/garmin.ts): OAuth,
-//              Garmin schickt die Daten per Push, Trainings gehen ueber die
-//              Training API auf die Uhr. external_id ist Garmins Nutzer-ID.
-//
-// ── WARUM EINE MARKE UND KEIN RATEN ────────────────────────────────────────
-// Am Token laesst sich der Weg nicht sicher ablesen. Verwechselt man ihn, geht
-// es in beide Richtungen schief: das SDK ruft bei einem Token, das es nicht
-// versteht, storage.clear() und loescht damit die offizielle Verbindung.
-// Deshalb steht der Weg in connections.meta.weg, gesetzt allein beim
-// offiziellen Verbinden (lib/garminOffiziell.ts). Ohne die Marke gilt
-// "passwort": so sind alle Zeilen, die es vor dem 22.12.2026 gab.
+// ── WARUM ES EINE MARKE GIBT ───────────────────────────────────────────────
+// Bis Ende 2026 gab es daneben einen Login mit Benutzername und Passwort.
+// Seine Zeilen (connections, provider "garmin") bleiben stehen, bis der Athlet
+// neu verbindet: "getrennt" hiesse, seine Garmin-Daten zu loeschen
+// (lib/verbindungTrennen.ts). Nur der Zugang darin taugt nichts mehr, und
+// external_id ist dort eine E-Mail-Adresse. Unterschieden wird an
+// connections.meta.weg, gesetzt allein beim Verbinden (lib/garminOffiziell.ts).
 //
 // Bewusst OHNE Importe: die Frage stellen Seiten, Sync und Tests.
 
-export type GarminWeg = "offiziell" | "passwort";
-
 type MitMeta = { meta?: unknown } | null | undefined;
 
-export function garminWeg(conn: MitMeta): GarminWeg {
-  const meta = conn?.meta as { weg?: unknown } | null | undefined;
-  return meta?.weg === "offiziell" ? "offiziell" : "passwort";
-}
-
-/** Laeuft diese Garmin-Verbindung ueber das Developer Program? */
+/** Laeuft diese Garmin-Verbindung ueber das Developer Program? Sonst ist sie eine alte Zeile. */
 export function istOffiziell(conn: MitMeta): boolean {
-  return garminWeg(conn) === "offiziell";
+  return (conn?.meta as { weg?: unknown } | null | undefined)?.weg === "offiziell";
 }
 
 /**
- * Zusatz in getVerbundeneApps (lib/repo.ts), neben "garmin": laeuft dieses Konto
- * noch ueber das Passwort oder schon offiziell? Der Coach braucht das, solange
- * die Umstellung laeuft. Am 28.12.2026 schrieb ein Athlet «Gemacht», die
- * Umstellung war gescheitert, und der Coach bestaetigte sie, weil er nur wusste,
- * DASS Garmin verbunden ist. Hat Garmin den Zugang beendet, steht keines da.
+ * Muss der Athlet Garmin neu verbinden? Entweder stammt die Zeile aus der Zeit
+ * des Passwort-Logins, oder Garmin hat den Zugang beendet (lib/garminPush.ts).
+ * An ihr haengen seine Daten, liefern tut sie nichts mehr: sie zaehlt nirgends
+ * als «verbunden».
  */
-export const GARMIN_PER_PASSWORT = "garmin-passwort";
-export const GARMIN_UMGESTELLT = "garmin-umgestellt";
-
-export function garminZusatz(meta: Record<string, unknown> | null | undefined): string | null {
-  if (!istOffiziell({ meta })) return GARMIN_PER_PASSWORT;
-  return meta?.garminBeendetAm ? null : GARMIN_UMGESTELLT;
+export function garminNeuVerbinden(conn: { provider: string; meta?: unknown } | null | undefined): boolean {
+  if (conn?.provider !== "garmin") return false;
+  return !istOffiziell(conn) || Boolean((conn.meta as { garminBeendetAm?: unknown } | null | undefined)?.garminBeendetAm);
 }
+
+/** Was der Athlet (und der Coach) bei einer alten Zeile liest. */
+export const GARMIN_NEU_VERBINDEN =
+  "Die alte Garmin-Verbindung mit Passwort gilt nicht mehr. Bitte unter Verbindungen einmal neu verbinden, deine Daten bleiben.";
 
 /** Die Freigaben, die der Athlet bei Garmin einzeln an- und ausschalten kann. */
 export type GarminRecht =
@@ -81,7 +68,7 @@ export function garminRechtFehlt(conn: MitMeta, recht: GarminRecht): boolean {
  */
 export const GARMIN_TRESOR_PRAEFIX = "garmin-";
 
-/** Bietet die App «Strecke auf die Uhr» an (lib/garminStrecke.ts)? Der Passwort-Weg kann es nicht. */
+/** Bietet die App «Strecke auf die Uhr» an (lib/garminStrecke.ts)? */
 export function streckenMoeglich(conn: MitMeta): boolean {
   return istOffiziell(conn) && !garminRechtFehlt(conn, "COURSE_IMPORT");
 }

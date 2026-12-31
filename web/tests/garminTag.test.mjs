@@ -55,6 +55,22 @@ test("ohne Kalendertag teilt sich eine Lieferung auf die Tage auf, die sie berue
   assert.deepEqual(s.map((x) => [x.date, x.verlauf.atmung.at(-1)]), [["2026-12-20", 14.5], ["2026-12-21", 13]]);
 });
 
+test("an den Tagen der Zeitumstellung stimmen die Uhrzeiten nach der Umstellung", () => {
+  // Sommerzeit ab So 28.03.2027, 02:00: um 05:00 Weltzeit ist es 07:00.
+  const start = Date.parse("2027-03-27T23:00:00Z") / 1000;
+  const um7 = Date.parse("2027-03-28T05:00:00Z") / 1000 - start;
+  const sommer = { calendarDate: "2027-03-28", startTimeInSeconds: start, startTimeOffsetInSeconds: 3600 };
+  const s = D.tagAusStress({ ...sommer, timeOffsetStressLevelValues: { 0: 20, [um7]: 44 }, timeOffsetBodyBatteryValues: { [um7]: 80 } });
+  assert.deepEqual([s.verlauf.stress[0], s.verlauf.stress[28], s.tag.batterieJetzt.um], [20, 44, "07:00"]);
+  // Die Nacht beginnt davor und endet danach.
+  const nacht = D.tagAusSchlaf({ ...sommer, startTimeInSeconds: start - 1800, durationInSeconds: 21_600, sleepLevelsMap: { deep: [{ startTimeInSeconds: start, endTimeInSeconds: start + um7 }], awake: [{ startTimeInSeconds: start + um7 - 7200, endTimeInSeconds: start + um7 - 6600 }] } });
+  assert.deepEqual(nacht.tag.nacht, { von: "23:30", bis: "07:00", wach: [{ um: "05:00", minuten: 10 }] });
+  // Winterzeit ab So 25.10.2026, 03:00: um 10:30 Weltzeit ist es 11:30.
+  const herbst = Date.parse("2026-10-24T22:00:00Z") / 1000;
+  const w = D.tagAusStress({ calendarDate: "2026-10-25", startTimeInSeconds: herbst, startTimeOffsetInSeconds: 7200, timeOffsetBodyBatteryValues: { [Date.parse("2026-10-25T10:30:00Z") / 1000 - herbst]: 70 } });
+  assert.equal(w.tag.batterieJetzt.um, "11:30");
+});
+
 test("Sauerstoff: laufend gemessen ist ein Verlauf, von Hand gemessen eine Messung", () => {
   const e = { ...tag, timeOffsetSpo2Values: { [um(3)]: 95 } };
   assert.equal(D.tagAusSauerstoff(e)[0].verlauf.spo2[12], 95);

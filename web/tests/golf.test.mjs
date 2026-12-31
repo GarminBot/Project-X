@@ -427,7 +427,8 @@ test("Nachricht nach der Runde: das Modell weiss, was sie zaehlt, und niemand fr
   const nach = async (e, chatId) => {
     const id = await konto({ timezone: zone });
     await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(chatId) });
-    await db.insert(activities).values({ ...e, id: undefined, userId: id, externalId: `golf-${randomUUID()}`, date: todayIsoIn(zone) });
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    await db.insert(activities).values({ ...e, id: undefined, userId: id, externalId: `golf-${randomUUID()}`, date: todayIsoIn(zone), garminDetailAt: new Date() });
     anfragen.length = 0;
     await sendPostWorkoutFeedback(id);
     assert.ok(anfragen.length >= 1, "das Modell wurde nicht gefragt");

@@ -45,7 +45,7 @@ import { LAST_ZEILEN, activityLoad, computeAcwr, computeLoadSeries } from "@/lib
 import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import { statusText } from "@/lib/garminStatus";
-import { streckenMoeglich } from "@/lib/garminWeg";
+import { garminNeuVerbinden, streckenMoeglich } from "@/lib/garminWeg";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
@@ -138,17 +138,16 @@ export default async function Dashboard({
   // siehe lib/sync.ts) — damit Aktivitäten/Gesundheitsdaten nicht erst nach
   // einem manuellen Klick auf /verbindungen aktuell sind.
   //
-  // NICHT MEHR BLOCKIEREND: Der Sync stand vorher vor dem Rendern. Bei
-  // verbundenem Garmin sind das mehrere Sekunden Netzwerk (unter Umständen
-  // ein kompletter Sitzungsaufbau), die der Athlet als weisse Seite erlebt —
-  // und bei einem hängenden Anbieter als Timeout. Die Seite zeigt jetzt
+  // NICHT MEHR BLOCKIEREND: Der Sync stand vorher vor dem Rendern. Je nach
+  // Anbieter sind das mehrere Sekunden Netzwerk, die der Athlet als weisse
+  // Seite erlebt — und bei einem hängenden Anbieter als Timeout. Die Seite zeigt jetzt
   // sofort den letzten bekannten Stand; der frische kommt beim nächsten
   // Aufruf oder über den Hintergrund-Cron.
   //
   // NICHT BEI JEDEM RENDERN: die Seite laedt sich alle fuenf Minuten selbst
   // neu (LiveAktualisierung), und die 4-Minuten-Drossel in lib/sync.ts haette
   // jeden dieser Aufrufe durchgelassen — ein offener Tab haette die Anfragen
-  // an Garmins inoffizielle Schnittstelle verdoppelt. Gesynct wird nur, wenn
+  // bei den Anbietern verdoppelt. Gesynct wird nur, wenn
   // der juengste Stand aelter als acht Minuten ist; beim ersten Oeffnen nach
   // einer Pause also sofort, im Dauerbetrieb nicht oefter als der Cron.
   const juengsterSync = Math.max(0, ...connections.map((c) => c.lastSyncedAt?.getTime() ?? 0));
@@ -357,6 +356,7 @@ export default async function Dashboard({
   // aber keine Messquelle, und der rohe Anbietername ist ohnehin kein Wort,
   // das jemand lesen will. Jetzt zaehlt nur, was DEVICE_LABEL kennt.
   const connectedDeviceNames = connections
+    .filter((c) => !garminNeuVerbinden(c))
     .map((c) => DEVICE_LABEL[c.provider])
     .filter((n): n is string => Boolean(n));
 

@@ -14,7 +14,7 @@
 import type { ErklaerungText } from "@/components/Erklaerung";
 import type { OhneUmfang } from "./pistentag";
 import { AUFBAU_PCT, FLACH_PCT, PAUSE_TAGE, TREND_TAGE, TSB_TREND_TAGE, VERLUST_PCT } from "./trainingsstatus";
-import { NACHLADEN_TAGE, VERGLEICH_TAGE } from "./prognoseVerlauf";
+import { VERGLEICH_TAGE } from "./prognoseVerlauf";
 import { ANKER_TAGE, FADE_MAX, HART_AB, LANG_TAGE, MIN_LAEUFE, PULS_TAGE, WOCHEN_KM_TAGE } from "./eigenePrognose";
 import { TESTZYKLUS_WOCHEN } from "./fortschrittspfad";
 import { STARTWERTE } from "./startwerte";
@@ -282,13 +282,13 @@ export const ERKLAERUNG = {
     return {
       titel: "Wettkampfprognose",
       text:
-        `Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung. Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
+        `Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung. Liegt aus früheren Monaten noch eine Prognose von Garmin vor, lässt sich umschalten, nie beides in einem Bild.\n\n` +
         `Unsere Rechnung, aus deinen Läufen: (1) Tempo — deine beste Leistung der letzten ${ANKER_TAGE / 7} Wochen, ganze Läufe und zusammenhängende Runden ab 1.5 km auf flacher Strecke, umgerechnet in einen Leistungswert (VDOT nach Daniels/Gilbert). Ältere Leistungen zählen etwas weniger. War keine davon hart gelaufen (Puls ab ${Math.round(HART_AB * 100)} % des Maximalpulses), schätzt der Puls aus dem Verhältnis von Tempo zu Puls der letzten ${PULS_TAGE} Tage. (2) Ausdauer — die Marathonform nach Runalyze: Wochenkilometer der letzten ${WOCHEN_KM_TAGE} Tage und lange Läufe (über 13 km) der letzten ${LANG_TAGE} Tage, gemessen an Zielen, die mit dem Leistungswert wachsen. Fehlt Form, werden Halbmarathon und Marathon langsamer. (3) Was du tatsächlich gelaufen bist, unterbietet die Prognose nicht (mit demselben Altersabzug). (4) Vom Halbmarathon zum Marathon (und zwischen den anderen Distanzen) rechnen wir höchstens mit dem Riegel-Exponenten ${FADE_MAX.toFixed(1)}. Es braucht mindestens ${MIN_LAEUFE} Läufe in ${ANKER_TAGE / 7} Wochen.\n\n` +
         `Die Spanne unter unserer Zahl sagt, wie genau sie ist. Am engsten ist sie nach einem voll gelaufenen Test oder Wettkampf über eine ähnliche Strecke. Breiter wird sie, je länger die Strecke ist, wenn die Leistung dahinter nicht voll gelaufen war oder nur dein Puls das Tempo schätzt. Ein Ziel messen wir an der Spanne, nie an der einen Zahl.\n\n` +
-        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr. Springt Garmins Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.\n\n` +
+        `Garmin: Garmins eigene Prognose aus VO2max und Trainingshistorie. Garmin gibt sie nicht mehr weiter, hier stehen nur die gespeicherten Tage. Springt der Wert zwischen zwei Tagen, meldeten meist zwei Geräte verschiedene Zahlen.\n\n` +
         `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Ein Tag ohne Prognose ist eine Lücke im Bild, keine Linie. Alle Zeiten gelten für eine flache Strecke.`,
       quelle:
-        "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseSpanne.ts · spanneUm, grundbreite, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
+        "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseSpanne.ts · spanneUm, grundbreite, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen",
     };
   },
   zielleiter(): ErklaerungText {

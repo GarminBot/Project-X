@@ -1,27 +1,28 @@
-// Garmins Bestleistungen: typeId-Zuordnung und Formatierung (lib/garminMetrics.ts).
+// Garmins Bestleistungen, wie sie in gespeicherten Tagen stehen: jeder Eintrag
+// traegt Name und Einheit selbst (lib/garminMetrics.ts). Neue kommen nicht dazu.
 //
-// Die Zuordnung ist an ECHTEN Rohwerten belegt (30.08.2026): die laengste
-// Fahrt (typeId 8, 114'940.9) datierte exakt auf die an dem Tag gefahrene
-// 114.94-km-Runde, die schnellsten 5 km (typeId 3) auf den Testlauf vom
-// 17.08., die 1'490 Hoehenmeter (typeId 9) auf die Livigno-Bergausfahrt und
-// die 201 W (typeId 10) auf eine Fahrt mit NP 174 / max 1'159 W bei FTP 200.
-// Diese Tests halten genau diese Belege als Erwartung fest — und die
-// Sicherung, dass eine UNBEKANNTE typeId nie formatiert, sondern als Rohwert
-// mit "unbestaetigt" gezeigt wird (die '17:44:33'-Fehlerklasse).
+// Festgehalten ist die Formatierung an echten Werten (30.08.2026) — und die
+// Sicherung, dass ein Eintrag OHNE belegte Einheit nie formatiert, sondern als
+// Rohwert mit "unbestaetigt" gezeigt wird (die '17:44:33'-Fehlerklasse).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatBestleistung, rekordArt, renderGarminSnapshot } from "../lib/garminMetrics.ts";
+import { formatBestleistung, renderGarminSnapshot } from "../lib/garminMetrics.ts";
 
+const ARTEN = {
+  1: ["Schnellster Kilometer", "sekunden"],
+  2: ["Schnellste Meile", "sekunden"],
+  3: ["Schnellste 5 km", "sekunden"],
+  4: ["Schnellste 10 km", "sekunden"],
+  8: ["Laengste Fahrt", "meter"],
+  9: ["Meiste Hoehenmeter in einer Fahrt", "hoehenmeter"],
+  10: ["Beste 20-Minuten-Leistung", "watt"],
+  11: ["Schnellste 40 km", "sekunden"],
+  12: ["Meiste Schritte an einem Tag", "schritte"],
+  15: ["Laengste Schrittziel-Serie", "tage"],
+};
 const pr = (typeId, wert, datum = null, aktivitaetsTyp = null) => {
-  const art = rekordArt(typeId);
-  return {
-    typeId,
-    wert,
-    datum,
-    aktivitaetsTyp,
-    label: art?.label ?? null,
-    einheit: art?.einheit ?? "unbestaetigt",
-  };
+  const [label, einheit] = ARTEN[typeId] ?? [null, "unbestaetigt"];
+  return { typeId, wert, datum, aktivitaetsTyp, label, einheit };
 };
 
 test("die belegten Faelle vom echten Konto formatieren richtig", () => {
@@ -52,8 +53,7 @@ test("Schritte- und Serien-Rekorde", () => {
   assert.equal(formatBestleistung(pr(15, 6)), "Laengste Schrittziel-Serie: 6 Tage");
 });
 
-test("unbekannte typeId: Rohwert mit 'unbestaetigt', NIE eine geratene Formatierung", () => {
-  assert.equal(rekordArt(99), null);
+test("ohne belegte Einheit: Rohwert mit 'unbestaetigt', NIE eine geratene Formatierung", () => {
   assert.equal(formatBestleistung(pr(99, 63873.69, null, "cycling")), "Rekord 99 (cycling): 63873.69 (Einheit unbestaetigt)");
   // Genau der dokumentierte Altfehler: 63'873 Meter als Uhrzeit "17:44:33".
   assert.ok(!formatBestleistung(pr(99, 63873.69)).includes("17:44"));
@@ -62,9 +62,6 @@ test("unbekannte typeId: Rohwert mit 'unbestaetigt', NIE eine geratene Formatier
 test("Coach-Kontext: Trainings-Rekorde ja, Schritte-Rekorde nein", () => {
   const snap = {
     date: "2026-08-30",
-    erfolgreich: [],
-    leer: [],
-    fehlgeschlagen: [],
     bestleistungen: [
       pr(3, 1286.56, "2026-08-17", "running"),
       pr(8, 114940.9, "2026-08-30", "cycling"),

@@ -112,9 +112,10 @@ test("sein Zug läuft schon, die Nachricht ist aber noch nicht gespeichert: auch
 test("Auswertung nach dem Training: solange seine Frage offen ist, bleibt die Einheit für den nächsten Takt, dann kommt sie", async () => {
   const id = await athlet();
   await schreibt(id, "user", "Bin zurück, war gut!");
+  // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
   const [a] = await db
     .insert(activities)
-    .values({ userId: id, source: "Garmin", externalId: `z-${randomUUID()}`, type: "Lauf", title: "Dauerlauf", date: todayIsoZurich(), distanceKm: 8, durationMin: 45, avgHr: 140, garminDetail: { maxHr: 155 } })
+    .values({ userId: id, source: "Garmin", externalId: `z-${randomUUID()}`, type: "Lauf", title: "Dauerlauf", date: todayIsoZurich(), distanceKm: 8, durationMin: 45, avgHr: 140, garminDetail: { maxHr: 155 }, garminDetailAt: new Date() })
     .returning({ id: activities.id });
   const notiz = async () => (await db.select({ n: activities.coachNote }).from(activities).where(eq(activities.id, a.id)))[0].n;
 

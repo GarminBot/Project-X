@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 
 const { bildeAb, schreibeWiederholungenAus, verlusteKurz, offenerSchrittText } = await import("../lib/uhr/abbildung.ts");
 const { FIT, GARMIN, KALENDER } = await import("../lib/uhr/faehigkeiten.ts");
+const { schrittMass } = await import("../lib/uhr/garminGemeinsam.ts");
 const { PCT_LTHR, PCT_FTP, hfZone, wattZone } = await import("../lib/uhr/zielUmrechnung.ts");
 
 const LAUF = {
@@ -60,11 +61,19 @@ test("Garmin ist die Nullprobe", async (t) => {
     assert.match(ab.verluste[0].text, /18:30.*kennt nur den Tag/);
   });
 
-  await t.test("ein offener Schritt ist unmoeglich — mit demselben Text wie der Garmin-Adapter", () => {
-    const plan = { sport: "running", steps: [{ kind: "single", stepType: "interval", description: "offen" }] };
-    const ab = bildeAb(plan, GARMIN, null);
-    assert.equal(ab.unmoeglich, offenerSchrittText(plan.steps[0], "Schritt 1"));
-    assert.match(ab.unmoeglich, /"offen" \(Schritt 1\) hat weder eine Dauer noch eine Distanz/);
+  await t.test("ein Schritt auf Tastendruck bleibt einer, sein Mass faellt ohne Verlust weg", () => {
+    const rennen = { kind: "single", stepType: "interval", durationMinutes: 35, offen: true, description: "Rennen" };
+    const ab = bildeAb({ sport: "running", steps: [rennen] }, GARMIN, null);
+    assert.deepEqual(ab.plan.steps, [{ kind: "single", stepType: "interval", offen: true, description: "Rennen" }]);
+    assert.deepEqual([ab.verluste, ab.unmoeglich], [[], null]);
+  });
+
+  await t.test("ein Schritt ohne jede Angabe scheitert beim Bauen — mit demselben Text wie die Abbildung fuer andere Geraete", () => {
+    const schritt = { kind: "single", stepType: "interval", description: "offen" };
+    const text = offenerSchrittText(schritt, "Schritt 1");
+    assert.match(text, /"offen" \(Schritt 1\) hat weder eine Dauer noch eine Distanz/);
+    assert.throws(() => schrittMass(schritt, "Schritt 1"), { message: text });
+    assert.equal(bildeAb({ sport: "running", steps: [schritt] }, { ...GARMIN, offeneSchritte: false }, null).unmoeglich, text);
   });
 });
 

@@ -2,18 +2,13 @@
  * Der Verlauf INNERHALB einer Einheit — fuer die Kurven im Bild danach
  * (lib/einheitBild.ts).
  *
- * WARUM NICHT GESPEICHERT: Garmin liefert die Messpunkte ohne festen Abstand
- * (verdichtet auf maxChartSize, die Zeit steht daneben), und eine Zeitreihe zu
- * speichern, deren Abstaende niemand geprueft hat, ist laut lib/garminCatalog.ts
- * ein eigener Schritt. Das Bild braucht den Verlauf genau einmal, direkt nach
- * der Einheit — deshalb wird er dann geholt (ein Abruf, derselbe wie beim
- * Live-Werkzeug im Chat), hier auf ein festes Raster gebracht und nach dem
- * Zeichnen verworfen. Nur die Apple-Health-Einheiten tragen ihn schon in der
- * Datenbank (activities.workout_series).
+ * Er steht in der Datenbank (activities.workout_series), in festen Scheiben:
+ * bei Garmin aus der Aufzeichnung (lib/garminFit.ts), bei Apple Health aus der
+ * Sync-App. Ein Abruf beim Anbieter gehoert nicht zum Bild.
  *
- * Rein und ohne Netz: die Leser nehmen die Antwort so, wie der Anbieter
- * sie schickt, und `kurvenAusVerlauf` rechnet daraus die Kurven. Geholt wird
- * in lib/einheitBildAblauf.ts.
+ * Rein und ohne Netz: `verlaufAusReihen` liest die Zeile, `kurvenAusVerlauf`
+ * rechnet daraus die Kurven. Welche Zeile gilt, entscheidet
+ * lib/einheitBildAblauf.ts.
  */
 import type { WorkoutVerlauf } from "@/db/schema";
 import { glaetten } from "./svgChart";
@@ -58,72 +53,15 @@ function hatWerte(r: Reihe | null): Reihe | null {
   return r && r.some((v) => v != null) ? r : null;
 }
 
-// ── Garmin ──────────────────────────────────────────────────────────────────
+// ── Die gespeicherte Reihe ──────────────────────────────────────────────────
 
 /**
- * Garmins Detail-Antwort (/activity-service/activity/{id}/details).
- *
- * `metricDescriptors` sagt, in welcher Spalte was steht; `activityDetailMetrics`
- * traegt je Messpunkt eine Zahlenliste. Dieselben Schluessel liest das
- * Live-Werkzeug (lib/liveGarminTool.ts activityStream) seit Wochen in
- * Produktion: directHeartRate, directSpeed (m/s), directElevation; dazu
- * directPower und die Zeit.
- *
- * DIE ZEIT: sumDuration ist die Stoppuhr (Pausen zaehlen nicht), wie die
- * Runden und die Dauer der Einheit — damit endet die Zeitachse bei derselben
- * Zahl, die oben als Zeit steht. Fehlt sie, der Zeitstempel (Millisekunden),
- * und fehlt auch der, gleichmaessig verteilt ueber `gesamtSek`.
+ * activities.workout_series, lesbar gemacht. `distance` ist die Strecke JE
+ * Zeitscheibe, die Geschwindigkeit also Strecke durch Scheibenlaenge. Eine
+ * Hoehenreihe haben nur Einheiten aus einer Datei der Uhr (lib/corosFit.ts), die
+ * Sync-App liefert keine.
  */
-export function verlaufAusGarmin(payload: unknown, gesamtSek?: number | null): Verlauf | null {
-  if (!istObj(payload)) return null;
-  const beschreibung = payload.metricDescriptors;
-  const punkte = payload.activityDetailMetrics;
-  if (!Array.isArray(beschreibung) || !Array.isArray(punkte) || punkte.length < 2) return null;
-
-  const spalte = (schluessel: string): number | null => {
-    const liste = beschreibung.filter(istObj);
-    const genau = liste.find((m) => m.key === schluessel);
-    const idx = genau?.metricsIndex;
-    return typeof idx === "number" ? idx : null;
-  };
-  const zeilen = punkte.map((p) => (istObj(p) && Array.isArray(p.metrics) ? (p.metrics as unknown[]) : null));
-  const lies = (idx: number | null, pruefe: (v: unknown) => number | null): Reihe | null =>
-    idx == null ? null : hatWerte(zeilen.map((z) => (z ? pruefe(z[idx]) : null)));
-
-  const iDauer = spalte("sumDuration");
-  const iStempel = spalte("directTimestamp");
-  const roh = (idx: number | null) => zeilen.map((z) => (z && idx != null ? imBereich(z[idx], 0, Number.MAX_SAFE_INTEGER) : null));
-  let sek: (number | null)[];
-  if (iDauer != null && roh(iDauer).filter((v) => v != null).length >= 2) {
-    sek = roh(iDauer);
-  } else if (iStempel != null && roh(iStempel).filter((v) => v != null).length >= 2) {
-    const stempel = roh(iStempel);
-    const start = stempel.find((v) => v != null) as number;
-    sek = stempel.map((v) => (v == null ? null : (v - start) / 1000));
-  } else if (gesamtSek && gesamtSek > 0) {
-    sek = zeilen.map((_, i) => (i * gesamtSek) / (zeilen.length - 1));
-  } else {
-    return null;
-  }
-
-  return sortiert({
-    sek,
-    puls: lies(spalte("directHeartRate"), puls),
-    tempo: lies(spalte("directSpeed"), tempo),
-    watt: lies(spalte("directPower"), watt),
-    hoehe: lies(spalte("directElevation"), hoehe),
-  });
-}
-
-// ── Apple Health ────────────────────────────────────────────────────────────
-
-/**
- * Der gespeicherte Verlauf der Sync-App. `distance` ist die Strecke JE
- * Zeitscheibe (lib/healthkit/workoutDetail.ts summiert sie zu Runden), die
- * Geschwindigkeit also Strecke durch Scheibenlaenge. Eine Hoehenreihe haben nur
- * Einheiten aus einer Datei der Uhr (lib/corosFit.ts), die Sync-App liefert keine.
- */
-export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf | null {
+export function verlaufAusReihen(v: WorkoutVerlauf | null | undefined): Verlauf | null {
   if (!v || !(v.schrittSek > 0) || !istObj(v.reihen)) return null;
   const n = Math.max(0, ...Object.values(v.reihen).map((r) => (Array.isArray(r) ? r.length : 0)));
   if (n < 2) return null;
@@ -147,27 +85,16 @@ export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf |
   };
 }
 
-/** Punkte ohne Zeit fallen weg, der Rest aufsteigend — beides ohne die Reihen zu verschieben. */
-function sortiert(v: { sek: (number | null)[]; puls: Reihe | null; tempo: Reihe | null; watt: Reihe | null; hoehe: Reihe | null }): Verlauf | null {
-  const idx = v.sek.map((s, i) => [s, i] as const).filter(([s]) => s != null) as [number, number][];
-  idx.sort((a, b) => a[0] - b[0]);
-  if (idx.length < 2) return null;
-  const nimm = (r: Reihe | null) => (r ? hatWerte(idx.map(([, i]) => r[i] ?? null)) : null);
-  return { sek: idx.map(([s]) => s), puls: nimm(v.puls), tempo: nimm(v.tempo), watt: nimm(v.watt), hoehe: nimm(v.hoehe) };
-}
-
 // ── Gegen die Zeile pruefen ─────────────────────────────────────────────────
 
 /**
  * Passt die Geschwindigkeit zur Einheit? Gemessen am Schnitt aus Distanz und
  * Dauer der Zeile.
  *
- * WARUM: Garmins Einheit fuer directSpeed ist nirgends zugesagt — das
- * Live-Werkzeug liest sie als m/s, nachgeprueft gegen eine echte Antwort ist
- * das von hier aus nicht (der Produktions-Tresor ist bewusst nicht zu
- * oeffnen). Liegt die Reihe um den Faktor zehn daneben, wird sie umgerechnet;
- * passt sie gar nicht, faellt sie weg. Eine fehlende Kurve ist ehrlicher als
- * eine Pace von 0:32/km.
+ * Die Reihe traegt die Strecke je Scheibe. Fehlt dem Geraet unterwegs das GPS
+ * oder stammt die Reihe von einem anderen Sensor als die Distanz, passt der
+ * Schnitt nicht mehr, und die Kurve faellt weg: keine ist ehrlicher als eine
+ * Pace von 0:32/km.
  */
 export function stimmeTempoAb(v: Verlauf | null, sollMs: number | null): Verlauf | null {
   if (!v?.tempo || !sollMs || !(sollMs > 0)) return v;
@@ -175,10 +102,7 @@ export function stimmeTempoAb(v: Verlauf | null, sollMs: number | null): Verlauf
   if (bewegt.length < MIN_SCHEIBEN) return v;
   const mittel = bewegt.reduce((s, w) => s + w, 0) / bewegt.length;
   const verhaeltnis = mittel / sollMs;
-  const faktor = verhaeltnis > 5 && verhaeltnis < 20 ? 0.1 : verhaeltnis > 0.05 && verhaeltnis < 0.2 ? 10 : 1;
-  const neu = faktor === 1 ? verhaeltnis : verhaeltnis * faktor;
-  if (neu < 0.5 || neu > 2) return { ...v, tempo: null };
-  return faktor === 1 ? v : { ...v, tempo: v.tempo.map((w) => (w == null ? null : w * faktor)) };
+  return verhaeltnis < 0.5 || verhaeltnis > 2 ? { ...v, tempo: null } : v;
 }
 
 // ── Aufs Raster ─────────────────────────────────────────────────────────────

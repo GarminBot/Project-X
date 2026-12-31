@@ -2,23 +2,14 @@
 // beim Athleten — mit den Daten des Trainings (lib/uhr/pushAufgegeben.ts).
 //
 // Der Text rein; dann der echte Pfad ueber lib/garminWorkouts.ts gegen die
-// lokale Datenbank, mit einer Sitzung, die nicht wiederherstellbar ist
-// (globalThis.__garminSitzung, tests/hook.mjs).
+// lokale Datenbank, mit einem Zugang, den Garmin beendet hat: jeder Versuch
+// scheitert, ohne dass eine Anfrage hinausgeht.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { garminServer, garminVerbindung, testUmgebung } from "./garminServer.mjs";
 
 process.env.APP_URL = "https://sniixx.com";
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split(String.fromCharCode(10))) {
-  if (zeile.startsWith("DATABASE_URL=")) {
-    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-  }
-}
-if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
-  throw new Error("Dieser Test legt Zeilen an — nur gegen eine lokale Datenbank.");
-}
-process.env.ENCRYPTION_KEY ??= "0".repeat(64);
+testUmgebung();
 delete process.env.RESEND_API_KEY;
 delete process.env.TELEGRAM_BOT_TOKEN;
 
@@ -68,7 +59,7 @@ test("der Text traegt Titel, Tag, Slot, Dauer, Beschreibung, Schritte, Grund und
       durationMin: 55,
       detail: "Sechs schnelle Dreier auf der flachen Runde, Trabpausen.",
       watchPlan: PLAN,
-      watchPushError: "Garmin-Sitzung nicht wiederherstellbar: kein Refresh-Token — bitte auf /verbindungen neu verbinden.",
+      watchPushError: "Garmin hat den Zugang beendet — bitte unter Verbindungen neu mit Garmin verbinden.",
     },
     5,
     "https://sniixx.com/plan",
@@ -77,7 +68,7 @@ test("der Text traegt Titel, Tag, Slot, Dauer, Beschreibung, Schritte, Grund und
   assert.match(t, /Samstag, 26\.09\.2026, abends, 18:30 Uhr\*\*, 55 Min/);
   assert.match(t, /Sechs schnelle Dreier/);
   assert.match(t, /• 6× Hauptsatz \{/);
-  assert.match(t, /kein Refresh-Token/);
+  assert.match(t, /Garmin hat den Zugang beendet/);
   assert.match(t, /https:\/\/sniixx\.com\/plan/);
   assert.match(t, /verbinde Garmin unter \/verbindungen neu/);
   // Ohne Slot, Uhrzeit, Dauer, Struktur: keine leeren Klammern, kein "undefined".
@@ -96,7 +87,7 @@ const { WATCH_PUSH_MAX_VERSUCHE } = await import("../lib/repo.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 
-test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Chat — genau einmal", async () => {
+test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Chat — genau einmal", async (t) => {
   const [u] = await db
     .insert(users)
     .values({ email: `aufgegeben-${Date.now()}@example.invalid`, name: "Uhrtest" })
@@ -105,13 +96,13 @@ test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Ch
   try {
     await db.insert(athleteProfiles).values({ userId, coachIntroCompleted: true });
     // Garmin verbunden — ohne Verbindung gibt es keinen Push (ohneGarminVerbindung).
-    await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
+    await db.insert(connections).values(await garminVerbindung(userId, { meta: { garminBeendetAm: "2026-12-20T08:00:00.000Z" } }));
+    const g = garminServer(t);
     const datum = shiftIsoDate(todayIsoZurich(), 2);
     const [w] = await db
       .insert(plannedWorkouts)
       .values({ userId, date: datum, day: "Mi", slot: "am", title: "Intervalle 6×3", detail: "Sechs Dreier.", durationMin: 50, watchEligible: true, watchPlan: PLAN, watchStatus: "pending_approval" })
       .returning();
-    globalThis.__garminSitzung = async () => ({ error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu verbinden." });
 
     const push = () =>
       gw.pushWorkoutToWatch(userId, { id: w.id, title: w.title, detail: w.detail, date: w.date, watchEligible: true, watchPlan: w.watchPlan });
@@ -135,7 +126,7 @@ test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Ch
     assert.match(nachrichten[0].content, /morgens/);
     assert.match(nachrichten[0].content, /Sechs Dreier/);
     assert.match(nachrichten[0].content, /6× Hauptsatz/);
-    assert.match(nachrichten[0].content, /Sitzung abgelaufen/);
+    assert.match(nachrichten[0].content, /Garmin hat den Zugang beendet/);
 
     // Ein weiterer manueller Versuch (Zaehler 6): keine zweite Meldung.
     await push();
@@ -143,8 +134,9 @@ test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Ch
     const belege = await db.select().from(sentNotifications).where(eq(sentNotifications.userId, userId));
     assert.equal(belege.length, 1);
     assert.equal(belege[0].kind, "uhr-push-aufgegeben");
+    assert.deepEqual(g.log, []);
   } finally {
-    delete globalThis.__garminSitzung;
     await db.delete(users).where(eq(users.id, userId));
+    await db.$client.end?.();
   }
 });

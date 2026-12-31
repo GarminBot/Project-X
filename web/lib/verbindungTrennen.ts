@@ -9,7 +9,7 @@
 // verdoppeln (und beim nächsten neuen Anbieter eine der beiden zu vergessen).
 //
 // BEWUSST NICHT hier: das VERBINDEN. Das braucht entweder einen
-// OAuth-Weiterleitungsablauf oder ein Passwort (Garmin) — beides gehört in den
+// OAuth-Weiterleitungsablauf oder ein Passwort (Zwift, iCloud) — beides gehört in den
 // Browser und nicht in einen Chatverlauf.
 
 import type { PerformanceSettings } from "@/db/schema";
@@ -162,8 +162,7 @@ export async function trenneVerbindung(
   //
   // Die schwerste Folge des Trennens war nicht die Oberflaeche, sondern dass
   // gepushte Trainings PHYSISCH auf der Uhr stehenbleiben: nach
-  // `deleteConnection` gibt es kein Token mehr, `restoreGarminSession`
-  // scheitert, und weder `removeWorkoutFromWatch` noch `raeumeWatchWaisen`
+  // `deleteConnection` gibt es kein Token mehr, und weder `removeWorkoutFromWatch` noch `raeumeWatchWaisen`
   // koennen je wieder etwas entfernen. Der Athlet muesste sie von Hand in
   // Garmin Connect loeschen, ohne dass ihm das jemand sagt.
   //
@@ -179,8 +178,7 @@ export async function trenneVerbindung(
       // Zwei Deckel, beide gegen die Laufzeit: nur Zeilen ab heute
       // (Vergangenes steht in Garmins Kalender ohnehin als erledigt) und
       // hoechstens 15. `removeStaleWatchEntries` macht pro Zeile bis zu zwei
-      // sequenzielle Requests gegen eine inoffizielle Schnittstelle — ohne
-      // Deckel laeuft eine Server Action mit vielen Einheiten ins Zeitlimit,
+      // Anfragen nacheinander — ohne Deckel laeuft eine Server Action mit vielen Einheiten ins Zeitlimit,
       // und dann bricht Vercel sie ab, bevor `deleteConnection` je laeuft.
       const aufDerUhr = (await getPlannedWorkouts(userId))
         .filter((z) => (z.garminWorkoutId || z.garminScheduleId) && z.date >= heute)
@@ -209,10 +207,10 @@ export async function trenneVerbindung(
     await setzeUhrFelderZurueck(userId);
     await loescheGarminSnapshots(userId);
     await entferneGarminSchwellen(userId);
-    // Offiziell verbunden: bei Garmin abmelden. NACH dem Raeumen der Uhr (das
-    // braucht das Token noch) und VOR deleteConnection. Garmin verlangt es —
-    // sonst schickte es weiter Gesundheitsdaten eines Athleten, der getrennt
-    // hat. Tut beim alten Weg nichts und wirft nie.
+    // Bei Garmin abmelden. NACH dem Raeumen der Uhr (das braucht das Token noch)
+    // und VOR deleteConnection. Garmin verlangt es — sonst schickte es weiter
+    // Gesundheitsdaten eines Athleten, der getrennt hat. Tut bei einer Zeile aus
+    // der Zeit des Passwort-Logins nichts und wirft nie.
     const { meldeOffiziellAb } = await import("./garminOffiziell");
     await meldeOffiziellAb(userId);
     // Was Garmin schon geschickt hat und noch nicht verarbeitet ist, legte sonst

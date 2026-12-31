@@ -116,10 +116,11 @@ async function konto({ stunde = 14, profil = {} } = {}) {
 /** Der Verlauf, aelteste zuerst: [Minuten zurueck, "er" oder "du", Text]. */
 const schrieb = (userId, ...zeilen) =>
   db.insert(coachMessages).values(zeilen.map(([min, wer, content]) => ({ userId, role: wer === "er" ? "user" : "assistant", content, createdAt: vorMin(min) })));
+// Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
 async function lauf(userId, date, teil = {}) {
   const [a] = await db
     .insert(activities)
-    .values({ userId, source: "Garmin", externalId: `g-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf", date, distanceKm: 8, durationMin: 45, avgHr: 142, ...teil })
+    .values({ userId, source: "Garmin", externalId: `g-${randomUUID()}`, type: "Lauf", title: "Lockerer Lauf", date, distanceKm: 8, durationMin: 45, avgHr: 142, garminDetailAt: new Date(), ...teil })
     .returning({ id: activities.id });
   return a.id;
 }

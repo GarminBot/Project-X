@@ -18,7 +18,7 @@
 // Rechner in Zuerich unterscheiden sie sich um zwei. Ein Fehler, der in
 // Produktion nicht auftritt und im Test zuschlaegt, ist die unangenehmste
 // Sorte — deshalb wird die Stunde aus der ZEICHENKETTE gelesen.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -38,6 +38,7 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 const { stundeAus, comparePlanToActual } = await import("../lib/plan.ts");
 const { upsertActivities } = await import("../lib/repo.ts");
 const { db } = await import("../db/index.ts");
+after(() => db.$client.end?.());
 const { users, athleteProfiles, activities } = await import("../db/schema.ts");
 const { and, eq } = await import("drizzle-orm");
 
@@ -156,12 +157,10 @@ test("ein normaler Tag mit EINER Einheit verhaelt sich unveraendert", () => {
 //
 // Die Spalte nuetzt nichts, wenn die Mapper sie nicht fuellen — und ein
 // falscher Wert waere schlimmer als keiner. Beides haelt dieser Test fest.
-test("Garmin und Strava fuellen started_at", () => {
+// Garmins Ortszeit prueft tests/garminPushDaten.test.mjs an einem ganzen Datensatz.
+test("Strava fuellt started_at", () => {
   const strava = readFileSync(new URL("../lib/strava.ts", import.meta.url), "utf8");
   assert.match(strava, /startedAt: a\.start_date_local/, "Strava muss seine Ortszeit mitgeben");
-
-  const garmin = readFileSync(new URL("../lib/garminConnect.ts", import.meta.url), "utf8");
-  assert.match(garmin, /startedAt: a\.startTimeLocal/, "Garmin muss seine Ortszeit mitgeben");
 });
 
 test("die absoluten Quellen reichen KEINE Startzeit an die Aktivitaeten weiter", () => {
