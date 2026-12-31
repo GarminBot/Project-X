@@ -37,7 +37,13 @@ export const PROBE_WARTET =
   "Nicht gerechnet: sein Plan wird gerade neu gemacht, und ein Vorschlag aus dem alten Plan gaelte in ein paar Minuten nicht mehr. " +
   `Biete ihm jetzt keinen eigenen Ersatz an. Sag ihm, dass der neue Plan in ein paar Minuten steht. ${SELBST}`;
 
+/** Statt der Aufforderung, Kraft, langen Lauf, Reiz oder Sportart nachzutragen (lib/planEditTool.ts). */
+export const LUECKE_WARTET =
+  "Einer Woche fehlt jetzt etwas (Kraft, der lange Lauf, ein harter Reiz oder eine vereinbarte Sportart). Darum kuemmert sich der neue Plan, der gerade entsteht: " +
+  "nenn ihm dafuer keinen Tag und biete ihm nichts an.";
+
 /** Steht im Kontext jeder Nachricht, solange der Plan neu gemacht wird. */
 export const NEUAUFBAU_KONTEXT =
-  "<neuaufbau>\nSein Plan wird in diesen Minuten neu gemacht. Was oben fuer die naechsten Tage steht, kann gleich anders aussehen: " +
-  `nenn es nicht als fest, und schlag keinen Ersatz vor. Geht es um die naechsten Tage, sag ihm, dass der neue Plan in ein paar Minuten steht. ${SELBST}\n</neuaufbau>`;
+  "<neuaufbau>\nSein Plan wird in diesen Minuten neu gemacht. Was oben fuer die naechsten Tage steht, kann gleich anders aussehen, und was sich aendert, weisst du noch nicht: " +
+  "sag weder, dass etwas so bleibt, noch dass sich wenig aendert, und schlag keinen Ersatz vor. " +
+  `Geht es um die naechsten Tage, sag ihm, dass der neue Plan in ein paar Minuten steht. ${SELBST}\n</neuaufbau>`;

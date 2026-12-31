@@ -16,15 +16,16 @@ const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 const DB = { skip: !LOKAL && "nur gegen eine lokale Datenbank" };
 
 const { dispatchCoachTool } = await import("../lib/coachTools.ts");
-const { NACHRICHT_KOMMT, NEUAUFBAU_KONTEXT, PROBE_WARTET, neuaufbauHinweis } = await import("../lib/neuaufbauText.ts");
+const { LUECKE_WARTET, NACHRICHT_KOMMT, NEUAUFBAU_KONTEXT, PROBE_WARTET, neuaufbauHinweis } = await import("../lib/neuaufbauText.ts");
 const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
 const { laeuftNeuaufbau, NEUAUFBAU_LAEUFT_MS } = await import("../lib/planAnstoss.ts");
-const { neuaufbauLaeuft, planeNachAnstoss, recordRegenerationOutcome, vermerkeUmplanung } = await import("../lib/plan.ts");
+const { deferPlanRegeneration, neuaufbauLaeuft, planeNachAnstoss, recordRegenerationOutcome, vermerkeUmplanung } = await import("../lib/plan.ts");
+const { executePlanEditTool } = await import("../lib/planEditTool.ts");
 const { imGespraech, laufendesGespraech, mitPlanProtokoll, ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
 const { meldeNachGespraech, pflegePlanMeldung } = await import("../lib/planMeldungPflege.ts");
 const { gespraechsGrund, neuaufbauVorgang } = await import("../lib/planAusloeser.ts");
 const repo = await import("../lib/repo.ts");
-const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoZurich, wochenMontag } = await import("../lib/time.ts");
 
 const HEUTE = todayIsoZurich();
 const T = (i) => shiftIsoDate(HEUTE, i);
@@ -144,6 +145,38 @@ test("Solange der Plan neu gemacht wird, rechnet niemand einen Vorschlag aus dem
   await recordRegenerationOutcome(id, null, undefined, undefined, new Date());
   assert.equal(await neuaufbauLaeuft(id), false);
   assert.match(await probe(), /nur durchgerechnet/, "nachher rechnet er wieder");
+});
+
+test("Kommt der Anstoss aus demselben Zug, waehrend die Probe schon rechnet, gilt sie auch nicht", DB, async () => {
+  const id = await konto();
+  await repo.setPlannedWorkout(id, T(1), lauf("Lockerer Lauf"));
+  // Die Werkzeuge eines Zugs laufen gleichzeitig: die Probe hat eben gefragt, ob ein Neuaufbau laeuft, dann kommt er.
+  const probe = executePlanEditTool(id, { operations: [{ action: "edit", date: T(1), durationMin: 30 }], nurPruefen: true }, "ok");
+  deferPlanRegeneration(id, "athlet-chat-einstellungen");
+  assert.equal(await probe, PROBE_WARTET);
+});
+
+test("Fehlt einer Woche danach die Kraft, fragt er erst nach dem neuen Plan danach", DB, async () => {
+  const id = await konto();
+  const montag = shiftIsoDate(wochenMontag(HEUTE), 7);
+  const kraft = shiftIsoDate(montag, 2);
+  const woche = async () => {
+    for (let i = 0; i < 7; i++) await repo.setPlannedWorkout(id, shiftIsoDate(montag, i), i === 2 ? lauf("Kraft Ganzkörper", { sessionTyp: "kraft" }) : lauf("Lockerer Lauf"));
+  };
+  const streiche = () => rufe(id, "edit_planned_workouts", { operations: [{ action: "clear", date: kraft }] }, "Streich mir die Kraft am Mittwoch");
+  await woche();
+  await rufe(id, "update_athlete_settings", KEIN_RAD, "Mein Rad ist kaputt, ich habe bis auf Weiteres keines");
+  const waehrend = await streiche();
+  assert.match(waehrend, /geändert/, "gestrichen ist sie trotzdem");
+  assert.ok(waehrend.includes(LUECKE_WARTET), waehrend);
+  assert.doesNotMatch(waehrend, /trag (?:sie|ihn) nach seinem Ja ein|Nenn ihm den Tag/, "sonst bietet er etwas an, das der neue Plan anders legt");
+
+  await antworten();
+  await recordRegenerationOutcome(id, null, undefined, undefined, new Date());
+  await woche();
+  const danach = await streiche();
+  assert.match(danach, /fehlt einer Woche die Kraft[\s\S]*trag sie nach seinem Ja ein/);
+  assert.ok(!danach.includes(LUECKE_WARTET));
 });
 
 test("Gescheitert, umgeplant oder liegen geblieben: dann laeuft nichts mehr", DB, async () => {
