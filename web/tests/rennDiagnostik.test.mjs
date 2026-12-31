@@ -69,6 +69,11 @@ test("Render: Fokus, Erhaltungsdosis, Penalties, Zeitbudget als Spanne, Taktik, 
   assert.match(text, /RENNTAKTIK, vorab fixiert.*\[pacing\]/);
   assert.match(text, /nichts Neues/);
   assert.match(text, /Sportart-Tabelle 16\.6 \(hyrox\)/);
+  // Eine Gesamtzeit ohne Segmente ist keine Diagnose.
+  const nurZeit = { gesamtSek: 5400, segmente: [], erfasstAm: "2026-09-01T10:00:00Z" };
+  const mit = (wettkampfDaten) => renderRennDiagnostik({ name: "x", date: "2026-09-01", sport: "hyrox", wettkampfDaten });
+  assert.equal(mit({ resultat: nurZeit }), "");
+  assert.match(mit({ resultat: nurZeit, zeitbudget: { zielSek: 4980, komponenten: [], erfasstAm: "2026-09-02T10:00:00Z" } }), /Offizielle Zeit 1:30:00, ohne Segmente\.\nZEITBUDGET/);
   // Ohne Daten kein Block; Fussball ohne Tabelle.
   assert.equal(renderRennDiagnostik({ name: "x", date: "2026-09-01", sport: "hyrox", wettkampfDaten: null }), "");
   assert.equal(segmentDiagnostikFuer("fussball"), null);

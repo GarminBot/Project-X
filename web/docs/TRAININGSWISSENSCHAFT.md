@@ -164,7 +164,7 @@
 | R-33 | Race-Day-Session mit hinterlegtem Streckenprofil | Streckenbasierte statt zeitbasierte Steps generieren, Zielband nach Höhenprofil (GAP) | 7.3, 17.2 |
 | R-34 | Export | FIT (Garmin) / ZWO (Zwift) / kompatible Formate, Push über Plattform-API, Anzeige als Band nicht Einzelwert | 17.3 |
 | R-44 | MX-Fahreinheit oder Fußball-Spielform geplant | RPE als gleichrangige Steuergröße mit HF behandeln, nicht als Rückfalloption bei fehlendem Sensor – abweichend von der generischen Power>Pace>HF-Priorität (9.2) | 9.3 |
-| R-155 | Ein Rennen steht im Kalender | **Renntag:** EIN Eintrag im Plan, das Rennen mit dem Aufwärmen darin, nie zwei Trainings; Aufwärmen nach Sportart, Distanz und Level; auf das Gerät kommt nur das Einlaufen, auf Wunsch je Rennen die Zielpace (nur flach), alles in einem oder nichts; die Rückmeldung gilt dem Rennen, nicht dem Einlaufen | 7.4, 17.2 |
+| R-155 | Ein Rennen steht im Kalender | **Renntag:** EIN Eintrag im Plan, das Rennen mit dem Aufwärmen darin, nie zwei Trainings; Aufwärmen nach Sportart, Distanz und Level; auf das Gerät kommt nur das Einlaufen, auf Wunsch je Rennen die Zielpace (nur flach), alles in einem oder nichts; die Rückmeldung gilt dem Rennen, nicht dem Einlaufen, und misst das Ziel an der Zeit, nicht am Tempo der Uhr | 7.4, 17.2 |
 
 ### 0.7 Gelände und Einheiten-Spitze (Abschnitt 19, 5.4.1 — neu, 24.09.2026)
 
@@ -886,7 +886,7 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 3. Bei Radsport/MTB mit Power: direkte Wattvorgabe je Segment möglich (Anknüpfung an 9.2, Power-Priorität). Bei Laufen ohne Leistungsmesser: HF- oder RPE-basierte Effort-Vorgabe statt Pace-Vorgabe für Anstiege.
 4. **Wichtig – keine Übergenauigkeit vortäuschen:** GAP-Berechnungen sind Modellschätzungen (Steigung, keine individuelle Lauf-/Fahrökonomie am Berg), keine exakte Physik – als Richtwert kommunizieren, nicht als exaktes Sollwert-Diktat.
 
-### 7.4 Renntag: Aufwärmen und Uhr (R-155, neu 26.12.2026)
+### 7.4 Renntag: Aufwärmen und Uhr (R-155, neu 26.12.2026, Punkt 6 vom 31.12.2026)
 
 **Warum das fehlte:** 7.2 endet am Vortag, 7.3 beginnt am Start. Was dazwischen geschieht, stand nirgends, und der Renntag kam wie ein gewöhnliches Training auf die Uhr.
 
@@ -918,6 +918,7 @@ Steigerungen und Antritte dauern 20 Sekunden, dazwischen 1 Minute locker. Hat ei
 3. Auf Wunsch, je Rennen: nur die Zielpace, Einlaufen und Rennen in einem (im Hyrox alle Läufe und Stationen als Liste), oder nichts. Das Rennen ist immer der letzte Schritt und endet mit dem Stopp, nie nach einer Distanz: Das GPS misst meist etwas mehr als die Strecke, der Schritt wäre vor dem Ziel zu Ende.
 4. Eine Zielpace gibt es nur auf flacher Strecke (7.3). Auf hügeliger bräuchte es ein Band je Abschnitt (R-33). Das ist nicht gebaut, bis dahin liegt die Strecke auf dem Gerät und die Einteilung steht im Text.
 5. Die Rückmeldung gilt dem Rennen, nicht dem Einlaufen. Fehlt die Aufzeichnung des Rennens, fragt der Coach einmal, wie es lief.
+6. Nach dem Rennen zählt die Zeit, nicht das Tempo (Entscheid Fynn, 31.12.2026). Der Coach nennt die Zeit laut Uhr auf die Sekunde und den Abstand zum Ziel, mit dem Hinweis, dass die offizielle Zeit zählt. Das Tempo der Uhr taugt dafür nicht: Sie misst meist mehr als die Strecke, der Schnitt sieht darum schneller aus. Liegt die Uhr höchstens 5 Sekunden neben dem Ziel oder stand sie unterwegs still, gibt es bis zur offiziellen Zeit kein Urteil. Ein Ziel, das nur im Profil steht, gilt nie als verpasst. Fehlt ein Teil der Strecke, ist das Einlaufen mit aufgezeichnet oder liegt ein Triathlon nur in einzelnen Disziplinen vor, nennt der Coach keine Rennzeit.
 
 **Evidenz:** Für das Zeitfahren auf dem Rad gibt es eine Studie: 20 Minuten Zeitfahren gelangen nach 10 oder 25 Minuten Aufwärmen mit 270 W, nach 45 Minuten mit einem harten Teil nur mit 256 und 257 W (21 trainierte Radfahrer, Tramontin et al. 2022). Alles andere in der Tabelle ist Trainerpraxis, nicht gemessen.
 

@@ -34,6 +34,7 @@ import {
   type Zielrennen,
 } from "./zielleiter";
 import { zielzeitText } from "./prognoseSpanne";
+import type { Rennzeit } from "./rennzeit";
 
 const Z = STARTWERTE.zielleiter;
 const datum = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -73,6 +74,8 @@ export type Ziellage = {
   rennen: Rennlage[];
   /** Der naechste Wettkampf innerhalb der Sperrfrist (lib/startwerte.ts sperrfensterTage), gleich welcher Sportart. */
   sperrfenster: { name: string; date: string; tage: number } | null;
+  /** Die gelaufenen Rennen der letzten Wochen mit Zeit und Ziel (null: ohne Zeit): ein Satz darueber schaut zurueck. */
+  vorbei?: readonly (Rennzeit | null)[];
 };
 
 /** Ein Datum im Zieltext («Halbmarathon am 16.11.26»), als ISO-Tag. */

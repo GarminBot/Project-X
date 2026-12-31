@@ -91,6 +91,33 @@ test("Resultat -> Zeitbudget -> Taktik ueber das Werkzeug, je Teil einzeln und o
   }
 });
 
+test("Nur die offizielle Zeit: gespeichert, mit dem Abstand zum Ziel, ohne Segmente zu verlieren und ohne neuen Plan", async () => {
+  const userId = await konto();
+  try {
+    const id = await addRace(userId, { name: "Herbstlauf 10 km", date: "2026-06-01", priority: "B", sport: "laufsport", note: "Ziel 42:00" });
+    const daten = async () => (await getRaces(userId)).find((x) => x.id === id).wettkampfDaten;
+    // Auch mit der leeren Liste, die sonst loescht.
+    for (const mehr of [{}, { segmente: [] }]) {
+      const antwort = await executeRaceTool(userId, { action: "resultat", id, gesamtSek: 2561, ...mehr });
+      assert.match(antwort, /Offizielle Zeit: 42:41\. Ziel: 42:00\. Das sind 41 Sekunden über dem Ziel\. Am Plan aendert das nichts\./);
+      assert.equal((await daten()).resultat.gesamtSek, 2561);
+    }
+    await setRaceDaten(userId, id, { resultat: { segmente: [{ name: "km 1", sek: 250 }], erfasstAm: "2026-06-01T12:00:00Z" } });
+    await executeRaceTool(userId, { action: "resultat", id, gesamtSek: 2519 });
+    assert.deepEqual([(await daten()).resultat.gesamtSek, (await daten()).resultat.segmente.length], [2519, 1]);
+    // Ohne Ziel nur die Zeit; ohne beides wird geloescht wie bisher.
+    const ohneZiel = await addRace(userId, { name: "Waldlauf", date: "2026-06-08", priority: "C", sport: "laufsport" });
+    assert.match(await executeRaceTool(userId, { action: "resultat", id: ohneZiel, gesamtSek: 3723 }), /Offizielle Zeit: 1:02:03\. Am Plan/);
+    assert.match(await executeRaceTool(userId, { action: "resultat", id, segmente: [] }), /Resultat entfernt/);
+    assert.equal(await daten(), null);
+    const quelle = readFileSync(new URL("../lib/raceTool.ts", import.meta.url), "utf8");
+    const nurZeit = quelle.slice(quelle.indexOf("if (segmente.length === 0 && gesamt)"), quelle.indexOf('return ok ? "Resultat entfernt."'));
+    assert.ok(nurZeit.length > 200 && !nurZeit.includes("deferPlanRegeneration"), "eine Zahl von der Rangliste baut keinen Plan um");
+  } finally {
+    await weg(userId);
+  }
+});
+
 test("Kalender-Abgleich: eine Zeile mit Renn-Daten wird abgekoppelt, nie geloescht", async () => {
   const userId = await konto();
   try {

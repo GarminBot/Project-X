@@ -1208,6 +1208,7 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'startZeit', ${activitiesTable.garminDetail}->'startZeit',
   'wetter', ${activitiesTable.garminDetail}->'wetter',
   'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten',
+  'gesamtSek', ${activitiesTable.garminDetail}->'gesamtSek',
   'letzteRunde', ${activitiesTable.garminDetail}->'runden'->-1,
   'sensoren', ${activitiesTable.garminDetail}->'sensoren',
   'pulsRunden', (

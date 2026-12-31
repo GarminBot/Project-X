@@ -135,6 +135,18 @@ test("Fragt er selbst, darf der Coach ehrlich antworten; eine einzelne Einheit b
   assert.equal(fragtNachZiel("Wie war mein Lauf?"), false);
 });
 
+test("Nach dem Rennen schaut «nicht drin» zurueck, und das grosse Ziel bleibt geschuetzt", async () => {
+  const ohne = lage({ races: [] });
+  const danach = { ...ohne, vorbei: [{ sek: 1853, genau: true, offiziell: false, pausenSek: 0, ziel: { vonSek: 1800, bisSek: 1800, imProfil: false } }] };
+  for (const text of ["Die 30:00 waren heute nicht drin.", "Mit 30:53 waren die 30:00 heute nicht machbar.", "Dein Ziel war heute nicht drin, das ist kein Drama."]) {
+    assert.equal(await pruefe(text, "", {}, danach), null, text);
+    assert.ok(await pruefe(text, "", {}, ohne), `ohne Rennen: ${text}`);
+  }
+  // Ausgestiegen: es gibt keine Zeit, zurueckschauen darf er trotzdem.
+  assert.equal(await pruefe("Dein Ziel war heute nicht drin.", "", {}, { ...ohne, vorbei: [null] }), null);
+  for (const text of ["Nach den 30:53 von heute sind die 35:00 nicht realistisch.", "Dein Ziel ist nicht realistisch."]) assert.ok(await pruefe(text, "", {}, danach), text);
+});
+
 test("Ohne Test gibt es kein Urteil, in keine Richtung; ohne Verdacht wird nichts geladen", async () => {
   const offen = lage({ prognose: null, schwellen: null });
   assert.match((await pruefe("Das Ziel 35:00 ist erreichbar.", "Schaffe ich das?", {}, offen))[0].hinweis, /Dafür fehlt der Test\. Es fehlt ein Test: Ob das Ziel erreichbar ist, lässt sich nicht sagen\./);
@@ -322,6 +334,15 @@ test("pruefeAussagen liest Ziel, Test, Wettkampf, Gewicht und Urheber aus der Da
     // Wer sein Ziel gerade speichert, soll den Abstand hoeren; in einer Nachricht von sich aus nicht.
     assert.deepEqual(await arten("Die 35:00 sind dieses Jahr zu ambitioniert.", "ok", [{ name: "update_athlete_settings", text: "gespeichert" }]), []);
     assert.deepEqual(await arten("Die 35:00 sind dieses Jahr zu ambitioniert.", ""), ["ziel"]);
+  });
+  // Ist das Rennen von heute gelaufen, steht es nicht mehr bevor: der Abstand zum Ziel ist dann kein Abwerten (R-155).
+  await mitKonto({ goal: "10 km unter 35 Minuten", birthYear: 2005, performanceSettings: s }, async (id) => {
+    await R.addRace(id, { ...DORFLAUF, date: heute });
+    const arten = async () => ((await pruefeAussagen(id, "Das Ziel von 30:00 war heute nicht erreichbar.", "")) ?? []).map((x) => x.art);
+    assert.deepEqual([(await ladeZiellage(id)).sperrfenster?.tage, await arten()], [0, ["ziel"]]);
+    await db.insert(S.activities).values({ userId: id, source: "Garmin", type: "running", title: "Laufen", date: heute, distanceKm: 7.6, durationMin: 31, externalId: `z-${id}` });
+    const z = await ladeZiellage(id);
+    assert.deepEqual([z.sperrfenster, z.rennen, await arten()], [null, [], []]);
   });
   // Ohne Wettkampf in der Naehe: von sich aus nie, in einer Antwort (Werkzeugliste, auch leer) schon.
   await mitKonto({ goal: "10 km unter 35 Minuten", birthYear: 2005, performanceSettings: s }, async (id) => {

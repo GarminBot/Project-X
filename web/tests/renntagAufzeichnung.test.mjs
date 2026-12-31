@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { trainingFuerBedarf } from "../lib/bedarfTraining.ts";
 import { comparePlanToActual } from "../lib/plan.ts";
-import { drumherumVermerk, nurDrumherum, rennenFehlt, renntagFakten, renntagStand, schonBesprochen, wartetAufsRennen } from "../lib/renntagAufzeichnung.ts";
+import { drumherumVermerk, gelaufeneRennen, nochNichtGelaufen, nurDrumherum, rennenFehlt, rennergebnisText, renntagFakten, renntagStand, schonBesprochen, wartetAufsRennen } from "../lib/renntagAufzeichnung.ts";
 
 const TAG = "2026-12-31";
 const STAUSEE = { name: "Gippingen Stauseelauf", date: TAG, sport: "laufsport", priority: "A", note: "Ziel Athlet: Durchschnitt 4:00/km (ca. 30:07)" };
@@ -102,6 +102,34 @@ test("Triathlon: das Einlaufen allein ist es nicht, die drei Disziplinen einzeln
   assert.deepEqual(geteilt([ein, ...disziplinen], o), [["Schwimmen", "Radfahren", "Laufen (2)"], ["Laufen"]]);
   assert.deepEqual(geteilt([ein, auf("Triathlon", "08:00", 51.2, 142, "multi_sport")], o), [["Triathlon"], ["Laufen"]]);
   assert.match(renntagFakten(stand([ein, ...disziplinen], o), disziplinen[1])[0], /^Das war ein Teil des Rennens «Zuger Triathlon 51\.5 km»\.$/);
+  for (const d of disziplinen) assert.doesNotMatch(renntagFakten(stand([ein, ...disziplinen], o), d).join("\n"), /Zeit laut Uhr|Aufgezeichnet sind nur/, "eine Disziplin ist nicht die Rennzeit");
+});
+
+test("Triathlon: kommt eine Disziplin allein oder zuerst, ist sie weder das Rennen noch seine Zeit", () => {
+  const rennen = { name: "Musterwil Triathlon 51.5 km", date: TAG, sport: "triathlon", wettkampfDaten: { zeitbudget: { zielSek: 9000, komponenten: [] }, renntag: { startzeit: "09:00", gesetztAm: TAG } } };
+  const o = { rennen, zeile: null, athlet: { level: "amateur", sport: "triathlon" } };
+  const schwimmen = auf("Freiwasser", "09:00", 1.5, 29, "open_water_swimming");
+  const rad = auf("Radfahren", "09:33", 40.2, 71, "cycling");
+  const laufen = auf("Laufen", "10:46", 10.1, 46, "running");
+  const amTag = (...liste) => [renntagFakten(stand(liste, o), liste.at(-1)).join("\n"), gelaufeneRennen({ heute: TAG, rennen: [rennen], einheiten: liste.map((a) => ({ date: TAG, ...a })), athlet: o.athlet })];
+
+  const UNTERWEGS = "Das war ein Teil des Rennens «Musterwil Triathlon 51.5 km».\nWelche Zeit das ganze Rennen war, weisst du nicht: nenn keine, und schreib nicht, als wäre er im Ziel.";
+  for (const liste of [[schwimmen], [rad], [laufen], [schwimmen, rad]]) {
+    assert.deepEqual(amTag(...liste), [UNTERWEGS, []], liste.map((a) => a.title).join(" + "));
+  }
+  // Nach dem Rad kam das Laufen: jetzt ist er im Ziel, nur die Zeit fehlt. Ein Duathlon beginnt mit dem Laufen.
+  const [fakten, danach] = amTag(schwimmen, rad, laufen);
+  assert.match(fakten, /weisst du nicht: nenn keine\.$/);
+  assert.deepEqual(danach.map((x) => x.zeit), [null]);
+  assert.deepEqual(amTag(auf("Laufen", "09:00", 10, 44, "running"), rad)[1], []);
+  // Als Ganzes aufgezeichnet ist es das Rennen, mit Zeit und Ziel.
+  const [ganz, gelaufen] = amTag(auf("Triathlon", "09:00", 51.6, 151, "multi_sport"));
+  assert.match(ganz, /^Das war das Rennen «Musterwil Triathlon 51\.5 km»\.\nZeit laut Uhr: rund 151 Minuten\. Ziel: 2:30 h\./);
+  assert.equal(gelaufen[0].zeit.sek, 151 * 60);
+  // Eine einzeln aufgezeichnete Wechselzone ist keine Disziplin, aber darum noch nicht das ganze Rennen.
+  const wechsel = auf("Wechselzone", "09:30", 0.2, 3, "transition");
+  const ohneZiel = stand([wechsel, schwimmen, rad, laufen], { ...o, rennen: { ...rennen, wettkampfDaten: null } });
+  assert.deepEqual(renntagFakten(ohneZiel, wechsel), ["Das war ein Teil des Rennens «Musterwil Triathlon 51.5 km»."]);
 });
 
 test("HYROX, Langlauf und Motocross", () => {
@@ -188,7 +216,7 @@ test("hat er seit dem Start geschrieben oder der Coach schon gefragt, fragt er n
 
 // ── Was die Nachricht weiss ─────────────────────────────────────────────────
 
-test("die Fakten zum Rennen: das Ziel, der Schnitt, und dass die Dauer im Plan beides umfasst", () => {
+test("die Fakten zum Rennen: die Zeit, das Ziel, und dass die Dauer im Plan beides umfasst", () => {
   const ein = auf("Einlaufen: Gippingen Stauseelauf", "10:50", 2.4, 14);
   const lauf = (min) => auf("Laufen", "11:20", 7.58, min);
   const fakten = (min, o) => {
@@ -201,15 +229,30 @@ test("die Fakten zum Rennen: das Ziel, der Schnitt, und dass die Dauer im Plan b
   const ohneUhr = (detail) => renntagFakten(stand([nurRennen], { zeile: { ...ZEILE, detail } }), nurRennen).join("\n");
   assert.match(ohneUhr("12 Min locker einlaufen, dann 3 Steigerungen."), /Die Dauer im Plan umfasst auch das Einlaufen/);
   assert.doesNotMatch(ohneUhr("Das Rennen in 4:00/km."), /Dauer im Plan/);
-  assert.match(fakten(30), /Ziel am Rennen: 4:00\/km\. Schnitt laut Uhr: 3:57\/km, im Ziel\./);
-  assert.match(fakten(28), /3:42\/km, schneller als das Ziel/);
-  assert.match(fakten(33), /4:21\/km, langsamer als das Ziel/);
+  // Gemessen wird an der Zeit und nicht am Tempo der Uhr (rennzeit.test.mjs).
+  assert.match(fakten(30), /Zeit laut Uhr: rund 30 Minuten\. Ziel: 30:07\. Das ist zu knapp für ein Urteil/);
+  assert.match(fakten(28), /rund 28 Minuten\. Ziel: 30:07\. Das sind rund 2 Minuten unter dem Ziel\. Nenn ihm im ersten Absatz diese Zeit und den Abstand zum Ziel/);
+  assert.match(fakten(33), /rund 3 Minuten über dem Ziel/);
   // Seine eigene Zielpace geht vor.
   const eigen = { rennen: { ...STAUSEE, wettkampfDaten: { renntag: { zielPace: { vonSek: 215, bisSek: 220 }, gesetztAm: TAG } } } };
-  assert.match(fakten(30, eigen), /Ziel am Rennen: 3:35–3:40\/km\..*langsamer als das Ziel/);
-  // Kein Urteil ohne Ziel, und keines am Berg.
-  assert.doesNotMatch(fakten(30, { rennen: { ...STAUSEE, note: null } }), /Ziel am Rennen/);
-  assert.doesNotMatch(fakten(30, { rennen: { ...STAUSEE, name: "Trail am Stausee" } }), /Ziel am Rennen/);
+  assert.match(fakten(30, eigen), /Zielbereich: 26:59 bis 27:37\. Das sind rund 2 Minuten über dem Ziel/);
+  assert.match(fakten(30, { rennen: { ...STAUSEE, note: null } }), /rund 30 Minuten\. Eine Zielzeit steht nicht am Rennen/);
+  // Zur Aufzeichnung vom Einlaufen gehoert keine Zeit.
+  assert.doesNotMatch(renntagFakten(stand([ein, lauf(30)]), ein).join("\n"), /Zeit laut Uhr/);
+  const beides = auf("Laufen", "10:50", 10.3, 45);
+  const inEiner = renntagFakten(stand([beides]), beides).join("\n");
+  assert.doesNotMatch(inEiner, /Zeit laut Uhr|Dauer im Plan/, "die Dauer von Einlaufen und Rennen");
+  assert.match(inEiner, /Welche Zeit das Rennen allein war, weisst du nicht: nenn keine, und sag ihm, dass er dir die offizielle schicken kann\./);
+
+  // Bei Kilometer 5 hoert die Aufzeichnung auf: kein Lob fuer eine Zeit, und nicht so tun, als waere er im Ziel.
+  const start = { rennen: { ...STAUSEE, wettkampfDaten: { renntag: { startzeit: "11:20", gesetztAm: TAG } } } };
+  const halb = auf("Laufen", "11:20", 4.9, 21);
+  const ausgestiegen = renntagFakten(stand([ein, halb], start), halb).join("\n");
+  assert.match(ausgestiegen, /Aufgezeichnet sind nur 4\.9 von 7\.53 km\. Warum, weisst du nicht: .* nenn keine Rennzeit\./);
+  assert.doesNotMatch(ausgestiegen, /Zeit laut Uhr|Dauer im Plan/);
+  // Nennt er seine offizielle Zeit, war er im Ziel, was auch immer die Uhr aufzeichnete.
+  const imZiel = { rennen: { ...STAUSEE, wettkampfDaten: { ...start.rennen.wettkampfDaten, resultat: { gesamtSek: 1849, segmente: [], erfasstAm: TAG } } } };
+  assert.match(renntagFakten(stand([halb], imZiel), halb).join("\n"), /^Das war das Rennen.*(?:\nDie Dauer im Plan.*)?\nOffizielle Zeit: 30:49\./);
 
   const s = stand([ein]);
   assert.match(renntagFakten(s, ein)[0], /^Das war NICHT das Rennen «Gippingen Stauseelauf» \(7\.53 km\)/);
@@ -217,6 +260,72 @@ test("die Fakten zum Rennen: das Ziel, der Schnitt, und dass die Dauer im Plan b
 });
 
 // ── Soll und Ist ────────────────────────────────────────────────────────────
+
+// ── WAS SCHON VORBEI IST ─────────────────────────────────────────────────────
+
+const vorbei = (rennen, einheiten, heute = TAG) => gelaufeneRennen({ heute, rennen, einheiten: einheiten.map((a) => ({ date: TAG, ...a })), athlet: AMATEUR });
+
+test("fehlt die Distanz am Rennen, sagt sie der Plan: die Strecke, nicht ein Abschnitt und nicht das Tempo", () => {
+  const rennen = { name: "Quartierlauf", date: TAG, sport: "laufsport", priority: "B", note: "Ziel 4:10/km" };
+  const lauf = auf("Laufen", "11:20", 8.31, 35);
+  const fakten = (detail) => renntagFakten(stand([lauf], { rennen, zeile: { title: "Quartierlauf", sessionTyp: "wettkampf", durationMin: 60, detail } }), lauf).join("\n");
+  for (const detail of [
+    "12 Min einlaufen. Rennen über 8,2 km: die ersten 2 km verhalten, dann 4:10/km.",
+    "Wettkampf von rund 8.2 km, ab km 6 schneller.",
+    "Renndistanz: 8.2 km. Die ersten 2 km ruhig.",
+  ]) assert.match(fakten(detail), /«Quartierlauf» \(8\.2 km\)[\s\S]*Zeit laut Uhr: rund 35 Minuten\. Ziel: 34:10\./, detail);
+  for (const detail of ["Die ersten 2 km verhalten, dann 4:10/km.", "Vor dem Rennen 2 km einlaufen, dann 4:10/km.", "Im Rennen 4:10/km, ab km 6 schneller.", ""]) {
+    assert.match(fakten(detail), /^Das war das Rennen «Quartierlauf»\.[\s\S]*Eine Zielzeit steht nicht am Rennen\./, detail);
+  }
+});
+
+test("im Gespraech gilt das Rennen erst als vorbei, wenn es sicher gelaufen ist", () => {
+  const einlaufen = auf("Laufen", "13:00", 2.1, 13);
+  assert.deepEqual(vorbei([STAUSEE], [einlaufen]), [], "nach dem Einlaufen steht er am Start");
+  const [g] = vorbei([STAUSEE], [einlaufen, auf("Laufen", "13:30", 7.6, 31)]);
+  assert.deepEqual([g.rennen, g.zeit.ziel.vonSek], [STAUSEE, 1807], "das Rennen selbst, damit der Kalender es erkennt");
+  assert.deepEqual(nochNichtGelaufen([STAUSEE, { ...STAUSEE }], [g]).length, 1);
+
+  // Ohne Distanz und Startzeit koennten 25 Minuten auch das Einlaufen sein. Am Tag danach stellt sich die Frage nicht mehr.
+  const OFFEN = { name: "Quartierlauf", date: TAG, sport: "laufsport", priority: "B" };
+  const kurz = auf("Laufen", "10:00", 4.8, 25);
+  assert.deepEqual(vorbei([OFFEN], [kurz]), []);
+  assert.equal(vorbei([OFFEN], [kurz], "2027-01-01").length, 1);
+  assert.equal(vorbei([OFFEN], [auf("Laufen", "10:00", 10.2, 48)]).length, 1, "so lange waermt sich niemand auf");
+  assert.equal(vorbei([{ ...OFFEN, wettkampfDaten: { renntag: { startzeit: "10:00", gesetztAm: TAG } } }], [kurz]).length, 1);
+
+  // Nach dem ersten Lauf im Motocross kommt noch einer, auch wenn die Startzeit bekannt ist. Kommende und abgesagte nie.
+  const moto = { ...auf("Motocross", "11:00", 12, 25, "motocross") };
+  for (const [r, a] of [
+    [{ ...OFFEN, name: "MX Musterwil", sport: "motocross" }, moto],
+    [{ ...OFFEN, name: "MX Musterwil", sport: "motocross", wettkampfDaten: { renntag: { startzeit: "11:00", gesetztAm: TAG } } }, moto],
+    [{ ...OFFEN, name: "FC Musterwil auswärts", sport: "fussball" }, auf("Fussball", "15:00", 9, 95, "soccer")],
+    [{ ...STAUSEE, date: "2027-01-10" }, auf("Laufen", "13:30", 7.6, 31)],
+    [{ ...STAUSEE, cancelledAt: new Date() }, auf("Laufen", "13:30", 7.6, 31)],
+  ]) assert.deepEqual(vorbei([r], [a]), [], r.sport);
+
+  // Drei Etappen: nach dem ersten Tag ist nichts vorbei, auch am letzten Morgen nicht, und eine Etappe ist keine Rennzeit.
+  const etappen = { ...STAUSEE, endDate: "2027-01-02" };
+  const etappe = auf("Laufen", "13:30", 7.6, 31);
+  for (const heute of [TAG, "2027-01-01", "2027-01-02"]) assert.deepEqual(vorbei([etappen], [etappe], heute), [], heute);
+  assert.deepEqual(vorbei([etappen], [etappe], "2027-01-03").map((x) => x.zeit), [null]);
+  assert.equal(vorbei([{ ...STAUSEE, endDate: TAG }], [etappe]).length, 1, "ein Kalender traegt auch bei einem Tag ein Ende ein");
+});
+
+test("die letzten Rennen fuer das Gespraech: das neueste zuerst, die offizielle Zeit bleibt laenger", () => {
+  assert.equal(rennergebnisText([], TAG), "");
+  const ausgestiegen = vorbei([{ ...STAUSEE, id: "r1", wettkampfDaten: { renntag: { startzeit: "13:30", gesetztAm: TAG } } }], [auf("Laufen", "13:30", 4.1, 18)]);
+  // Auch ohne Zeit steht es da, mit der Kennung: die offizielle kommt oft erst am Tag danach, und der Coach bat darum.
+  for (const heute of [TAG, "2027-01-01", "2027-01-28"]) assert.match(rennergebnisText(ausgestiegen, heute), /Gippingen Stauseelauf \[id r1\]\. Eine Zeit für das ganze Rennen gibt es nicht\.\nEs zählt die offizielle Zeit\. Nennt er sie, trag sie/, heute);
+  assert.equal(rennergebnisText(ausgestiegen, "2027-01-29"), "", "nach vier Wochen fragt niemand mehr danach");
+
+  const offiziell = (date, gesamtSek) => ({ name: `Lauf ${date}`, date, sport: "laufsport", priority: "B", course: { distanzM: 10000 }, wettkampfDaten: { resultat: { gesamtSek, segmente: [], erfasstAm: date } } });
+  const alle = ["2025-11-01", "2026-05-02", "2026-06-06", "2026-09-05", "2026-10-03", "2026-11-07"].map((d, i) => offiziell(d, 2500 + i));
+  const zeilen = rennergebnisText(vorbei(alle, []), TAG).split("\n").slice(1);
+  assert.deepEqual(zeilen.map((z) => z.slice(2, 12)), ["2026-11-07", "2026-10-03", "2026-09-05", "2026-06-06"]);
+  assert.match(zeilen[0], /Offizielle Zeit: 41:45\. Eine Zielzeit steht nicht am Rennen\./);
+  assert.doesNotMatch(zeilen.join("\n"), /Nennt er sie/, "wer sie schon genannt hat, wird nicht nochmals danach gefragt");
+});
 
 const soll = (mehr = {}) => ({ date: TAG, day: "Do", detail: "Einlaufen, dann das Rennen.", ...ZEILE, ...mehr });
 const urteil = (zeile, ...ist) => comparePlanToActual([zeile], ist.map((a) => ({ ...a, date: TAG, startZeit: a.startedAt })))[0].outcome;

@@ -499,6 +499,8 @@ export function buildFrameworkContext(
      * null bei Einsteigern. Fehlt = keine Phase.
      */
     fundament?: { schwelleJeWoche: number | null } | null;
+    /** Rennen von heute, die schon vorbei sind (lib/renntagAufzeichnung.ts): sonst hiess es am Abend «Noch 0 Tage bis zum Start!». */
+    heuteVorbei?: readonly string[];
     /**
      * Rad oder MTB in einer vereinbarten Blockphase (lib/grundmodell.ts): `blockmodell` heisst,
      * diese Woche plant im Blockmodell; `blockOption` ist die Phase selbst (Beginn, Ende, Grund)
@@ -576,7 +578,8 @@ export function buildFrameworkContext(
   // taperAnkerRennen. Der naehere Termin bleibt ueber die Wettkampfliste im
   // Athletenkontext sichtbar (lib/coach.ts, raceListKompakt).
   const race = taperAnkerRennen(races, level, today);
-  let raceBlock = "";
+  const vorbei = race != null && race.date === today && makro?.heuteVorbei?.includes(race.name) === true;
+  let raceBlock = vorbei ? `\nWettkampf: ${race.name} (heute, Prio ${race.priority}) ist vorbei. Jetzt zählt die Erholung.` : "";
   // 16.3: liegt der Athlet gerade im Re-Akklimatisationsfenster, sind Tests
   // (3.2) und B-Wettkaempfe (10.2) gesperrt. Hier deklariert statt im
   // if-Block, weil der Testwochen-Text weiter unten entsteht — sonst haette
@@ -584,7 +587,7 @@ export function buildFrameworkContext(
   // daneben, und das Modell haette zwei widersprechende Ansagen gelesen.
   let testsGesperrt = false;
   let sperrGrund = "";
-  if (race) {
+  if (race && !vorbei) {
     const days = daysBetween(today, race.date);
     const taper = computeTaper(days, race.priority, level);
     // 16.4: bei MX ERSETZT das Sharpening den Taper-Satz. computeTaper selbst

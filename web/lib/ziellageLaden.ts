@@ -7,8 +7,11 @@ import { ladeEigenePrognose } from "./eigenePrognoseLaden";
 import { fundamentSteuerungAus } from "./fundament";
 import type { EigenePrognoseLage } from "./eigenePrognose";
 import { getActivities, getAthleteProfile, getRaces, getSourceOrder, type AthleteProfile } from "./repo";
+import { renntagAthlet, type RenntagRennen } from "./renntag";
+import { gelaufeneRennen, nochNichtGelaufen, type RennAufzeichnung } from "./renntagAufzeichnung";
 import { ungeklaerteSchwellen } from "./schwellenPruefung";
 import { schwellenWidersprueche, type WiderspruchEinheit } from "./schwellenWiderspruch";
+import { STARTWERTE } from "./startwerte";
 import { sichtbareSchwellen } from "./thresholds";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich, zurichDayKey } from "./time";
 import { ziellageAus, type Ziellage } from "./ziellage";
@@ -23,7 +26,7 @@ const EINHEITEN_ZEILEN = 200;
  * und Einheiten bis zu ihrer Sichtgrenze (lib/sichtgrenze.ts) ohnehin hat. `einheiten`: nach dem
  * Zusammenfuehren doppelter Aufzeichnungen.
  */
-export function ziellageVon(a: { heute: string; profil: AthleteProfile; races: readonly Zielrennen[]; prognose: EigenePrognoseLage; einheiten: readonly WiderspruchEinheit[] }): Ziellage {
+export function ziellageVon(a: { heute: string; profil: AthleteProfile; races: readonly (Zielrennen & RenntagRennen)[]; prognose: EigenePrognoseLage; einheiten: readonly (WiderspruchEinheit & RennAufzeichnung & { title: string })[] }): Ziellage {
   const { heute, profil } = a;
   const ab = shiftIsoDate(heute, -WIDERSPRUCH_TAGE);
   const schwellen = sichtbareSchwellen(profil.performanceSettings);
@@ -33,17 +36,20 @@ export function ziellageVon(a: { heute: string; profil: AthleteProfile; races: r
     setupAm: profil.setupCompletedAt ? zurichDayKey(profil.setupCompletedAt) : null,
     heute,
   });
-  return ziellageAus({
+  const gelaufen = gelaufeneRennen({ heute, rennen: a.races, einheiten: a.einheiten, athlet: renntagAthlet(profil) });
+  const lage = ziellageAus({
     heute,
     goal: profil.goal,
     sport: profil.sport,
-    races: a.races,
+    races: nochNichtGelaufen(a.races, gelaufen),
     prognose: a.prognose,
     schwellen: schwellen ? { ...schwellen, testVerlauf: profil.performanceSettings?.testVerlauf } : null,
     ungeklaert: [...schwellenWidersprueche(schwellen, a.einheiten.filter((e) => e.date >= ab)).map((w) => w.feld), ...ungeklaerteSchwellen(profil.performanceSettings)],
     trainingAgeYears: profil.trainingAgeYears,
     wiedereinstieg: steuerung.laeuft && steuerung.art === "wiedereinstieg",
   });
+  const abRennen = shiftIsoDate(heute, -STARTWERTE.rennzeit.imKontextTage);
+  return { ...lage, vorbei: gelaufen.flatMap(({ rennen, zeit }) => (rennen.date >= abRennen ? [zeit] : [])) };
 }
 
 export async function ladeZiellage(userId: string): Promise<Ziellage> {

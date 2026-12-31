@@ -140,10 +140,12 @@ export function fmtZeit(sek: number): string {
  */
 export function renderRennDiagnostik(race: { name: string; date: string; sport: Sport; wettkampfDaten?: WettkampfDaten | null }): string {
   const d = race.wettkampfDaten;
-  if (!d || (!d.resultat && !d.zeitbudget && !d.taktik)) return "";
+  if (!d || (!d.resultat?.segmente.length && !d.zeitbudget && !d.taktik)) return "";
   const zeilen: string[] = [`## Renn-Diagnostik ${race.name} (${race.date}, R-60/R-65, 16.5.1/16.6)`];
 
-  if (d.resultat) {
+  if (d.resultat && d.resultat.segmente.length === 0) {
+    zeilen.push(`Offizielle Zeit${d.resultat.gesamtSek ? ` ${fmtZeit(d.resultat.gesamtSek)}` : " offen"}, ohne Segmente.`);
+  } else if (d.resultat) {
     const dg = diagnose(d.resultat);
     zeilen.push(
       `Resultat${d.resultat.gesamtSek ? ` ${fmtZeit(d.resultat.gesamtSek)}` : ""}, erfasst ${d.resultat.erfasstAm.slice(0, 10)}. Perzentil = Top-x % des Feldes, kleiner ist besser.`,

@@ -204,6 +204,7 @@ import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
 import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
 import { RENNTAG_WOCHE, istRennen, mitDistanz, rennStart, rennenZurZeile, renntagAthlet, renntagZeile, uhrVerbunden } from "./renntag";
+import { gelaufeneRennen, nochNichtGelaufen, rennergebnisText } from "./renntagAufzeichnung";
 // Zieht lib/plan.ts nach (comparePlanToActual), und plan.ts importiert dieses
 // Modul. Der Kreis ist harmlos, solange beide Seiten die Exporte der anderen
 // nur IN Funktionen benutzen — tests/tagesStand.test.mjs laedt beide
@@ -2685,7 +2686,14 @@ export function buildAthleteContext(params: {
   // Die id geht bewusst mit: ohne sie kann manage_races weder aendern noch
   // loeschen, ein falsch eingetragener Termin waere im Gespraech nicht mehr
   // zu korrigieren.
-  const kuenftig = races.filter((r) => (r.endDate ?? r.date) >= today);
+  //
+  // Was schon vorbei ist, steht darunter mit Zeit und Abstand zum Ziel (R-155): ein Rennen von heute Mittag
+  // stuende sonst am Abend noch mit Startzeit, Einlaufen und Einteilung da. Die Planung liest den ganzen Kalender.
+  const gelaufen = compact
+    ? gelaufeneRennen({ heute: today, rennen: races, einheiten, zeilen: [...(adherence ?? []).flatMap((a) => a.einheit ?? []), ...plan], athlet: renntagAthlet(profile) })
+    : [];
+  const ergebnisse = rennergebnisText(gelaufen, today);
+  const kuenftig = nochNichtGelaufen(races, gelaufen).filter((r) => (r.endDate ?? r.date) >= today);
   const naechste = kuenftig.slice(0, 6);
   // A-Termine gewinnen unabhaengig vom Abstand: das Saisonziel steuert den
   // ganzen Jahresaufbau und darf nicht hinter naeheren C-Terminen verschwinden.
@@ -3194,7 +3202,8 @@ export function buildAthleteContext(params: {
   // ein Werkzeug) und liegen deshalb im gecachten Teil.
   const rennBlock = (() => {
     // Startzeit und Uhr-Wahl allein sind keine Diagnose: sonst verdraengte so ein Rennen das mit Resultat.
-    const mitDaten = races.filter((r) => (r.wettkampfDaten?.resultat || r.wettkampfDaten?.zeitbudget || r.wettkampfDaten?.taktik) && r.kind !== "trainingslager");
+    // Eine Gesamtzeit ohne Segmente auch nicht: sie steht bei den Wettkaempfen.
+    const mitDaten = races.filter((r) => (r.wettkampfDaten?.resultat?.segmente.length || r.wettkampfDaten?.zeitbudget || r.wettkampfDaten?.taktik) && r.kind !== "trainingslager");
     if (mitDaten.length === 0) return "";
     const kuenftig = mitDaten.filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
     const vergangen = mitDaten.filter((r) => r.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -4193,7 +4202,7 @@ ${
         heute: today,
         goal: profile.goal,
         sport: profile.sport,
-        races,
+        races: nochNichtGelaufen(races, gelaufen),
         prognose: eigenePrognose.lage,
         // Nur plausible Schwellen, und keine, die offen ist oder den eigenen Aufzeichnungen widerspricht.
         schwellen: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
@@ -4278,7 +4287,7 @@ ${
   // Der Framework-Block darunter nennt NUR den naechsten Termin (nextRace).
   // Im Chat deshalb die gekuerzte Liste, bei der Plan-Erstellung die volle —
   // dort zaehlt jeder Termin und die Notizen (Zielzeit, Distanz) auch.
-  compact ? `## Wettkämpfe\n${raceListKompakt}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
+  compact ? `## Wettkämpfe\n${raceListKompakt}${ergebnisse && `\n\n${ergebnisse}`}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
 }
 ${streckenBlock}${anforderungBlock}${gelaendeBlock}
 ${rennBlock}${hyroxRahmenBlock}
@@ -4323,6 +4332,7 @@ ${buildFrameworkContext(
     // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
     // Dokument haben sie nie stattgefunden. In der MX-Rennserie ausgesetzt (R-85).
     zyklus: serieAktiv ? null : zyklusLage(profile.memberSince, today, zyklusLevel),
+    heuteVorbei: gelaufen.flatMap((g) => (g.rennen.date === today ? g.rennen.name : [])),
     // Rad/MTB in einer vereinbarten Blockphase: Verteilung und Phase des Blockmodells, und der
     // Block nennt die Phase mit Ende und Grund (lib/grundmodell.ts).
     blockmodell: blockmodellHeute,

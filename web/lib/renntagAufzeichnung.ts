@@ -10,20 +10,22 @@
 // Rein, ohne Datenbank.
 
 import { stelltFrage } from "./engines/fragen";
-import { istHuegelig, istRennen, mitDistanz, nenntEinlaufen, paceAusRennen, paceText, rennArt, rennKm, rennStart, zielband, type RennArt, type RenntagAthlet, type RenntagRennen } from "./renntag";
+import { alsLaufrennen, istRennen, letzterRenntag, mitDistanz, nenntEinlaufen, paceAusRennen, rennArt, rennKm, rennStart, type RennArt, type RenntagAthlet, type RenntagRennen } from "./renntag";
 import { istAufwaermzeile, istRennzeile, nenntRennen, rennMinuten } from "./renntagPlan";
+import { rennzeit, rennzeitAuftrag, rennzeitFakt, type Rennzeit, type ZeitAufzeichnung } from "./rennzeit";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 import { ortszeitAusStempel, tageZwischenIso, zonenTeile } from "./time";
+import { rennstrecke } from "./zielleiter";
 
-export type RennAufzeichnung = {
+export type RennAufzeichnung = ZeitAufzeichnung & {
   title: string;
   type?: string | null;
-  distanceKm: number;
-  durationMin: number;
-  avgPaceMinPerKm?: number | null;
   /** Ortszeit in den Ziffern (activities.started_at). */
   startedAt?: string | null;
 };
+
+type Planzeile = { title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null };
 
 export type RenntagStand<A> = {
   rennen: RenntagRennen;
@@ -119,6 +121,21 @@ function teileAuf<A extends RennAufzeichnung>(l: Lage, amTag: readonly A[]): { t
   };
 }
 
+/** «Rennen über 8.2 km: die ersten 2 km verhalten»: die Strecke, nicht ein Abschnitt davon. */
+const STRECKE_IM_PLAN = /(?<![a-zäöüß])(?:(?:rennen|wettkampf)\s+(?:über|ueber|von)|(?:renn)?(?:distanz|strecke)\s*:?)\s+(?:die\s+|rund\s+|ca\.?\s+)?(\d{1,3}(?:[.,]\d{1,3})?)\s*km(?![a-zäöüß/])/i;
+
+/**
+ * Das Rennen mit seiner Distanz. Fehlt sie am Eintrag, steht sie in der Planzeile, oder sie ergibt sich aus Tempo
+ * und Zeit der Notiz. Nur hier, wo eine Aufzeichnung gemessen wird: fuer die Uhr gilt, was am Rennen steht (mitDistanz).
+ */
+function mitStrecke(rennen: RenntagRennen, zeile: Planzeile | undefined, athlet: RenntagAthlet): RenntagRennen {
+  const r = mitDistanz(rennen, zeile?.title ?? "");
+  if (rennKm(r) != null) return r;
+  const imPlan = Number((STRECKE_IM_PLAN.exec(zeile?.detail ?? "")?.[1] ?? "").replace(",", "."));
+  const km = imPlan >= 1 ? imPlan : rennArt(r, athlet.sport) === "lauf" ? rennstrecke(alsLaufrennen(r))?.km : null;
+  return km ? { ...r, course: { distanzM: Math.round(km * 1000) } } : r;
+}
+
 /**
  * Wie die Aufzeichnungen eines Tages zu seinem Rennen stehen. null ohne Rennen, und wo wir zum Aufwaermen nichts
  * sagen (Fussball, CrossFit): dort bleibt alles wie an jedem anderen Tag.
@@ -128,14 +145,14 @@ function teileAuf<A extends RennAufzeichnung>(l: Lage, amTag: readonly A[]): { t
 export function renntagStand<A extends RennAufzeichnung>(p: {
   datum: string;
   rennen: readonly RenntagRennen[];
-  zeilen: readonly { title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null }[];
+  zeilen: readonly Planzeile[];
   athlet: RenntagAthlet;
   amTag: readonly A[];
 }): RenntagStand<A> | null {
   const heute = p.rennen.filter((r) => r.date === p.datum && istRennen(r));
   const zeile = p.zeilen.find((z) => istRennzeile(z, heute));
   const je = heute
-    .map((r) => mitDistanz(r, zeile?.title ?? ""))
+    .map((r) => mitStrecke(r, zeile, p.athlet))
     .map((r) => ({ r, art: rennArt(r, p.athlet.sport) }))
     .filter(({ art }) => art !== "fussball" && art !== "sonst")
     .map(({ r, art }) => ({ r, art, ...teileAuf({ art, km: strecke(r, art), start: minuten(rennStart(r)), paceSek: paceAusRennen(r, p.athlet) }, p.amTag) }));
@@ -188,6 +205,20 @@ export const drumherumVermerk = (s: RenntagStand<unknown>): string => `Gehört z
 
 const kurz = (a: RennAufzeichnung): string => `${a.distanceKm > 0 ? `${a.distanceKm} km in ` : ""}${a.durationMin} Min`;
 
+/**
+ * Garmin schickt einen Triathlon in Disziplinen, und das Rad kommt oft von einem anderen Geraet und frueher: eine
+ * davon ist nie das Rennen, auch wenn noch keine zweite da ist.
+ */
+const DISZIPLINEN: readonly (SportFamilie | null)[] = ["schwimmen", "rad", "lauf"];
+const istDisziplin = (s: { art: RennArt }, a: RennAufzeichnung): boolean => s.art === "triathlon" && DISZIPLINEN.includes(familie(a));
+
+/** Die Aufzeichnung, die das ganze Rennen ist. null, wenn es in Teilen aufgezeichnet ist. */
+const inEinem = <A extends RennAufzeichnung>(s: RenntagStand<A>): A | null => (s.teile.length === 1 && !istDisziplin(s, s.teile[0]) ? s.teile[0] : null);
+
+/** Die Zeit am Rennen aus dieser Aufzeichnung. null, wenn sie nicht das ganze Rennen ist: nur das Einlaufen, eine Disziplin. */
+export const rennzeitAus = <A extends RennAufzeichnung>(s: RenntagStand<A>, a: A): Rennzeit | null =>
+  inEinem(s) === a ? rennzeit({ rennen: s.rennen, athlet: s.athlet, aufzeichnung: a }) : null;
+
 /** Was die Nachricht zu dieser Aufzeichnung ueber das Rennen wissen muss. Leer, wenn sie nichts damit zu tun hat. */
 export function renntagFakten<A extends RennAufzeichnung>(s: RenntagStand<A>, a: A): string[] {
   const { rennen: r, art } = s;
@@ -195,24 +226,85 @@ export function renntagFakten<A extends RennAufzeichnung>(s: RenntagStand<A>, a:
   const name = `«${r.name}»${km && !r.name.includes(String(km)) ? ` (${km} km)` : ""}`;
   if (rennenFehlt(s, a)) return [`Das war NICHT das Rennen ${name}, sondern wohl nur das Aufwärmen dazu. Vom Rennen selbst ist keine Aufzeichnung da: schreib nicht, wie es war.`];
   if (!s.teile.includes(a)) return [];
-  const out = [s.teile.length > 1 ? `Das war ein Teil des Rennens ${name}.` : `Das war das Rennen ${name}.`];
+  const disziplin = istDisziplin(s, a);
+  const out = [disziplin || s.teile.length > 1 ? `Das war ein Teil des Rennens ${name}.` : `Das war das Rennen ${name}.`];
   if (s.nebenbei.length > 0) out.push(`Ein- oder Auslaufen steht in einer eigenen Aufzeichnung (${s.nebenbei.map(kurz).join(", ")}).`);
-  if (s.planMitEinlaufen || s.nebenbei.length > 0) out.push("Die Dauer im Plan umfasst auch das Einlaufen: das Rennen ist deswegen nicht zu kurz.");
-  const pace = a.avgPaceMinPerKm ?? (a.distanceKm > 0 ? a.durationMin / a.distanceKm : null);
-  if (art !== "lauf" || !km || !pace || a.distanceKm <= 0) return out;
-  if (a.distanceKm > km * 1.15) {
-    out.push("Einlaufen und Rennen stecken wohl in EINER Aufzeichnung: ihr Schnitt ist nicht das Renntempo, das steht in den Runden.");
-  } else if (a.distanceKm >= km * 0.95 && !istHuegelig(r)) {
-    const seine = r.wettkampfDaten?.renntag?.zielPace;
-    const sek = paceAusRennen(r, s.athlet);
-    const ziel = zielband(r, s.athlet);
-    if (ziel) {
-      const ist = Math.round(pace * 60);
-      const urteil = ist < ziel.vonSek ? "schneller als das Ziel" : ist > ziel.bisSek ? "langsamer als das Ziel" : "im Ziel";
-      out.push(`Ziel am Rennen: ${seine || !sek ? paceText(ziel) : paceText({ vonSek: sek, bisSek: sek })}. Schnitt laut Uhr: ${paceText({ vonSek: ist, bisSek: ist })}, ${urteil}. Die Uhr misst meist etwas mehr als die Strecke, es zählt die offizielle Zeit.`);
-    }
+  const zeit = rennzeitAus(s, a);
+  const soll = strecke(r, art);
+  const anteil = !zeit && soll && a.distanceKm > 0 ? a.distanceKm / soll : 1;
+  if (disziplin) {
+    out.push(`Welche Zeit das ganze Rennen war, weisst du nicht: nenn keine${istGelaufen(s) ? "" : ", und schreib nicht, als wäre er im Ziel"}.`);
+  } else if (art === "lauf" && anteil > STARTWERTE.rennzeit.distanzBis) {
+    out.push(
+      "Einlaufen und Rennen stecken wohl in EINER Aufzeichnung: ihr Schnitt ist nicht das Renntempo, das steht in den Runden. " +
+        "Welche Zeit das Rennen allein war, weisst du nicht: nenn keine, und sag ihm, dass er dir die offizielle schicken kann.",
+    );
+  } else if (anteil < STARTWERTE.rennzeit.distanzVon && s.teile.length === 1) {
+    out.push(`Aufgezeichnet sind nur ${a.distanceKm} von ${soll} km. Warum, weisst du nicht: er kann ausgestiegen sein, oder die Uhr hielt an. Schreib nicht, als wäre er im Ziel, und nenn keine Rennzeit.`);
+  } else if (s.planMitEinlaufen || s.nebenbei.length > 0) {
+    // Den Satz «das Rennen ist deswegen nicht zu kurz» gab das Modell weiter, einmal verkehrt herum (Probe 31.12.2026).
+    out.push("Die Dauer im Plan umfasst auch das Einlaufen, diese Aufzeichnung ist nur das Rennen. Vergleich die beiden nicht, auch nicht im Text.");
   }
-  return out;
+  return zeit ? [...out, `${rennzeitFakt(zeit)} ${rennzeitAuftrag(zeit)}`] : out;
+}
+
+// ── DIE LETZTEN RENNEN ───────────────────────────────────────────────────────
+
+export type GelaufenesRennen<R> = { rennen: R; zeit: Rennzeit | null };
+
+/**
+ * Kennt niemand Distanz und Start, kann eine kurze Aufzeichnung das Einlaufen sein. Fuer die Nachricht gilt sie im
+ * Zweifel als das Rennen (siehe oben), im Gespraech nicht: am Start hoerte er sonst, das Rennen sei vorbei. Und ein
+ * Triathlon in Disziplinen ist erst vorbei, wenn nach einer anderen das Laufen kam.
+ */
+function sicherDasRennen<A extends RennAufzeichnung>(s: RenntagStand<A>, a: A): boolean {
+  if (istDisziplin(s, a)) return familie(a) === "lauf" && s.teile.some((b) => familie(b) !== "lauf" && (beginn(b) ?? Infinity) < (beginn(a) ?? 0));
+  return a.durationMin > AUFWAERMEN_MAX_MIN || strecke(s.rennen, s.art) != null || (rennStart(s.rennen) != null && beginn(a) != null);
+}
+
+const istGelaufen = <A extends RennAufzeichnung>(s: RenntagStand<A>): boolean => s.teile.some((a) => sicherDasRennen(s, a));
+
+/**
+ * Die Rennen, die schon gelaufen sind, das neueste zuerst: es gibt eine Aufzeichnung davon, oder er hat die
+ * offizielle Zeit genannt. Im Motocross kommt nach dem ersten Lauf noch einer, dort sagt es nur der Kalender, und
+ * ein mehrtaegiges ist erst nach dem letzten Tag vorbei.
+ */
+export function gelaufeneRennen<R extends RenntagRennen, A extends RennAufzeichnung & { date: string }>(p: {
+  heute: string;
+  rennen: readonly R[];
+  einheiten: readonly A[];
+  /** Der Plan der Renntage, soweit noch bekannt. */
+  zeilen?: readonly (Planzeile & { date: string })[];
+  athlet: RenntagAthlet;
+}): GelaufenesRennen<R>[] {
+  return p.rennen
+    .filter((r) => r.date <= p.heute && (letzterRenntag(r) ?? "") < p.heute && tageZwischenIso(r.date, p.heute) <= STARTWERTE.rennzeit.offiziellImKontextTage && istRennen(r))
+    .flatMap((r): GelaufenesRennen<R>[] => {
+      const stand = renntagStand({ datum: r.date, rennen: [r], zeilen: (p.zeilen ?? []).filter((z) => z.date === r.date), athlet: p.athlet, amTag: p.einheiten.filter((e) => e.date === r.date) });
+      const teile = stand && stand.art !== "mx" ? stand.teile : [];
+      const vorbei = stand != null && teile.length > 0 && (r.date < p.heute || istGelaufen(stand));
+      if (!vorbei && !r.wettkampfDaten?.resultat?.gesamtSek) return [];
+      return [{ rennen: r, zeit: rennzeit({ rennen: stand?.rennen ?? r, athlet: p.athlet, aufzeichnung: stand && inEinem(stand) }) }];
+    })
+    .sort((a, b) => b.rennen.date.localeCompare(a.rennen.date));
+}
+
+/** Was noch bevorsteht. Ist das Rennen von heute gelaufen, gibt es dazu keine Einteilung und keine Frist mehr. */
+export const nochNichtGelaufen = <R>(rennen: readonly R[], gelaufen: readonly GelaufenesRennen<R>[]): R[] => rennen.filter((r) => !gelaufen.some((g) => g.rennen === r));
+
+/**
+ * Die Ergebnisse fuer den Kontext des Gespraechs. Leer ohne Rennen in den letzten Wochen. Eines ohne Zeit steht auch
+ * da: aus der Liste der kommenden ist es weg, und die offizielle Zeit kommt oft erst am Tag danach.
+ */
+export function rennergebnisText<R extends RenntagRennen & { id?: string }>(gelaufen: readonly GelaufenesRennen<R>[], heute: string): string {
+  const { imKontextTage, imKontextHoechstens } = STARTWERTE.rennzeit;
+  const zeilen = gelaufen.filter(({ rennen, zeit }) => zeit?.offiziell || tageZwischenIso(rennen.date, heute) <= imKontextTage).slice(0, imKontextHoechstens);
+  if (zeilen.length === 0) return "";
+  return [
+    "Schon vorbei (gerechnet: nennst du Zeit oder Abstand, dann genau diese):",
+    ...zeilen.map(({ rennen: r, zeit }) => `- ${r.date}: ${r.name}${r.id ? ` [id ${r.id}]` : ""}. ${zeit ? rennzeitFakt(zeit) : "Eine Zeit für das ganze Rennen gibt es nicht."}`),
+    ...(zeilen.some((x) => !x.zeit?.offiziell) ? ["Es zählt die offizielle Zeit. Nennt er sie, trag sie in derselben Antwort mit manage_races ein, ohne nachzufragen (action resultat, nur id und gesamtSek), dann gilt sie."] : []),
+  ].join("\n");
 }
 
 /**

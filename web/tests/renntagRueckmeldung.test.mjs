@@ -23,7 +23,9 @@ const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, coachMessages, connections, plannedWorkouts, races, users } = await import("../db/schema.ts");
 const { wartetEineEinheit } = await import("../lib/auswertungReifAblauf.ts");
 const { sendPostWorkoutFeedback, syncAllProviders } = await import("../lib/sync.ts");
-const { todayIsoZurich, zonenTeile } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoZurich, zonenTeile } = await import("../lib/time.ts");
+const { DETAIL_ZEILEN, getActivities } = await import("../lib/repo.ts");
+const { gelaufeneRennen } = await import("../lib/renntagAufzeichnung.ts");
 
 const HEUTE = todayIsoZurich();
 /** Dieser Moment von heute in der Schweiz, im Sommer wie im Winter. */
@@ -93,6 +95,7 @@ const einlaufen = (uid, mehr) => auf(uid, "Einlaufen: Gippingen Stauseelauf", "1
 const nachrichten = async (uid) => (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")))).map((m) => m.content);
 const notiz = async (aid) => (await db.select({ n: activities.coachNote }).from(activities).where(eq(activities.id, aid)))[0].n;
 const VERMERK = "Gehört zum Rennen «Gippingen Stauseelauf».";
+const ZEIT = "Deine Zeit laut Uhr: 30:20, 13 Sekunden über deinem Ziel von 30:07. Es zählt die offizielle Zeit.";
 
 test("nach dem Einlaufen schweigt der Coach, zum Rennen kommt EINE Nachricht, das Auslaufen bekommt keine", async () => {
   const uid = await konto();
@@ -102,16 +105,16 @@ test("nach dem Einlaufen schweigt der Coach, zum Rennen kommt EINE Nachricht, da
   assert.equal(anfragen.length, 0, "er schreibt, waehrend der Athlet an der Startlinie steht");
   assert.equal(await notiz(ein), null);
 
-  const rennen = await auf(uid, "Leuggern Laufen", "11:20", 7.58, 30, { avgHr: 172 });
+  const rennen = await auf(uid, "Leuggern Laufen", "11:20", 7.58, 30, { avgHr: 172, garminDetail: { runden: [{ sekunden: 900 }, { sekunden: 920 }] } });
   esIst("12:00");
   antwort = "Stark gelaufen. Wie hat es sich angefühlt?";
   await sendPostWorkoutFeedback(uid);
   assert.equal((await nachrichten(uid)).length, 1);
-  assert.equal(await notiz(rennen), antwort);
+  assert.equal(await notiz(rennen), `Stark gelaufen. ${ZEIT} Wie hat es sich angefühlt?`);
   assert.equal(await notiz(ein), VERMERK);
   assert.match(anfragen[0], /- Das war das Rennen «Gippingen Stauseelauf» \(7\.53 km\)\./);
   assert.match(anfragen[0], /eigenen Aufzeichnung \(2\.4 km in 14 Min\)/);
-  assert.match(anfragen[0], /Ziel am Rennen: 4:00\/km\. Schnitt laut Uhr: 3:57\/km, im Ziel/);
+  assert.match(anfragen[0], /Zeit laut Uhr: 30:20\. Ziel: 30:07\. Das sind 13 Sekunden über dem Ziel\. Nenn ihm im ersten Absatz diese Zeit/);
   assert.match(anfragen[0], /Essen\/Trinken jetzt: weglassen \(kurze Einheit \(30 Min\), heute nichts mehr geplant\)/, "das Rennen ist vorbei, es steht keines mehr an");
   assert.doesNotMatch(anfragen[0], /keiner geplanten Einheit zugeordnet/, "das Einlaufen gehoert zum Rennen");
 
@@ -121,6 +124,37 @@ test("nach dem Einlaufen schweigt der Coach, zum Rennen kommt EINE Nachricht, da
   assert.equal((await nachrichten(uid)).length, 1, "zum Auslaufen kam eine zweite Nachricht");
   assert.equal(await notiz(aus), VERMERK);
   assert.equal(anfragen.length, 1, "Ein- und Auslaufen kosten keinen Modellaufruf");
+});
+
+test("schreibt er trotz verfehlter Zeit «Ziel erreicht», schreibt er einmal neu, sonst faellt der Satz weg", async () => {
+  const uid = await konto();
+  const rennen = await auf(uid, "Leuggern Laufen", "11:20", 7.58, 30, { garminDetail: { gesamtSek: 1820 } });
+  esIst("12:00");
+  antwort = "Stark gelaufen. Damit hast du dein Ziel erreicht! Morgen locker.";
+  await sendPostWorkoutFeedback(uid);
+  assert.equal(anfragen.length, 2, "genau eine zweite Fassung");
+  assert.match(anfragen[1], /aber die Rechnung sagt: Zeit laut Uhr: 30:20\. Ziel: 30:07\. Das sind 13 Sekunden über dem Ziel/);
+  assert.equal(await notiz(rennen), `Stark gelaufen. Morgen locker. ${ZEIT}`);
+});
+
+test("die Zeit bleibt im Gespraech auf die Sekunde dieselbe, wenn danach viele Einheiten dazukommen", async () => {
+  // Aeltere Einheiten liefert die Datenbank ohne ihre Runden (lib/repo.ts GARMIN_SKALAR): die Zeit hiess dann «rund 30 Minuten».
+  const id = await konto();
+  const am = shiftIsoDate(HEUTE, -5);
+  const runden = [240, 236, 238, 241, 239, 240, 238, 144].map((sekunden, i) => ({ nr: i + 1, sekunden }));
+  const zeit = async (garminDetail, danach) => {
+    await db.delete(activities).where(eq(activities.userId, id));
+    const zeile = (date, i, detail) => ({ userId: id, source: "Garmin", type: "running", title: "Laufen", date, distanceKm: 7.6, durationMin: 30, externalId: `${id}-${date}-${i}`, garminDetail: detail });
+    await db.insert(activities).values([zeile(am, 0, garminDetail), ...Array.from({ length: danach }, (_, i) => zeile(shiftIsoDate(HEUTE, -1), i + 1, null))]);
+    const rennen = [{ name: "Gippingen Stauseelauf", date: am, sport: "laufsport", priority: "A", note: "7.5 km, Ziel 30:00" }];
+    return gelaufeneRennen({ heute: HEUTE, rennen, einheiten: await getActivities(id, 100), athlet: { sport: "laufsport", level: "amateur" } })[0].zeit;
+  };
+  // Die Runden sind einzeln gerundet und geben zusammen 1816, die Uhr selbst sagt 1815.
+  for (const [detail, sek] of [[{ runden }, 1816], [{ runden, gesamtSek: 1815 }, 1815]]) {
+    const gleich = await zeit(detail, 0);
+    assert.deepEqual([gleich.sek, gleich.genau], [sek, true]);
+    assert.deepEqual(await zeit(detail, DETAIL_ZEILEN), gleich);
+  }
 });
 
 test("fehlt das Rennen Stunden spaeter noch, fragt er einmal danach, ohne Skala fuer das Einlaufen", async () => {
@@ -145,7 +179,8 @@ test("fehlt das Rennen Stunden spaeter noch, fragt er einmal danach, ohne Skala 
   antwort = "Stark gelaufen. Wie hat es sich angefühlt?";
   esIst("18:05");
   await sendPostWorkoutFeedback(uid);
-  assert.equal(await notiz(rennen), antwort);
+  // Ohne Runden kennt die Aufzeichnung nur ganze Minuten.
+  assert.match(await notiz(rennen), /^Stark gelaufen\. Deine Zeit laut Uhr: rund 30 Minuten\. .* Wie hat es sich angefühlt\?$/);
   assert.equal((await nachrichten(uid)).length, 2);
 });
 

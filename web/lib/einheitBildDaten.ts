@@ -17,6 +17,7 @@ import { alsZeile } from "./garminNennung";
 import { hoehenmeterAb } from "./hoehenmeter";
 import { istPistentag } from "./pistentag";
 import type { Route } from "./route";
+import { gestoppteZeit } from "./gestoppteZeit";
 import { datumKurz, formatWert } from "./svgChart";
 import { classifySport } from "./trainingLoad";
 import { paceMinSek } from "./zeitformat";
@@ -114,15 +115,11 @@ function wertUndEinheit(text: string): [string, string] {
 }
 
 /**
- * Die Dauer: auf die Sekunde, wenn wir sie kennen, sonst ehrlich in Minuten.
- * Die Runden summieren Garmins Stoppuhr; liegen sie mehr als eine Minute neben
- * der Dauer der Einheit, gehoeren sie nicht zu ihr (abgebrochener Abruf,
- * Teilaufzeichnung), und "54:00" wuerde eine Genauigkeit behaupten, die es nicht gibt.
+ * Die Dauer: auf die Sekunde, wenn wir sie kennen (dieselbe Zahl wie in der
+ * Nachricht darueber, lib/gestoppteZeit.ts), sonst ehrlich in Minuten.
  */
-function dauer(e: BildEinheit, runden: GarminActivityDetail["runden"], verlaufSek: number | null): { zahl: Kennzahl; genau: number | null } {
-  const soll = e.durationMin * 60;
-  const summe = (runden ?? []).reduce((s, r) => s + (r.sekunden ?? 0), 0);
-  const genau = summe > 0 && Math.abs(summe - soll) <= 60 ? summe : verlaufSek && Math.abs(verlaufSek - soll) <= 60 ? verlaufSek : null;
+function dauer(e: BildEinheit, garminDetail: GarminActivityDetail | null, verlaufSek: number | null): { zahl: Kennzahl; genau: number | null } {
+  const genau = gestoppteZeit({ durationMin: e.durationMin, garminDetail }, verlaufSek).sek;
   if (genau != null) return { zahl: { label: "Zeit", wert: formatWert(genau, "dauer") }, genau };
   const m = Math.round(e.durationMin);
   if (m < 60) return { zahl: { label: "Zeit", wert: String(m), einheit: "Min" }, genau: null };
@@ -195,7 +192,7 @@ export function bildDaten(p: {
 }): EinheitBildDaten {
   const e = p.einheit;
   const runden = rundenZeilen(e, p.detail?.runden);
-  const { zahl: zeit, genau } = dauer(e, p.detail?.runden, p.dauerSek);
+  const { zahl: zeit, genau } = dauer(e, p.detail, p.dauerSek);
   const tempo = e.distanceKm > 0 ? tempoKennzahl(e) : null;
   // Die Zeitachse endet bei derselben Zahl wie "Zeit" oben: der letzte
   // Messpunkt liegt ein paar Sekunden vor dem Ende ("54:10" unter "54:13").

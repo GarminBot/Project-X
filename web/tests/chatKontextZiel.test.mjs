@@ -58,6 +58,35 @@ test("Die Renneinteilung steht im Chat-Kontext, sobald der Wettkampf in den naec
   assert.doesNotMatch(kontext({ races: rennen(40) }), /## Renneinteilung/);
 });
 
+test("Ist das Rennen von heute gelaufen, stehen Zeit und Abstand da und keine Einteilung mehr", () => {
+  const race = { id: "r1", name: "Dorflauf Musterwil", date: HEUTE, priority: "A", sport: "laufsport", kind: "wettkampf", note: "7.5 km, Ziel 4:00/km (rund 30:00)", wettkampfDaten: { renntag: { startzeit: "11:20", gesetztAm: HEUTE } } };
+  const lauf = (date) => ({ id: "a1", title: "Laufen", type: "running", date, distanceKm: 7.6, durationMin: 31, avgPaceMinPerKm: 4.05, avgHr: 172, source: "Garmin", startedAt: `${date} 11:20:00`, garminDetail: { gesamtSek: 1853 } });
+  const davor = kontext({ races: [race] });
+  assert.match(davor, /## Renneinteilung/);
+  assert.match(davor, /Noch 0 Tage bis zum Start/);
+  assert.match(davor, /Renntag \(manage_races, action renntag\): Start 11:20/);
+
+  const danach = kontext({ races: [race], activities: [lauf(HEUTE)] });
+  assert.match(danach, /Schon vorbei .*\n- .*Dorflauf Musterwil \[id r1\]\. Zeit laut Uhr: 30:53\. Ziel: 30:00\. Das sind 53 Sekunden über dem Ziel\.\nEs zählt die offizielle Zeit\. Nennt er sie, trag sie in derselben Antwort mit manage_races ein, ohne nachzufragen/);
+  assert.match(danach, /Dorflauf Musterwil \(heute, Prio A\) ist vorbei/);
+  assert.doesNotMatch(danach, /## Renneinteilung|Noch 0 Tage|Renntag \(manage_races/);
+  assert.match(danach, /Keine kuenftigen Wettkaempfe hinterlegt/);
+
+  // Nennt er die offizielle Zeit, gilt sie, und niemand soll nochmals danach fragen.
+  const offiziell = kontext({ races: [{ ...race, wettkampfDaten: { resultat: { gesamtSek: 1847, segmente: [], erfasstAm: HEUTE } } }], activities: [lauf(HEUTE)] });
+  assert.match(offiziell, /Offizielle Zeit: 30:47\. Ziel: 30:00\. Das sind 47 Sekunden über dem Ziel\./);
+  assert.doesNotMatch(offiziell, /Zeit laut Uhr|Nennt er sie, trag sie|## Renn-Diagnostik/);
+
+  // Vier Wochen lang, dann nur noch mit offizieller Zeit. In der Planung steht der Kalender wie bisher.
+  const vom = (tage, daten) => kontext({ races: [{ ...race, date: vor(tage), wettkampfDaten: daten }], activities: [lauf(vor(tage))] });
+  assert.match(vom(20), /Zeit laut Uhr: 30:53/);
+  assert.doesNotMatch(vom(40), /Schon vorbei/);
+  assert.match(vom(40, { resultat: { gesamtSek: 1847, segmente: [], erfasstAm: HEUTE } }), /Offizielle Zeit: 30:47/);
+  const planung = kontext({ compact: false, races: [race], activities: [lauf(HEUTE)] });
+  assert.doesNotMatch(planung, /Schon vorbei|ist vorbei/);
+  assert.match(planung, /Noch 0 Tage bis zum Start/);
+});
+
 test("Gibt es im Laufen keine Tempovorgabe, steht auch kein Wettkampftempo in der Planung", () => {
   const plan = (schwellen, profil = {}) => kontext({ compact: false }, { performanceSettings: schwellen, ...profil });
   const s = { thresholdPaceMinPerKm: 4.21, testVerlauf: [TEST] };

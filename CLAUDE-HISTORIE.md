@@ -6496,3 +6496,21 @@ Fynn am 23.12.: «wen alle gewechselt haben, oder nach der nachricht, können wi
 
 - Wer einen Weg löscht, vergleicht am Ende die Namen der Tests mit dem alten Stand. Von 150 weggefallenen Namen gehörten fast alle zum alten Weg, zwei Zusagen (Name mit Hinweis im Ausdauer-Block, Body Battery bei den Tageswerten nur auf Frage) hielt danach kein Test mehr.
 - Ein fertiger Zweig altert schnell: Sechs Tage nach dem Bau gab es 28 Konflikte. Die Notiz, was je Datei gilt, sparte den grössten Teil der Arbeit.
+
+## 31.12.2026 — Nach einem Rennen: die genaue Zeit und der Abstand zum Ziel
+
+Fynns Rennen am 31.12. war das erste seit dem Bau vom 26.12. Der Coach schrieb danach eine gute Nachricht, nannte aber weder das Ziel noch die genaue Zeit. Fynn: «Ja, ändern» auf den Vorschlag: «Nach einem Rennen nennt der Coach die genaue Zeit laut Uhr und den Abstand zum Ziel, mit dem Hinweis, dass die offizielle Zeit zählt. Modell und Kosten bleiben gleich.»
+
+- **Drei Ursachen:** Am Rennen stand keine Distanz, dann fiel der Vergleich ganz weg. Mit Distanz hätte es «im Ziel» geheissen, weil der Code das Tempo der Uhr mit 2 % Spielraum verglich. Und die Dauer bekam das Modell nur in ganzen Minuten, obwohl die Uhr die Sekunden liefert.
+- **Eine Rechnung** (`lib/rennzeit.ts`, die Sekunden aus `lib/gestoppteZeit.ts`) für die Nachricht nach dem Rennen, den Morgengruss und den Chat. Das Bild nach der Einheit zeigt dieselbe Zeit. Lässt das Modell Zeit, Abstand oder den Hinweis weg, hängt der Code den Satz an. Widerspricht ein Satz der Zeit, geht er durch die bestehende Prüfung.
+- **Im Gespräch ist ein gelaufenes Rennen jetzt vorbei.** Vorher standen am Abend des Renntags noch Start, Einlaufen, Einteilung und «Noch 0 Tage bis zum Start» im Kontext. Die offizielle Zeit kann der Athlet im Chat nennen, sie gilt dann statt der Uhr.
+- **Beim Bauen gefunden:** Der Satz «Die 30:00 waren heute nicht drin» galt als Urteil über das nächste Ziel und wurde gestrichen. Rund zwanzig Einheiten nach dem Rennen wäre die Zeit wieder auf ganze Minuten gerundet gewesen, weil ältere Einheiten ohne Runden aus der Datenbank kommen. Nach einem Ausstieg bei Kilometer 6 lobte das Modell den «Abschluss». Ein mehrtägiges Rennen aus einem Kalender hätte nach dem ersten Tag als vorbei gegolten.
+- **Erst beim letzten Durchlesen gefunden, die Testreihe lief schon:** Im Triathlon schickt Garmin die Disziplinen einzeln. Kam das Schwimmen allein oder zuerst an, galt es als das ganze Rennen: «29:12, 2:00:48 Stunden unter deinem Ziel». Jetzt ist eine Disziplin nie das Rennen, und im Hyrox braucht es mindestens 70 % der Zielzeit. Dazu steht ein Rennen ohne Zeit jetzt auch am Tag danach im Gespräch, sonst könnte der Coach die offizielle Zeit nicht eintragen, um die er selbst bittet. Eine Gesamtzeit aus den einzelnen Disziplinen rechnet der Code noch nicht.
+- **Bestehende Prüfungen angefasst:** `tests/renntagAufzeichnung` und `renntagRueckmeldung` erwarteten den Vergleich über das Tempo («im Ziel», «schneller als das Ziel»). Sie erwarten jetzt Zeit und Abstand, genau das hat Fynn geändert.
+- **Geprüft:** Der echte Eintrag vom 31.12. mit dem neuen Code nachgespielt, nur gelesen. Anfragen für Chat, Morgengruss und Wochenplanung aller Konten mit altem und neuem Code verglichen: In der Planung ist jedes Zeichen gleich, im Gespräch ändert sich nur der Werkzeugtext und bei einem gelaufenen Rennen der Abschnitt dazu. 73 Gegenproben. 44 Antworten des echten Modells mit einer erfundenen Person gelesen, zusammen rund 0.73 $. Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+
+**Lehren**
+
+- Ein Gegenbeispiel muss dort scheitern, wo es soll. Mein Motocross-Fall hiess «Quartierlauf», und der Code liest die Art eines Rennens zuerst am Namen: Der Test war grün, ohne Motocross je zu prüfen. Aufgefallen ist es nur, weil die Gegenprobe grün blieb.
+- Vor dem Livegang den Code nochmals mit einer Frage lesen: Was sagt er, wenn erst ein Teil der Daten da ist? Der Fehler im Triathlon fiel so auf, nicht durch die Tests.
+- Einen Satz, den das Modell nur verstehen soll, gibt es gern weiter. Aus «das Rennen ist deswegen nicht zu kurz» wurde in der Probe ein Satz an den Athleten. Besser sagt man ihm, was es nicht vergleichen soll.

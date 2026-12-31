@@ -29,6 +29,7 @@ import { todayIsoIn, zeitzoneOderZurich } from "./time";
 import { PFLICHTTERMIN_KIND } from "./pflichttermin";
 import { renntagAthlet, startzeitOffen, UHR_WAHLEN } from "./renntag";
 import { hatRenntagAngabe, setzeRenntag, zieheZielpaceNach, type RenntagEingabe } from "./renntagAblauf";
+import { rennzeit, rennzeitFakt } from "./rennzeit";
 import { rennantwort } from "./ziellage";
 import { zielzusatz } from "./ziellageLaden";
 
@@ -74,10 +75,11 @@ export const RACE_TOOL: Anthropic.Tool = {
     "strecke_auf_uhr schickt die hinterlegte Strecke auf seine Garmin-Uhr, nur auf seinen Wunsch. " +
     "update mit eckdaten = Distanz/Hoehenmeter, die der Athlet nennt (\"das Rennen hat 31 km und 2200 Hm\"), statt sie in die Notiz zu schreiben. " +
     "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
+    "Nennt er nur seine offizielle Zeit: resultat mit id und gesamtSek, ohne segmente. " +
     "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
     "taktik = Renntaktik vorab fixieren (Pacing-Korridor, Satzplaene, Penalty-Regeln, Transition), danach nichts Neues in der Wettkampfwoche. " +
     "renntag = was am Renntag auf die Uhr kommt (uhr, zielPace) und wann er startet (startzeit). Ohne Wahl ist es nur das Einlaufen, das Rennen startet er selbst. Aendert den Plan nicht. " +
-    "Suchwoerter: Startzeit, Startschuss, Einlaufen, Zielpace auf die Uhr, Renntag, absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Rennserie, Meisterschaft, Saison, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
+    "Suchwoerter: Startzeit, Startschuss, Einlaufen, Zielpace auf die Uhr, Renntag, absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Rennserie, Meisterschaft, Saison, Resultat, Ergebnis, offizielle Zeit, Rangliste, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
   input_schema: {
     type: "object",
     properties: {
@@ -113,10 +115,10 @@ export const RACE_TOOL: Anthropic.Tool = {
       },
       endDate: { type: "string", description: "Trainingslager: letzter Tag. Rennserie: Datum des letzten Serienrennens." },
       grund: { type: "string", description: "Nur bei cancel: warum er ausfaellt, in seinen Worten (\"Platz gesperrt\")." },
-      gesamtSek: { type: "number", description: "resultat: Gesamtzeit in Sekunden." },
+      gesamtSek: { type: "number", description: "resultat: offizielle Gesamtzeit in Sekunden (42:41 sind 2561)." },
       segmente: {
         type: "array",
-        description: "resultat: alle Segmente in Rennreihenfolge. Leere Liste loescht das Resultat.",
+        description: "resultat: alle Segmente in Rennreihenfolge. Leere Liste ohne gesamtSek loescht das Resultat.",
         items: {
           type: "object",
           properties: {
@@ -315,11 +317,19 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
 
     if (input.action === "resultat") {
       const segmente = (input.segmente ?? []).filter((s) => s && typeof s.name === "string" && Number.isFinite(s.sek) && s.sek > 0);
+      const gesamt = Number.isFinite(input.gesamtSek) && (input.gesamtSek ?? 0) > 0 ? Math.round(input.gesamtSek!) : undefined;
+      if (segmente.length === 0 && gesamt) {
+        // Nur die offizielle Zeit (R-155). Am Plan aendert sie nichts, und schon erfasste Segmente bleiben.
+        const daten = { ...bestand.wettkampfDaten, resultat: { gesamtSek: gesamt, segmente: bestand.wettkampfDaten?.resultat?.segmente ?? [], erfasstAm: jetzt } };
+        if (!(await setRaceDaten(userId, input.id, { resultat: daten.resultat }))) return "Nichts geaendert.";
+        revalidatePath("/plan");
+        const zeit = rennzeit({ rennen: { ...bestand, wettkampfDaten: daten }, athlet: renntagAthlet(await getAthleteProfile(userId)), aufzeichnung: null });
+        return `Gespeichert fuer ${bestand.name}, ab jetzt gilt sie statt der Uhr. ${zeit?.ziel ? rennzeitFakt(zeit) : `Offizielle Zeit: ${fmtZeit(gesamt)}.`} Am Plan aendert das nichts.`;
+      }
       if (segmente.length === 0) {
         const ok = await setRaceDaten(userId, input.id, { resultat: null });
         return ok ? "Resultat entfernt." : "Nichts geaendert.";
       }
-      const gesamt = Number.isFinite(input.gesamtSek) && (input.gesamtSek ?? 0) > 0 ? input.gesamtSek : undefined;
       const resultat: NonNullable<WettkampfDaten["resultat"]> = {
         ...(gesamt ? { gesamtSek: gesamt } : {}),
         segmente: segmente.map((s) => ({

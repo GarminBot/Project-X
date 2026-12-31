@@ -185,6 +185,21 @@ function fristIm(t: string): number | null {
   return n * (m[2] === "tag" ? 1 : m[2] === "woche" ? 7 : 30);
 }
 
+/** So redet man ueber etwas, das gelaufen ist. */
+const VERGANGEN = /\b(?:war(?:en|st)?|wurden?|hat|hast|hatte\w*|konntest|lagst?|lagen|blieb(?:en|st)?)\b/;
+
+/**
+ * Nach einem Rennen schaut der Satz «die 30:00 waren heute nicht drin» zurueck und wertet kein anderes Ziel ab. Er
+ * nennt nur die Zeit oder das Ziel dieses Rennens, oder keine Zeit. Ob er stimmt, prueft lib/rennzeit.ts.
+ */
+function schautZurueck(z: Ziellage, t: string, zahlen: readonly Zahl[]): boolean {
+  const zeiten = zahlen.flatMap((x) => (x.art === "zeit" ? [x.sek] : []));
+  return (z.vorbei ?? []).some((r) => {
+    const gehoertDazu = (s: number) => r != null && (Math.abs(s - r.sek) <= 1 || (r.ziel != null && s >= r.ziel.vonSek - 1 && s <= r.ziel.bisSek + 1));
+    return zeiten.length > 0 ? zeiten.every((sek) => sek.some(gehoertDazu)) : VERGANGEN.test(t);
+  });
+}
+
 // ── DIE PRUEFUNG ─────────────────────────────────────────────────────────────
 
 export type ZielurteilLage = {
@@ -212,6 +227,7 @@ function urteilIm(satz: string, davor: string, z: Ziellage, gefragt: boolean, la
   // Ein Rennen, dessen Name im Satz steht, geht vor; sonst das, wozu die Zahl am besten passt.
   const genannt = (k: Kandidat) => k.rennen != null && normalisiere(k.rennen).split(/[^a-z0-9]+/).some((w) => w.length >= 5 && t.includes(w));
   const gelesen = zahlenIm(t);
+  if (schautZurueck(z, t, gelesen.zahlen)) return null;
   const vomZiel = ZIELWORT.test(t) || VOM_RENNEN.test(t) || alle.some(genannt);
   const zahlen = gelesen.zahlen.filter((x) => x.art === "zeit" || (vomZiel && !EINHEIT.test(t)));
   // Nur Zahlen, die zaehlen, werden zum «#».

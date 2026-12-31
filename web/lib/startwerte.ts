@@ -584,6 +584,20 @@ export const STARTWERTE = {
     /** Laenger zurueck gilt die Zusammenfassung nicht mehr als Abschluss: dann entfaellt sie. */
     zusammenfassungBisTag: 28,
   },
+  /** Die Zeit nach einem Rennen (lib/rennzeit.ts, R-155, 31.12.2026). Gesetzt, nicht gemessen. */
+  rennzeit: {
+    /** Zwischen diesen Anteilen der Renndistanz ist eine Aufzeichnung das ganze Rennen und sonst nichts. */
+    distanzVon: 0.95,
+    distanzBis: 1.15,
+    /** Wo es keine Strecke sagt (Hyrox, Triathlon): kuerzer als dieser Anteil der Zielzeit war es nicht das ganze Rennen. */
+    zielVon: 0.7,
+    /** So genau stoppt man von Hand. Naeher am Ziel entscheidet die offizielle Zeit. */
+    stoppuhrSek: 5,
+    /** So lange steht ein gelaufenes Rennen im Kontext, mit einer offiziellen Zeit ein Jahr, und hoechstens so viele. */
+    imKontextTage: 28,
+    offiziellImKontextTage: 365,
+    imKontextHoechstens: 4,
+  },
   /** Kontext- und Kostenbudget (lib/modelRouting.ts, lib/llm/eingabeGrenze.ts, lib/kontextBudget.ts, R-137). */
   kosten: {
     /**

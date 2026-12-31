@@ -22,7 +22,7 @@ import { sportFamilie } from "./sportFamilie";
 import { bejaht, gleichLang, rx } from "./uhr/bauplanLesen";
 import { AUF, AUS } from "./uhr/bauplanRollen";
 import { shiftIsoDate } from "./time";
-import { rennstrecke, rennzielSek, zieltempoDerNotiz } from "./zielleiter";
+import { rennstrecke, rennzielSek, zieltempoDerNotiz, type Zielrennen } from "./zielleiter";
 
 export type RennArt = "lauf" | "rad" | "mtb" | "triathlon" | "hyrox" | "langlauf" | "mx" | "fussball" | "sonst";
 export type UhrWahl = "einlaufen" | "zielpace" | "ganz" | "nichts";
@@ -31,6 +31,8 @@ export const UHR_WAHLEN: readonly UhrWahl[] = ["einlaufen", "zielpace", "ganz", 
 export type RenntagRennen = {
   name: string;
   date: string;
+  /** Nur bei einem mehrtaegigen Rennen, aus einem Kalender uebernommen. */
+  endDate?: string | null;
   sport?: string | null;
   note?: string | null;
   kind?: string | null;
@@ -324,6 +326,17 @@ export function lesePace(text: string): Paceband | null {
   return PACE_MOEGLICH(b) ? { vonSek: Math.min(a, b), bisSek: Math.max(a, b) } : null;
 }
 
+/** Der letzte Tag eines mehrtaegigen Rennens. null: es dauert einen Tag. */
+export const letzterRenntag = (r: Pick<RenntagRennen, "date" | "endDate">): string | null => (r.endDate && r.endDate > r.date ? r.endDate : null);
+
+/** Ein Laufrennen, wie lib/zielleiter.ts es liest: dort zaehlt die Sportart am Eintrag, hier der Name (rennArt). */
+export const alsLaufrennen = (r: RenntagRennen): Zielrennen => ({
+  ...r,
+  sport: "laufsport",
+  kind: null,
+  course: r.course ? { distanzM: r.course.distanzM, hmAuf: r.course.hmAuf ?? null } : null,
+});
+
 /**
  * Die Zielpace, die am Rennen steht, nur beim Laufen. Gelesen wird sie wie fuer die Renneinteilung im Gespraech
  * (lib/zielleiter.ts): die Notiz, sonst sein Zieltext ueber dieselbe Strecke. Mit einer zweiten Leseart staende auf
@@ -331,7 +344,7 @@ export function lesePace(text: string): Paceband | null {
  */
 export function paceAusRennen(r: RenntagRennen, athlet: RenntagAthlet = {}): number | null {
   if (rennArt(r, athlet.sport) !== "lauf") return null;
-  const rennen = { ...r, sport: "laufsport", kind: null, course: r.course ? { distanzM: r.course.distanzM, hmAuf: r.course.hmAuf ?? null } : null };
+  const rennen = alsLaufrennen(r);
   const strecke = rennstrecke(rennen);
   const sek = strecke && (rennzielSek(rennen, strecke, athlet.goal) ?? r.wettkampfDaten?.zeitbudget?.zielSek);
   const pace = strecke && sek ? sek / strecke.km : zieltempoDerNotiz(r.note);

@@ -71,7 +71,8 @@ import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { renntagAthlet } from "./renntag";
-import { drumherumVermerk, rennenFehlt, renntagFakten, renntagStand, schonBesprochen } from "./renntagAufzeichnung";
+import { drumherumVermerk, rennenFehlt, renntagFakten, renntagStand, rennzeitAus, schonBesprochen } from "./renntagAufzeichnung";
+import { mitRennzeit, pruefeRennzeit } from "./rennzeit";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
@@ -1443,6 +1444,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     const primary = amTag.find((x) => x.gruppe === group)?.einheit ?? mergeGroupForCoaching(group.activities, quellenReihenfolge);
     const geplantAmTag = einheitenAmTag(planMitVortagen, datum);
     const renntag = renntagStand({ datum, rennen: races, zeilen: geplantAmTag, athlet: renntagAthlet(profile), amTag: amTag.map((x) => x.einheit) });
+    const zeitAmRennen = renntag && rennzeitAus(renntag, primary);
     if (renntag?.nebenbei.includes(primary) && (renntag.teile.length > 0 || schonBesprochen(renntag, primary, engineState.verlauf, zeitzoneOderZurich(profile.timezone)))) {
       for (const a of pending) await markActivityCoached(a.id, drumherumVermerk(renntag));
       await merkeAusgewertet(userId, group.activities);
@@ -1751,7 +1753,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         system,
         messages,
         einheit: primary.id,
-        pruefeDazu: (t) => pruefeTadel(t, massstab),
+        pruefeDazu: (t) => [...(pruefeTadel(t, massstab) ?? []), ...(zeitAmRennen ? pruefeRennzeit(t, zeitAmRennen) : [])],
         lastHinweis: engineState.overload.grosserTag?.hinweis,
       });
       nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
@@ -1782,6 +1784,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       }
       // Die Nacht hat er heute schon gehoert (R-141): Saetze, die ihre Werte nochmals aufzaehlen, fallen weg.
       feedback = ohneSchonGenanntes(feedback, vonHeute(engineState.verlauf, new Date(), zeitzoneOderZurich(profile.timezone)), new Date());
+      // Nach einem Rennen stehen Zeit, Abstand zum Ziel und der Hinweis auf die offizielle Zeit sicher da (R-155).
+      if (zeitAmRennen) feedback = mitRennzeit(feedback, zeitAmRennen);
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
       // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf
