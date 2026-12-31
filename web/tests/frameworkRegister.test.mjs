@@ -154,6 +154,16 @@ test("Fynns Ergaenzung zur 10-%-Regel vom 28.12.2026 steht im Register und im Au
   assert.ok(!planung.includes("| R-158 |") && !planung.includes("| R-159 |"));
 });
 
+test("Fynns Entscheid zum Umfang nach einer Verletzung vom 31.12.2026 steht im Register und im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-162"), /Start bei rund 60 % des Umfangs vor der Verletzung/);
+  assert.match(zeile("R-162"), /ihre eigene Wochengrenze/);
+  for (const id of ["R-07", "R-105", "R-128"]) assert.match(zeile(id), /der Weg zurück(?: aus R-162|,? \(?R-162\)?)/, `${id}: zwei Zeilen mit verschiedenem Bezug`);
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(planung.includes("| R-162 |") && planung.includes("**Umfang nach einer Verletzung (R-162"), "der Planer liest die Regel nicht");
+  assert.ok(planung.includes("**Nach einer Verletzung bleiben die Entlastungswochen (R-162"), "daneben steht, dass der 3:1-Zyklus pausiert");
+});
+
 test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
   const sechzehn = frameworkSection(16)?.inhalt ?? "";
   for (const nr of ["16.4.5", "16.4.6", "16.4.7", "16.4.8", "16.4.9"]) {

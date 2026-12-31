@@ -6456,3 +6456,25 @@ Fynn: «Ja, Lea nehmen», kurz darauf «auch andere personen verwenden, abweches
 - Zuerst fragen, dann texten: Bei Jan schlug der Coach einen Tausch vor und liess ihn bestätigen. Das ist die bessere Geschichte als die geplante, und sie stimmt.
 - Demo-Daten müssen zur Geschichte passen. Mit drei schlechten Nächten in Folge kürzte der Coach nur die Intervalle, mit einer einzigen schlug er den Tausch vor.
 - Eine Prüfung des fertigen Films fand, was am Einzelbild nicht auffiel: Der Plan lief zuerst durch fremde Tage, das Ergebnis stand nur eine Sekunde, und der Tipp auf «Ja, tauschen» ging unter. Im Einzelbild sieht man die Lesezeit nicht.
+
+## 31.12.2026 — Nachricht nach einer Umplanung im Gespräch, Umfang nach einer Verletzung (R-162)
+
+Zwei Befunde vom Morgen, als ich die Nachrichten der Nacht las. Fynn: «Ja, beides bauen».
+
+- **Stille Umplanung nach einem Gespräch.** Meldet jemand im Chat etwas, das den Plan ändert, stösst das Werkzeug einen Neuaufbau an und kehrt sofort zurück. In der halben bis fünf Minuten danach sah der Coach nur den alten Plan. Er bot einen eigenen Ersatz an, der Neuaufbau legte etwas anderes hin, und niemand sagte es. Seit dem 24. Dezember geschah das fünfmal.
+  - Der Coach sagt jetzt, dass der neue Plan in ein paar Minuten steht, und schlägt bis dahin nichts vor (`lib/neuaufbauText.ts`). Was jemand ausdrücklich will, trägt er sofort ein, und es bleibt im neuen Plan stehen.
+  - Danach kommt einmal eine Nachricht mit dem Grund, wenn sich in den nächsten sieben Tagen etwas ändert (`meldeNachGespraech`). Fester Text, kein Modell.
+- **Umfang nach einer Verletzung (R-162).** Die Steigerung rechnete ab dem Schnitt der letzten Wochen, und nach einer längeren Verletzung waren das lauter verletzte. Ein Konto wäre erst nach 16 Wochen wieder bei seinem alten Umfang gewesen.
+  - Jetzt beginnt der Weg zurück bei 60 % des Umfangs vor der Verletzung und steigt nach jeder geschafften Woche um 10 %. Laufen und andere Sportarten mit Stossbelastung haben dabei ihre eigene Wochengrenze.
+  - Betroffen ist heute ein Konto, bei allen anderen bleibt jede Grenze gleich. Mehr dazu in REGELN.md und in den Trainingsgrundlagen, Abschnitt 11.3.
+  - Abweichung vom Text dort: Der 3:1-Zyklus pausiert nach einer Verletzung nicht. Der Weg kann zwölf Wochen dauern, so lange soll niemand ohne Entlastung steigern.
+- **Bestehende Prüfungen angefasst:** In `tests/lastJeSportart` ist der Test weg, der die Sportart bis zur nachgeholten langen Einheit von der Wochengrenze ausnahm. Genau das hat Fynn geändert. `wochenStand` und `bestaetigteWoche` kennen ein neues Feld.
+- **Geprüft:** App 11'925 von 11'925 Tests, Website 242 von 242. 63 Gegenproben, alle rot. Grenzen aller Konten, Wochenplanung vom Sonntag und Planlauf mit altem und neuem Code verglichen, nur gelesen. 23 Gespräche mit dem echten Modell und einer erfundenen Person, zwei davon mit echtem Neuaufbau, zusammen rund 0.16 $. Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Gesehen, nicht geändert:** Solange eine Verletzung offen ist, steigt die Wochengrenze weiter. In den Trainingsgrundlagen (11.2) steht, dass die Steigerung dann pausiert.
+
+**Lehren**
+
+- Wer dem Modell verbietet, etwas anzubieten, sucht auch die Antworten der Werkzeuge, die es dazu auffordern. In der Probe fragte der Coach «Kraft heute?», weil das Plan-Werkzeug bei einer Woche ohne Kraft genau das verlangt.
+- Die Werkzeuge eines Zugs laufen gleichzeitig. «Läuft gerade ein Neuaufbau?» gehört ans Ende der Rechnung, nicht an den Anfang.
+- Erfundene Daten für eine Probe zuerst durch den Code schicken, der echte einliest. Meine Verletzung hatte eine ungültige Sportart, wurde still verworfen, und ich hielt es für einen Fehler im neuen Code.
+- Im Dokument nachsehen, was neben der neuen Regel steht. Dort hiess es, der Zyklus pausiere im Wiedereinstieg. Ohne den Zusatz hätte die Planung zwei Regeln gelesen, die sich widersprechen.
