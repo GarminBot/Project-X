@@ -11,6 +11,7 @@ import { wochenplanungAb } from "./planFenster";
 import { gefragteSperre, leseRadAntwort, letzteRadFrage, nochNichtText, verlaengert, wiederDaText, type PlanFolge } from "./radFrage";
 import { addCoachMessage, getAthleteProfile, getCoachMessages, updateAthleteProfile } from "./repo";
 import { STARTWERTE } from "./startwerte";
+import { imGespraech } from "./planProtokoll";
 import { ohneSprachMarker } from "./telegramDatei";
 import { shiftIsoDate, wochenMontag, zurichDayKey } from "./time";
 
@@ -58,7 +59,7 @@ async function planFolge(userId: string, heute: string, jetzt: Date): Promise<Pl
   if (jetzt < wochenplanung && zurichDayKey(wochenplanung) === heute) return "heute-abend";
   try {
     const { deferPlanRegeneration } = await import("./plan");
-    deferPlanRegeneration(userId, "weiter ohne Rad");
+    await imGespraech(async () => deferPlanRegeneration(userId, "weiter ohne Rad"));
   } catch (err) {
     console.error(`Rad-Antwort ${userId}: Neuaufbau nicht angestossen:`, err);
   }

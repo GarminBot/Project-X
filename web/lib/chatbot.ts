@@ -33,7 +33,7 @@ import { schluesselVorhanden } from "./llm/aufruf";
 import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
 import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
-import { ladePlanSicht, getPlanAdherence, getFundamentEinhaltung } from "./plan";
+import { ladePlanSicht, getPlanAdherence, getFundamentEinhaltung, neuaufbauLaeuft } from "./plan";
 import { erkennePlanAbsicht, planNachfassGrund } from "./engines/planAbsicht";
 import { essNachfassGrund } from "./engines/essAbsicht";
 import {
@@ -67,6 +67,7 @@ import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { mitGeraeteHinweis, pruefeAussagen } from "./aussagenPruefung";
 import { merkeSchwellenZweifel } from "./schwellenZweifel";
 import { planWarumText } from "./planWarum";
+import { NEUAUFBAU_KONTEXT } from "./neuaufbauText";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
@@ -537,6 +538,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
+  const wirdNeuGemacht = await neuaufbauLaeuft(userId);
   const athletenKontextText = buildAthleteContext({ rennserien, bestaetigteWochen, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
@@ -595,6 +597,7 @@ ${ernaehrungOut.text}</jetzt>` },
         })),
         ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
         ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+        ...(wirdNeuGemacht ? [{ type: "text" as const, text: NEUAUFBAU_KONTEXT }] : []),
         ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
@@ -808,7 +811,7 @@ ${ernaehrungOut.text}</jetzt>` },
         ? null
         : await pruefeSpeicherBehauptung(
             rundenText,
-            { athletenText: userText, werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory) },
+            { athletenText: userText, werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory), planWirdNeu: wirdNeuGemacht },
             speicherStandFuer(userId),
           );
       // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach

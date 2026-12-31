@@ -29,7 +29,7 @@ import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
-import { ladePlanSicht, getPlanAdherence, getFundamentEinhaltung } from "@/lib/plan";
+import { ladePlanSicht, getPlanAdherence, getFundamentEinhaltung, neuaufbauLaeuft } from "@/lib/plan";
 import {
   appendUserNote,
   coachTools,
@@ -47,6 +47,8 @@ import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausga
 import { geraeteNachsatz, mitGeraeteHinweis, pruefeAussagen } from "@/lib/aussagenPruefung";
 import { merkeSchwellenZweifel } from "@/lib/schwellenZweifel";
 import { planWarumText } from "@/lib/planWarum";
+import { NEUAUFBAU_KONTEXT } from "@/lib/neuaufbauText";
+import { imGespraech } from "@/lib/planProtokoll";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { gesperrteThemen } from "@/lib/engines/frageTor";
 import { schonGegeben } from "@/lib/engines/hinweise";
@@ -363,7 +365,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     // Waehrend des Kennenlernens greift die Sperre in deferPlanRegeneration,
     // danach zaehlt die 90-Sekunden-Drossel — mehrere PDFs in einer Nachricht
     // loesen also genau eine Neuplanung aus.
-    deferPlanRegeneration(user.sub, "Dokument im Chat hochgeladen");
+    await imGespraech(async () => deferPlanRegeneration(user.sub, "Dokument im Chat hochgeladen"));
   }
 
   const todayRange = todayRangeZurich();
@@ -569,6 +571,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: lastUserMessage?.content ?? "" });
   const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
+  const wirdNeuGemacht = await neuaufbauLaeuft(user.sub);
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -587,6 +590,7 @@ ${ernaehrungOut.text}</jetzt>` },
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
             ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+            ...(wirdNeuGemacht ? [{ type: "text" as const, text: NEUAUFBAU_KONTEXT }] : []),
             ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
@@ -849,7 +853,7 @@ ${ernaehrungOut.text}</jetzt>` },
               ? null
               : await pruefeSpeicherBehauptung(
                   rundenText,
-                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory) },
+                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory), planWirdNeu: wirdNeuGemacht },
                   speicherStandFuer(user.sub),
                 );
             // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach

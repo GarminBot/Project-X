@@ -26,6 +26,9 @@ export type MeldeEintrag = {
 };
 type PlanStand = { date: string; title: string; durationMin?: number | null };
 
+/** Die erste Zeile. Was der Coach davor vorschlug, stammt aus dem alten Plan (lib/engines/gespraechsFaden.ts). */
+export const PLAN_GEAENDERT = "Dein Plan hat sich geändert.";
+
 const tag = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ruhe";
 
@@ -115,7 +118,7 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   };
   // Eine feste Regel als Grund nennt ihre Daten roh («bis 2027-01-31»).
   return mitKurzenDaten([
-    `**Dein Plan hat sich geändert.**${einer ? ` ${gruende[0]}` : ""}`,
+    `**${PLAN_GEAENDERT}**${einer ? ` ${gruende[0]}` : ""}`,
     "",
     ...zeigen.map((z) => `- ${z.text}${warum(z)}`),
     ...(rest > 0 ? [`- und ${rest} weitere ${rest === 1 ? "Änderung" : "Änderungen"} unter «Plan»`] : []),

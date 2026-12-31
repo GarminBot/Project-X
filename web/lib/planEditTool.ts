@@ -31,7 +31,8 @@ import type { MakroAbweichung, SkelettEintrag, TrainingSkeleton, WatchSport, Wat
 import { mergeSkelett, mitAusfall, pruefeVereinbarungen, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
-import { dispatchWatchSync } from "./plan";
+import { dispatchWatchSync, neuaufbauLaeuft } from "./plan";
+import { LUECKE_WARTET, PROBE_WARTET } from "./neuaufbauText";
 import { coachRuhtFuer } from "./probezeit";
 import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
@@ -247,7 +248,14 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const operations = listeAusEingabe<Operation>(input.operations);
   // Unlesbar ist nicht leer: wer etwas aendern wollte, muss erfahren, dass nichts ankam.
   const unlesbar = operations.length === 0 && input.operations != null && !leereListe(input.operations);
-  if (nurProbe(input) && !unlesbar) return fuehreAus(userId, operations, athletenText, true);
+  // Solange der Plan neu gemacht wird, gibt es keinen Stand, gegen den ein Vorschlag rechnen koennte.
+  // Was der Athlet selbst will, laeuft unten weiter: das laesst der Neuaufbau stehen.
+  if (nurProbe(input) && !unlesbar) {
+    if (await neuaufbauLaeuft(userId)) return PROBE_WARTET;
+    const gerechnet = await fuehreAus(userId, operations, athletenText, true);
+    // Noch einmal: die Werkzeuge eines Zugs laufen gleichzeitig, der Anstoss kann erst jetzt gekommen sein.
+    return (await neuaufbauLaeuft(userId)) ? PROBE_WARTET : gerechnet;
+  }
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
   // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
   // sind seine Worte, nicht eine Zusammenfassung des Modells.
@@ -1195,6 +1203,9 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const sportarten = planGeaendert ? await sportartenVerletzt(userId, operations) : "";
   const langerLauf = planGeaendert ? await langerLaufVerletzt(userId, operations) : "";
   const reizFehlt = planGeaendert ? await reizFehltNach(userId, todayIsoZurich(), luecken) : "";
+  // Entsteht gerade ein neuer Plan, fuellt der die Luecke. Sonst boete der Coach etwas an, das Minuten spaeter
+  // anders daliegt. Erst hier gefragt: der Anstoss kann aus einem Werkzeug desselben Zugs kommen.
+  const lueckeWartet = !!(wochen || sportarten || langerLauf || reizFehlt) && (await neuaufbauLaeuft(userId));
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   const abgesagt = planGeaendert ? await abgesagterFahrtagVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
@@ -1227,16 +1238,17 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\n${FOLGE} Oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (regeln ? `\n\nACHTUNG, gegen eine feste Regel des Athleten:\n${regeln}\n${FOLGE} Hat er es ausdruecklich so gewollt, sag es ihm.` : "") +
     (krank ? `\n\n${krank}` : "") +
-    (wochen
+    (lueckeWartet ? `\n\n${LUECKE_WARTET}` : "") +
+    (wochen && !lueckeWartet
       ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nNenn ihm den Tag dieser Woche, auf den du die Krafteinheit legen würdest, und trag sie nach seinem Ja ein (set). Oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
       : "") +
-    (sportarten
+    (sportarten && !lueckeWartet
       ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche eine VEREINBARTE Sportart:\n${sportarten}\nNenn ihm den Tag, an dem du sie einplanen würdest, und trag sie nach seinem Ja ein (set). Oder sag ihm ausdruecklich, warum die Woche ohne sie bleibt. Will er die Abmachung aendern, geht das ueber update_athlete_settings (wochenregeln, typ sport).`
       : "") +
-    (langerLauf
+    (langerLauf && !lueckeWartet
       ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nNenn ihm den Tag, an dem du ihn einplanen würdest, und trag ihn nach seinem Ja ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
       : "") +
-    (reizFehlt ? `\n\n${reizFehlt}` : "") +
+    (reizFehlt && !lueckeWartet ? `\n\n${reizFehlt}` : "") +
     (abgesagt
       ? `\n\nACHTUNG, an diesem Tag hat der Athlet den Fahrtag abgesagt:\n${abgesagt}\nSagt er jetzt ausdruecklich, dass es doch klappt, halte das mit update_athlete_settings (fahrtagVerfuegbarkeit) fest. Sonst nimm den Fahrtag an diesem Tag in DIESER Antwort wieder heraus. Soll der Reiz auf einen anderen Tag, nenn ihm den Tag und warte auf sein Ja.`
       : "") +

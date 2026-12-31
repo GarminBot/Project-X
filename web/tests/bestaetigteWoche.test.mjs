@@ -112,7 +112,7 @@ test("Der Stand der Woche: getan bis gestern, geplant ab heute, mindestens seine
 
 test("Bestaetigt ist die Grenze der Stand: nichts wird kuerzer, und fuer mehr braucht es ein neues Ja", () => {
   const k = kontext({ bestaetigt: (m) => (m === MO ? 320 : null) });
-  assert.deepEqual(grenzeFuer(MO, k), { grenze: 320, schnitt: SCHNITT, grund: "bestaetigt", ohneVorgabe: 230 });
+  assert.deepEqual(grenzeFuer(MO, k), { grenze: 320, schnitt: SCHNITT, grund: "bestaetigt", ohneVorgabe: 230, gerechnetAus: "rampe" });
   assert.equal(grenzeFuer(shiftIsoDate(MO, 7), k).grund, "rampe", "die Woche danach rechnet wie immer");
   const plan = [locker(DI, 100), locker(DO, 100), locker(SA, 120)];
   assert.equal(umfangsVerstoesse(ganz(...plan), kontext()).length, 1);

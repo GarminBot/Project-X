@@ -33,6 +33,7 @@ import { revalidatePath } from "next/cache";
 import { planeNachAnstoss, regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { istInternerAufruf } from "@/lib/internalAuth";
+import { meldeNachGespraech } from "@/lib/planMeldungPflege";
 
 export const runtime = "nodejs";
 // 300 statt 60 (30.08.2026): dieselbe Entdeckung wie in app/api/coach/route.ts
@@ -95,6 +96,8 @@ async function planNeuErstellen(req: Request) {
     angestossenUm?: number;
     /** Der Anlass betrifft eine Woche: die Umplanung reicht, wenn sie ihn findet (lib/umplanungAblauf.ts). */
     klein?: boolean;
+    /** Er hat es im Gespraech gesagt: warum neu geplant wird, in einem Satz. Danach erfaehrt er, was sich geaendert hat. */
+    gespraech?: string;
   };
   if (!body.userId) {
     return new Response("userId erforderlich", { status: 400 });
@@ -143,9 +146,17 @@ async function planNeuErstellen(req: Request) {
       angestossenUm: body.angestossenUm,
       budgetEndetUm,
       klein: body.klein === true,
+      gespraech: body.gespraech,
     });
     revalidatePath("/");
     revalidatePath("/plan");
+    if (body.gespraech && nachlauf.ok) {
+      const { userId } = body;
+      // Eine eigene Spur mit der Zeit, die noch bleibt: nur das Senden wartet damit auf seine offene Antwort
+      // (lib/antwortZuerst.ts). Am Neuaufbau davor wuerde sie die Fristen der Modellaufrufe aendern.
+      const zeile = await mitSpur({ quelle: "intern", budgetMs: budgetEndetUm - Date.now() }, () => meldeNachGespraech(userId));
+      if (zeile) console.log(`Plan-Nachlauf fuer ${userId}: ${zeile}`);
+    }
     return Response.json(nachlauf);
   }
 

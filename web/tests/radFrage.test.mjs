@@ -321,6 +321,6 @@ test("Verdrahtet: im Planlauf vor den Fragen, die warten koennen, und in beiden 
     const s = lies(pfad);
     const [antwort, faden] = [s.indexOf(aufruf), s.indexOf("gespraechsFaden(rawHistory")];
     assert.ok(antwort > 0 && antwort < faden, pfad);
-    assert.match(s, /radFrage: letzteRadFrage\(rawHistory\) \}/, pfad);
+    assert.match(s, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{[^}]*\bradFrage: letzteRadFrage\(rawHistory\)[^}]*\}/, pfad);
   }
 });

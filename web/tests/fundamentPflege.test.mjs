@@ -294,7 +294,7 @@ test("widerspricht er der Pause, beginnt keine Phase, und niemand spricht ihn no
   assert.match(await kontext(id, true), /LANGE PAUSE ERKANNT[\s\S]*aktion 'keinePause'/, "der Coach weiss, wie er es festhaelt");
   for (const compact of [true, false]) assert.doesNotMatch(await kontext(id, false, compact), /keinePause/, "Nachrichten von sich aus und die Planung haben das Werkzeug nicht");
   assert.ok(SETTINGS_TOOL.input_schema.properties.fundament.properties.aktion.enum.includes("keinePause"));
-  assert.match(await sagen(id), /war keine Pause[\s\S]*neu erstellt/);
+  assert.match(await sagen(id), /war keine Pause[\s\S]*neu gemacht/);
   assert.equal((await pflege(id)).geaendert, false);
   assert.deepEqual(await nachrichten(id), []);
   const danach = await kontext(id, true);

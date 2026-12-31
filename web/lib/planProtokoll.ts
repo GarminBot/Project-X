@@ -147,10 +147,18 @@ type Lauf = {
   stand: ProtokollZeile[] | null;
 };
 const laeufe = new AsyncLocalStorage<Lauf>();
-const gespraech = new AsyncLocalStorage<true>();
+/**
+ * `grund`: warum neu geplant wird, wenn ein Werkzeug es genauer weiss als der Name des Anstosses (lib/planAusloeser.ts).
+ * `angestossen`: ein Neuaufbau ist unterwegs (lib/plan.ts deferPlanRegeneration).
+ */
+type Gespraech = { grund: string | null; angestossen: boolean };
+const gespraech = new AsyncLocalStorage<Gespraech>();
 
-/** Alles darin geschieht in einer Antwort an ihn: der Coach sagt es selbst, keine zweite Nachricht. */
-export const imGespraech = <T>(fn: () => Promise<T>): Promise<T> => gespraech.run(true, fn);
+/** Alles darin geschieht in einer Antwort an ihn: der Coach sagt es selbst, keine zweite Nachricht. Verschachtelt bleibt es dieselbe Antwort. */
+export const imGespraech = <T>(fn: () => Promise<T>): Promise<T> => (gespraech.getStore() ? fn() : gespraech.run({ grund: null, angestossen: false }, fn));
+
+/** Die Antwort, in der das hier geschieht, oder null. Was sie nur anstoesst (ein Neuaufbau), kann sie ihm noch nicht sagen. */
+export const laufendesGespraech = (): Gespraech | null => gespraech.getStore() ?? null;
 
 async function liesStand(userId: string): Promise<ProtokollZeile[] | null> {
   try {
@@ -172,7 +180,7 @@ async function halteFest(lauf: Lauf): Promise<void> {
   lauf.stand = jetzt;
   if (unterschied.length === 0) return;
   const { quelle, grund, melden, neuaufbau } = lauf.vorgang;
-  const erfaehrtEs = gespraech.getStore() === true || melden !== true;
+  const erfaehrtEs = laufendesGespraech() != null || melden !== true;
   const heute = todayIsoZurich();
   const verfall = verfallTexte(unterschied, { ab: heute, ...(neuaufbau ? { bis: sonntagDerWoche(heute) } : {}) });
   // Wer selbst keinen Platz fand, kennt den Grund genauer als die Rechnung: sein Satz steht statt ihrem.

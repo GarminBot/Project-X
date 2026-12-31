@@ -59,6 +59,16 @@ test("Anstoesse im selben Prozess fahren mit: Freigabe und Direktweg zaehlen, de
   assert.equal(nimmAnstossAuf(b, { quelle: "vom Coach im Gespräch angepasst", forcePush: false, direktErzwingen: true, klein: false, angestossenUm: T + 100 }).angestossenUm, T + 400);
 });
 
+test("Was er im Gespräch dazu gesagt bekommt, fährt mit: jeder Grund einmal, und ein Klick bringt keinen", () => {
+  const leer = { quellen: [], forcePush: false, direktErzwingen: false, klein: true, angestossenUm: T };
+  const klick = { quelle: "Einstellungen gespeichert", forcePush: false, direktErzwingen: false, klein: false, angestossenUm: T, grund: null };
+  const knie = { ...klick, quelle: "Beschwerde «linkes Knie»: pause", grund: "Du hast mir von einer Beschwerde erzählt." };
+  const kalender = { ...klick, quelle: "Wettkampf abgesagt", grund: "In deinem Kalender hat sich etwas geändert." };
+  assert.equal("gruende" in nimmAnstossAuf(leer, klick), false, "ohne Grund bleibt der Neuaufbau still");
+  const alle = [klick, knie, knie, kalender, klick].reduce(nimmAnstossAuf, leer);
+  assert.deepEqual(alle.gruende, [knie.grund, kalender.grund]);
+});
+
 // ── DIE UMPLANUNG EINER WOCHE (lib/umplanungAblauf.ts) ──────────────────────
 
 test("eine umgeplante Woche erledigt nur einen kleinen Anstoss — ein grosser wartet auf den Neuaufbau", () => {

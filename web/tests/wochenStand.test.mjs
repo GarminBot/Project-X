@@ -156,7 +156,7 @@ test("Worauf die Grenze beruht: Pause, Krankheit, Entlastung und ein neues Konto
 test("Ohne eine gerechnete Grenze steht auch keine Begruendung da: Lager, Vorgabe, zu wenig Daten", () => {
   assert.deepEqual(beruht(ausWochen([400, 420, 380, 410], { ausgenommenAm: () => true })), { grenzen: [null, null], warum: [undefined, undefined], text: "" });
   const vorgabe = ausWochen([400, 420, 380, 410], { vorgabeMin: () => 500 });
-  assert.deepEqual([beruht(vorgabe).text, grundlageDerGrenze("vorgabe", MONTAG, vorgabe)], ["", null]);
+  assert.deepEqual([beruht(vorgabe).text, grundlageDerGrenze({ grund: "vorgabe" }, MONTAG, vorgabe)], ["", null]);
   assert.equal(beruht(ausWochen([])).text, "");
   // Eine nicht ausgeplante Woche hat keine Summe, aber eine Grenze.
   assert.equal(nichtAusgeplant(offeneWoche(ausWochen([400, 400, 400, 400]), MONTAG)), "Woche ab 05.10.: noch nicht ausgeplant, ihre Summe steht noch nicht fest, höchstens 440 Min");

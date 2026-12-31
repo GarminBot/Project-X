@@ -20,6 +20,7 @@
 import type { MorgenCheck } from "@/db/schema";
 import { leseMarker, ohneCodeMarker } from "../chatMarker";
 import { hatMorgenCheck } from "../morgenCheck";
+import { PLAN_GEAENDERT } from "../planMeldung";
 import { STARTWERTE } from "../startwerte";
 import { wannText } from "../time";
 import { kurzZitat, saetzeMitStelle } from "./aussagen";
@@ -82,6 +83,8 @@ export type Gespraechsfaden = {
   letzte: { text: string; am: Date; art: string };
   frage: OffeneFrage | null;
   angebot: Angebot | null;
+  /** Nach dem Angebot kam die Nachricht, dass sich der Plan geaendert hat: es stammt aus dem alten. */
+  angebotUeberholt?: true;
   /** Anstrengung und Beschwerde stehen beide offen: eine Zahl ohne Bezug gehoert dann zu keinem sicher. */
   mehrdeutig: string[] | null;
   gefragt: GestellteFrage[];
@@ -159,16 +162,17 @@ export function alsAngebot(satz: string): Angebot | null {
   };
 }
 
-/** Das juengste Angebot in diesen Nachrichten — oder null. */
-function letztesAngebot(nachrichten: readonly string[]): Angebot | null {
-  for (const text of [...nachrichten].reverse()) {
-    for (const satz of saetzeVon(text).reverse()) {
-      const a = alsAngebot(satz);
-      if (a) return a;
+/** Das juengste Angebot in diesen Nachrichten, mit der Nachricht, in der es steht — oder null. */
+function angebotIn(nachrichten: readonly string[]): { angebot: Angebot; stelle: number } | null {
+  for (let stelle = nachrichten.length - 1; stelle >= 0; stelle--) {
+    for (const satz of saetzeVon(nachrichten[stelle]).reverse()) {
+      const angebot = alsAngebot(satz);
+      if (angebot) return { angebot, stelle };
     }
   }
   return null;
 }
+const letztesAngebot = (nachrichten: readonly string[]): Angebot | null => angebotIn(nachrichten)?.angebot ?? null;
 
 /** Steht in dieser Nachricht ein Angebot, auch ohne Fragezeichen? */
 export const bietetAn = (text: string): boolean => letztesAngebot([text]) !== null;
@@ -201,13 +205,13 @@ const ERLEDIGT =
  * Fragt die Antwort nur zurueck, ist das in Ordnung: dann fehlt ihr eine Angabe.
  */
 export function angebotUnerledigt(p: {
-  faden: Pick<Gespraechsfaden, "angebot"> | null;
+  faden: Pick<Gespraechsfaden, "angebot" | "angebotUeberholt"> | null;
   athletenText: string;
   antwortText: string;
   gelaufeneWerkzeuge: readonly string[];
 }): Angebot | null {
   const a = p.faden?.angebot;
-  if (!a || !a.tun || !nimmtAn(p.athletenText, a)) return null;
+  if (!a || !a.tun || p.faden?.angebotUeberholt || !nimmtAn(p.athletenText, a)) return null;
   // Der Plan-Weg legt eine geaenderte Einheit selbst auf die Uhr.
   const genuegt = a.werkzeug ? [a.werkzeug, "edit_planned_workouts", "update_training_plan"] : null;
   if (p.gelaufeneWerkzeuge.some((w) => (genuegt ? genuegt.includes(w) : !/^(?:get_|consult_)/.test(w)))) return null;
@@ -339,10 +343,14 @@ export function gespraechsFaden(zeilen: readonly FadenZeile[], jetzt: Date, stan
   // Traegt die juengste nur die Skala, steht das, worauf er antwortet, eine davor (R-140: zwei Themen, zwei Nachrichten).
   const stelle = bis - 2 >= anfang && istNurSkala(bisher[bis - 1].content) ? bis - 2 : bis - 1;
   const letzte = bisher[stelle];
+  // Uhr und Erinnerung haengen nicht am Plan von gestern: ein solches Angebot gilt weiter.
+  const offen = angebotIn(offene.map((z) => z.content));
+  const ueberholt = offen != null && offen.angebot.tun && !offen.angebot.werkzeug && offene.slice(offen.stelle + 1).some((z) => z.content.includes(PLAN_GEAENDERT));
   return {
     letzte: { text: ohneCodeMarker(letzte.content).trim(), am: zeit(letzte.createdAt), art: artDer(bisher, stelle) },
     frage,
-    angebot: letztesAngebot(offene.map((z) => z.content)),
+    angebot: offen?.angebot ?? null,
+    ...(ueberholt ? { angebotUeberholt: true as const } : {}),
     mehrdeutig: fragtNachZweiZahlen(offene.map((z) => z.content), stand),
     gefragt,
   };
@@ -383,6 +391,10 @@ const ANGEBOT_TEXT: Record<Angebot["bindung"], (a: Angebot) => string> = {
   wahl: (a) => `Du hast ihm eine Wahl gelassen: «${a.satz}» Ist seine Wahl eindeutig, fuehr sie JETZT aus, sonst frag mit einem Satz nach.`,
 };
 
+const UEBERHOLT_TEXT = (a: Angebot): string =>
+  `Angebot von dir, bevor sich sein Plan geaendert hat: «${a.satz}» Betrifft es den Plan, fuehr es auch bei einem Ja nicht einfach aus: pruef es am Plan, wie er jetzt steht, und sag ihm, was davon noch passt. ` +
+  "Betrifft es etwas anderes, fuehr es bei einem Ja aus.";
+
 export const FADEN_ANWEISUNG =
   "Seine Nachricht unten folgt auf diesen Abschnitt. Ist sie kurz («ja», «nein», «ok», «warum?», «das meinte ich», ein Ausruf), bezieht sie sich darauf. " +
   "Ist der Bezug unklar, frag mit einem Satz nach, statt ein Thema aus dem uebrigen Kontext zu waehlen. Was schon beantwortet ist, fragst du nicht noch einmal.";
@@ -411,7 +423,7 @@ export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string |
       `ACHTUNG: Zwei Fragen von dir stehen offen (${f.mehrdeutig.join(" / ")}). Sagt er nicht dazu, was seine Zahl meint, trag nichts ein und frag mit einem Satz nach.`,
     );
   }
-  if (f.angebot) zeilen.push(ANGEBOT_TEXT[f.angebot.bindung](f.angebot));
+  if (f.angebot) zeilen.push(f.angebotUeberholt ? UEBERHOLT_TEXT(f.angebot) : ANGEBOT_TEXT[f.angebot.bindung](f.angebot));
   if (f.gefragt.length > 0) zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden schon gefragt:`, ...gefragtZeilen(f.gefragt, jetzt, tz));
   zeilen.push(...zusagenZeilen(zusagen));
   if (gesperrt.length > 0) zeilen.push("Haeng keine Frage an nach (ausser seine Nachricht unten handelt davon):", ...gesperrt.map((g) => `- ${g}`));

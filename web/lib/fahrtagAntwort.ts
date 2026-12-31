@@ -11,6 +11,7 @@
 
 import { addCoachMessage, getAthleteProfile, getCoachMessages, updateAthleteProfile } from "./repo";
 import { fragtNach } from "./engines/quickReply";
+import { imGespraech } from "./planProtokoll";
 import { ohneSprachMarker } from "./telegramDatei";
 import { FAHRTAG_FRAGE_TAGE_VORHER, fahrtagMarkerDatum } from "./fahrtagPlanB";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm } from "./verfuegbarkeit";
@@ -78,9 +79,11 @@ export async function beantworteFahrtagFrage(userId: string, eingang: string, je
   if (!moeglich || vorher?.moeglich === false) {
     try {
       const { deferPlanRegeneration, deferUmplanung } = await import("./plan");
-      // Eine Absage betrifft ihre Woche. Eine zurueckgenommene laesst keine Spur, an der die Umplanung sie faende.
-      if (moeglich) deferPlanRegeneration(userId, "Fahrtag doch möglich");
-      else deferUmplanung(userId, "Fahrtag abgesagt");
+      await imGespraech(async () => {
+        // Eine Absage betrifft ihre Woche. Eine zurueckgenommene laesst keine Spur, an der die Umplanung sie faende.
+        if (moeglich) deferPlanRegeneration(userId, "Fahrtag doch möglich");
+        else deferUmplanung(userId, "Fahrtag abgesagt");
+      });
     } catch (err) {
       console.error(`Fahrtag-Antwort ${userId}: Neuaufbau nicht angestossen — die Planpflege holt ihn nach:`, err);
     }

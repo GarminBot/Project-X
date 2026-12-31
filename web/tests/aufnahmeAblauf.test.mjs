@@ -292,7 +292,7 @@ test("wird ein neues Konto ohne bekannten Umfang neu geplant, sagt das Werkzeug,
 
   // Nennt er ihn im selben Zug, ist nichts offen. Danach auch nicht mehr.
   const genannt = await executeSettingsTool(neu, { ...wieOft(1), aufnahme: { umfangMinuten: { laufsport: 120, radsport: 150 } } });
-  assert.match(genannt, /neu erstellt/);
+  assert.match(genannt, /neu gemacht/);
   assert.doesNotMatch(genannt, FEHLT);
 
   // Steht er schon in den Aufzeichnungen, braucht es ihn nicht von ihm.
@@ -301,11 +301,11 @@ test("wird ein neues Konto ohne bekannten Umfang neu geplant, sagt das Werkzeug,
     [3, 5, 10, 12, 17, 19, 24, 26].map((tage) => ({ userId: gemessen, date: shiftIsoDate(HEUTE, -tage), type: "run", title: "Lauf", durationMin: 60, source: "garmin", externalId: `umfang-${gemessen}-${tage}` }))
   );
   const daten = await executeSettingsTool(gemessen, wieOft(2));
-  assert.match(daten, /neu erstellt/);
+  assert.match(daten, /neu gemacht/);
   assert.doesNotMatch(daten, FEHLT);
 
   // Ein Bestandskonto hat keine Aufnahme: der Umfang kommt dort aus dem Verlauf.
   const bestand = await executeSettingsTool(await konto(felder), wieOft(2));
-  assert.match(bestand, /neu erstellt/);
+  assert.match(bestand, /neu gemacht/);
   assert.doesNotMatch(bestand, FEHLT);
 });

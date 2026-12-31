@@ -18,7 +18,7 @@ import { minutenDerSportart, sportGrenzeFuer, sportHerkunft, sportMinutenDerWoch
 import { zaehltZumUmfang } from "./pistentag";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { shiftIsoDate, wochenMontag } from "./time";
-import { bezugsMontag, entlastungBis, grenzeFuer, grundlageDerGrenze, imAufbau, schnittFuer, UMFANG_SPIEL_MIN, wochenMinuten, type Grundlage, type UmfangKontext, type WochenGrenze } from "./wochenumfang";
+import { bezugsMontag, entlastungBezug, entlastungBis, grenzeFuer, grundlageDerGrenze, imAufbau, UMFANG_SPIEL_MIN, wochenMinuten, type GrundDerGrenze, type Grundlage, type UmfangKontext, type WochenGrenze } from "./wochenumfang";
 
 export type SportStand = { familie: SportFamilie; wort: string; minuten: number; grenze: number; grundlage: string };
 
@@ -43,10 +43,11 @@ export type WochenStand = {
 };
 
 /** Warum eine Woche weniger traegt als sonst: der Coach nennt es, wenn er gefragt wird. */
-function warumWeniger(g: WochenGrenze): string | null {
+function warumWeniger(g: Pick<WochenGrenze, "grund" | "ohneVorgabe" | "ohneSteigerung">): string | null {
   if (g.grund === "krankheit") return "Aufbau nach der Krankheit";
   if (g.grund === "schrittweise") return "schrittweise zurück, nach mehreren Wochen mit wenig Training";
   if (g.grund === "wiedereinstieg") return "Wiedereinstieg nach der Pause";
+  if (g.grund === "verletzung") return "Weg zurück nach der Verletzung";
   if (g.grund === "ziel") return "keine Steigerung über sein Wochenziel hinaus";
   if (g.grund === "bestaetigt") return `so viel hat er nach der Rückfrage bestätigt, gerechnet wären es höchstens ${g.ohneVorgabe} Min; von sich aus kürzt diese Woche niemand`;
   return g.grund === "rampe" && g.ohneSteigerung ? "noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag" : null;
@@ -65,17 +66,22 @@ function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze
     const vorgabe = k.vorgabeMin?.(montag);
     if (vorgabe != null) return { grenze: vorgabe > 0 ? vorgabe : null, vorgegeben: vorgabe > 0 };
     if (k.entlastungAm?.(montag) === true || k.benanntEntlastung === montag) {
-      const schnitt = schnittFuer(montag, k).minuten;
-      if (!schnitt) return { grenze: null, vorgegeben: false };
-      return { grenze: entlastungBis(montag, schnitt, k), vorgegeben: false, warum: "Entlastungswoche", ...mitGrundlage("entlastung", montag, k) };
+      const bezug = entlastungBezug(montag, k);
+      if (!bezug) return { grenze: null, vorgegeben: false };
+      const gerechnet = entlastungBis(montag, bezug.minuten, { ...k, bestaetigt: undefined });
+      const grenze = entlastungBis(montag, bezug.minuten, k);
+      if (grenze > gerechnet) return ausGrund({ grenze, grund: "bestaetigt", ohneVorgabe: gerechnet, gerechnetAus: "entlastung" }, montag, k);
+      return { grenze, vorgegeben: false, warum: "Entlastungswoche", ...mitGrundlage({ grund: "entlastung" }, montag, k) };
     }
   }
   const g = grenzeFuer(montag, k);
-  if (!g) return { grenze: null, vorgegeben: false };
+  return g ? ausGrund(g, montag, k) : { grenze: null, vorgegeben: false };
+}
 
+function ausGrund(g: Pick<WochenGrenze, "grenze" | "grund" | "ohneSteigerung"> & GrundDerGrenze, montag: string, k: UmfangKontext): Pick<WochenStand, "grenze" | "vorgegeben" | "gerechnet" | "warum" | "grundlage"> {
   const warum = warumWeniger(g);
   const gerechnet = g.grund === "bestaetigt" && g.ohneVorgabe != null ? { gerechnet: g.ohneVorgabe } : {};
-  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...gerechnet, ...(warum ? { warum } : {}), ...mitGrundlage(g.grund, montag, k) };
+  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...gerechnet, ...(warum ? { warum } : {}), ...mitGrundlage(g, montag, k) };
 }
 
 /** Die Woche ab `montag`, oder null, wenn sie noch nicht ausgeplant ist: dann steht ihre Summe nicht fest. */
@@ -147,7 +153,7 @@ export function grundlageText(staende: readonly (OffeneWoche & { sportarten?: re
 export const grundlageZahlen = (k: UmfangKontext): number[] =>
   [k.schnitt, ...(k.jeSportart?.sportarten ?? []).map((s) => s.schnittVor(bezugsMontag(k.heute)))]
     .flatMap((s) => [s.minuten ?? 0, ...s.wochen.map((w) => w.minuten)])
-    .concat(k.wiedereinstieg?.vorher ?? 0)
+    .concat(k.wiedereinstieg?.vorher ?? 0, k.nachVerletzung?.vorher ?? 0, (k.jeSportart?.sportarten ?? []).map((s) => s.nachVerletzung?.vorher ?? 0))
     .filter((n) => n > 0);
 
 /**

@@ -9339,7 +9339,7 @@ export const PLAN_SPERRE_GILT_MS = CLAIM_TIMEOUT_MS;
  */
 export async function ladeAnstossLage(
   userId: string,
-): Promise<{ sperreSeit: Date | null; anker: Date | null; umgeplantAm: Date | null; einstellungenAm: Date | null; fehlerAm: Date | null } | null> {
+): Promise<{ sperreSeit: Date | null; anker: Date | null; umgeplantAm: Date | null; einstellungenAm: Date | null; fehlerAm: Date | null; versuchAm: Date | null } | null> {
   const [z] = await db
     .select({
       sperreSeit: athleteProfiles.planRegenClaimedAt,
@@ -9360,5 +9360,6 @@ export async function ladeAnstossLage(
     einstellungenAm: z.einstellungenAm ?? null,
     // recordRegenerationOutcome schreibt bei einem Fehler den Versuch mit; vermerkePlanAnstoss loescht den Fehler.
     fehlerAm: z.fehler ? (z.versuchAm ?? null) : null,
+    versuchAm: z.versuchAm ?? null,
   };
 }

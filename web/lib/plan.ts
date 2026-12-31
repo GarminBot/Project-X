@@ -61,9 +61,9 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
-import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
+import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, NEUAUFBAU_LAEUFT_MS, laeuftNeuaufbau, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
-import { ladeBestaetigteWochen, mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
+import { ladeBestaetigteWochen, laufendesGespraech, mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, folgetageBefunde, kraftKontextAus, makroBefundeFuer, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
@@ -95,7 +95,8 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { ladeKrankheitsLage, ladeKrankheitsVorgeschichte } from "./krankheitLaden";
-import { GRUNDLAGE_GEAENDERT, neuaufbauVorgang } from "./planAusloeser";
+import { GRUNDLAGE_GEAENDERT, gespraechsGrund, mitAusloeser, neuaufbauVorgang } from "./planAusloeser";
+
 import { imTrainingsstopp, krankheitsAuftrag, krankheitsFenster, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { setzeKrankheitDurch } from "./krankheitAblauf";
 import { heuteGemachtAus } from "./heuteGemacht";
@@ -3132,6 +3133,18 @@ export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: b
  * laufenden Neuaufbau und plant danach genau einmal mit dem neusten Stand.
  */
 const offeneAnstoesse = new Map<string, OffenerAnstoss>();
+/**
+ * Wird sein Plan gerade neu gemacht, oder gleich? Dann stimmt der Plan, den der Coach vor sich hat, in ein paar
+ * Minuten nicht mehr. Im selben Zug ist der Anstoss noch nicht abgeschickt, danach steht er in der Datenbank.
+ */
+export async function neuaufbauLaeuft(userId: string): Promise<boolean> {
+  // Befristet: lief das after() eines Anstosses nie, bliebe er sonst fuer immer offen.
+  const offen = offeneAnstoesse.get(userId);
+  if (offen && Date.now() - offen.angestossenUm < NEUAUFBAU_LAEUFT_MS) return true;
+  const lage = await ladeAnstossLage(userId).catch(() => null);
+  return lage != null && laeuftNeuaufbau(lage, Date.now(), PLAN_SPERRE_GILT_MS);
+}
+
 /** Fremde Anstoesse (Trainingspartner) dieses Prozesses — nur fuer ihren Mindestabstand. */
 const fremdeAnstoesse = new Map<string, number>();
 /** Anstoss aus einem fremden Konto (Trainingspartner): hoechstens so oft. */
@@ -3157,6 +3170,10 @@ export function deferPlanRegeneration(
   // Der Zeitpunkt NACH dem Schreiben des Ausloesers — jeder Aufrufer ruft hier erst,
   // wenn seine Aenderung in der Datenbank steht. Ein Neuaufbau, der danach liest, sieht sie.
   const angestossenUm = Date.now();
+  // Kam er aus einer Antwort des Coachs, erfaehrt er danach, was sich geaendert hat (lib/planMeldungPflege.ts meldeNachGespraech).
+  const gespraech = laufendesGespraech();
+  const grund = gespraech ? (gespraech.grund ?? gespraechsGrund(source)) : null;
+  if (gespraech) gespraech.angestossen = true;
 
   if (mindestabstandMs > 0) {
     const zuletzt = fremdeAnstoesse.get(userId);
@@ -3168,10 +3185,10 @@ export function deferPlanRegeneration(
   } else {
     const offen = offeneAnstoesse.get(userId);
     if (offen) {
-      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, klein, angestossenUm }));
+      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, klein, angestossenUm, grund }));
       console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
     } else {
-      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, klein, angestossenUm });
+      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, klein, angestossenUm, ...(grund ? { gruende: [grund] } : {}) });
     }
   }
   // JEDER Anstoss registriert sein after(), auch der mitfahrende: das erste, das laeuft, schickt
@@ -3274,6 +3291,7 @@ export function deferPlanRegeneration(
       direktErzwingen: anstoss.direktErzwingen,
       angestossenUm: anstoss.angestossenUm,
       ...(darfKlein ? { klein: true } : {}),
+      ...(anstoss.gruende ? { gespraech: anstoss.gruende.join(" ") } : {}),
     });
   });
 }
@@ -3298,7 +3316,7 @@ export function deferUmplanung(userId: string, source: string, forcePush = false
  */
 export async function planeNachAnstoss(
   userId: string,
-  a: { source: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number; budgetEndetUm: number; klein?: boolean },
+  a: { source: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number; budgetEndetUm: number; klein?: boolean; gespraech?: string },
 ): Promise<PlanRegenerationResult & { nachlauf?: "erledigt" | "verpasst" | "aufgegeben" }> {
   // Fuer den Neuaufbau selbst bleibt genug Zeit: hoechstens ANSTOSS_WARTEN_MAX_MS warten,
   // und nie so lange, dass dem Modellaufruf weniger als die Haelfte des Budgets bliebe.
@@ -3339,7 +3357,7 @@ export async function planeNachAnstoss(
     }
     // Selbst planen: der Versuch gilt ab jetzt (/plan zeigt "laeuft gerade").
     await vermerkePlanAnstoss(userId).catch(() => undefined);
-    const r = await regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen, "neuaufbau", a.klein);
+    const r = await mitAusloeser(a.gespraech, () => regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen, "neuaufbau", a.klein));
     // Zwischen dem Blick und der Sperre kam ein anderer: dann auf ihn warten. Einen Takt Pause,
     // denn ein Lauf im selben Prozess setzt seine Sperre in der Datenbank erst gleich.
     if ("laeuftBereits" in r && r.laeuftBereits) {
@@ -3423,6 +3441,8 @@ function dispatchInternal(
     angestossenUm?: number;
     /** Die Umplanung der Woche reicht (deferUmplanung). */
     klein?: boolean;
+    /** Kam der Anstoss aus dem Gespraech: warum neu geplant wird, in einem Satz fuer ihn. */
+    gespraech?: string;
   },
   timeoutMs = 10_000,
 ): Promise<void> {
