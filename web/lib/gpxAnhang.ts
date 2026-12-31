@@ -15,6 +15,7 @@
 // erst zuletzt der naechste — und dann wird es ausdruecklich gesagt.
 
 import { baueStreckenprofil, parseGpxPunkte } from "./gpx";
+import { imGespraech } from "./planProtokoll";
 import { getRaces, setRaceCourse } from "./repo";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 import { getAthleteProfile } from "./repo";
@@ -84,7 +85,7 @@ export async function verarbeiteGpxAnhang(
   // hier geladen: diese Datei haengt an telegram.ts, und der Ablauf der
   // Streckensuche zieht die Suche samt Modellaufruf nach.
   const { planeNachStreckeNeu } = await import("./streckenSucheAblauf");
-  const neuGeplant = await planeNachStreckeNeu(userId, ziel.id);
+  const neuGeplant = await imGespraech(() => planeNachStreckeNeu(userId, ziel.id));
 
   const hinweis =
     genannt.length === 1 || kuenftig.length === 1

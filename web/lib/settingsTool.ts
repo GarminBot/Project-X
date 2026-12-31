@@ -39,6 +39,8 @@ import { sperrHinweis } from "./engines/geraetFehlt";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, deferUmplanung, verwerfeVeralteteSaat } from "./plan";
+import { laufendesGespraech } from "./planProtokoll";
+import { regelGrund } from "./planAusloeser";
 import { antwortAufZiel } from "./ziellage";
 import { zielzusatz } from "./ziellageLaden";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
@@ -1178,6 +1180,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   let anweisungsHinweis = "";
   // Feste Regeln: nach dem Speichern raeumt der Code den Plan selbst auf (unten).
   let regelnGeaendert = false;
+  let neueRegelTexte: string[] = [];
   let vorgabenHinweis = "";
   let fensterHinweis = "";
   /** Die eben gespeicherten Wochen, die sein Trainer oder er selbst vorgibt (lib/planVorgabe.ts). */
@@ -1512,6 +1515,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       ]) && makroGleich;
     const gleich = uebrigesGleich && regelnGleich;
     regelnGeaendert = !regelnGleich && (neu?.festeRegeln?.length ?? 0) > 0;
+    if (regelnGeaendert) neueRegelTexte = regelnNeu.map(regelText);
     if (!gleich) {
       if (uebrigesGleich && neu && profil.trainingSkeleton) neu = { ...neu, gesetztAm: profil.trainingSkeleton.gesetztAm };
       patch.trainingSkeleton = neu;
@@ -1908,6 +1912,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
   if (needsReplan) {
+    // Aendert sich danach etwas, liest er in der Nachricht dazu die neue Regel als Grund.
+    const gespraech = laufendesGespraech();
+    if (gespraech) gespraech.grund = neueRegelTexte.length > 0 ? regelGrund(neueRegelTexte) : null;
     deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst (Einstellungen)", true);
   } else if (fahrtagAbgesagt) {
     deferUmplanung(userId, "Fahrtag abgesagt (im Gespräch)", true);
@@ -1920,9 +1927,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   return (
     `Einstellungen aktualisiert: ${changed.join(", ")}.${
       needsReplan
-        ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter «Plan» vorbei."
+        ? " Der Plan wird jetzt passend dazu neu gemacht."
         : fahrtagAbgesagt
-          ? " Die Woche mit dem Fahrtag wird im Hintergrund umgeplant — schau in ein bis zwei Minuten unter «Plan» vorbei."
+          ? " Die Woche mit dem Fahrtag wird jetzt neu geplant."
           : ""
     }` +
     (ablehnungText ? ` ${ablehnungText}` : "") +

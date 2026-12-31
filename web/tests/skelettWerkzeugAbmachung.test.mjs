@@ -154,7 +154,7 @@ test("ein spaeterer Beginn, der sich aendert, nimmt seine alten Ausfaelle mit �
   // Dieselbe Angabe noch einmal: nichts aendert sich, also kein Neuaufbau
   // (vorher erzwang jede Wiederholung einen Schreibvorgang samt neuem gesetztAm).
   const wieder = await executeSettingsTool(id, { reasoning: "Matchli erst in drei Wochen", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli", ab: spaet }] });
-  assert.doesNotMatch(wieder, /im Hintergrund neu erstellt/);
+  assert.doesNotMatch(wieder, /neu gemacht/);
 
   // "Doch schon ab nächster Woche": die zweite Woche ist wieder frei.
   await executeSettingsTool(id, { reasoning: "Matchli doch eine Woche früher", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli", ab: shiftIsoDate(erster, 7) }] });

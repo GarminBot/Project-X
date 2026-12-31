@@ -100,6 +100,29 @@ test("Nur ein klares Ja nimmt an, und «Bitte …» mit einer neuen Bitte nicht"
   assert.equal(nimmtAn("ja", { bindung: "wahl" }), false);
 });
 
+test("Kam nach dem Angebot die Nachricht, dass sich der Plan geändert hat, führt ein Ja es nicht blind aus", () => {
+  const geaendert = "**Dein Plan hat sich geändert.** Nach unserem Gespräch habe ich deinen Plan angepasst.\n\n- Sa 26.12.: «Lockerer Lauf» (50 Min) statt «Rad» (120 Min)";
+  const angebot = "Soll ich dir am Samstag eine Stunde Rudern eintragen?";
+  const alt = zug([er("Mein Rad ist weg", 0), coach(angebot, 1), coach(geaendert, 7)], "Ja");
+  assert.equal(alt.faden.angebot.satz, angebot);
+  assert.equal(alt.faden.angebotUeberholt, true);
+  assert.match(alt.text, /bevor sich sein Plan geaendert hat: «Soll ich dir am Samstag eine Stunde Rudern eintragen\?»[^\n]*pruef es am Plan, wie er jetzt steht/);
+  assert.doesNotMatch(alt.text, /JETZT aus/);
+  assert.equal(angebotUnerledigt({ faden: alt.faden, athletenText: "Ja", antwortText: "Am Samstag steht jetzt ein lockerer Lauf.", gelaufeneWerkzeuge: [] }), null, "wer prueft und erklaert, wird nicht nachgefasst");
+  assert.equal(alt.sofort, null, "ein Ja geht weiterhin an den Coach");
+  // Ohne diese Nachricht, oder wenn das Angebot erst danach kam, gilt es wie immer.
+  for (const verlauf of [[coach(angebot, 0)], [coach(angebot, 0), coach("Trink heute genug.", 5)], [coach(geaendert, 0), coach(angebot, 5)]]) {
+    const { faden, text } = zug(verlauf, "Ja");
+    assert.equal(faden.angebotUeberholt, undefined);
+    assert.match(text, /JETZT aus/);
+    assert.equal(angebotUnerledigt({ faden, athletenText: "Ja", antwortText: "Mach ich.", gelaufeneWerkzeuge: [] })?.satz, angebot);
+  }
+  // Was nicht am Plan haengt, bleibt stehen.
+  const uhr = zug([coach("Soll ich die Einheit auf die Uhr senden?", 0), coach(geaendert, 6)], "Ja");
+  assert.equal(uhr.faden.angebotUeberholt, undefined);
+  assert.match(uhr.text, /fuehr es JETZT aus \(push_workout_to_watch\)/);
+});
+
 test("Erklären und nachsehen braucht kein Werkzeug, das etwas schreibt", () => {
   for (const satz of ["Soll ich dir das genauer erklären?", "Soll ich nachschauen, was gestern war?", "Wenn du willst, rechne ich es dir vor."]) {
     const a = alsAngebot(satz);

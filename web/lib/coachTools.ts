@@ -15,7 +15,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { leseVerbrauch } from "./pricing";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
 import { neuaufbauZuViel } from "./umfangPruefung";
-import { imGespraech } from "./planProtokoll";
+import { imGespraech, laufendesGespraech } from "./planProtokoll";
+import { neuaufbauHinweis } from "./neuaufbauText";
+import { torOffen } from "./aufnahme";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
 import { nurProbe } from "./werkzeugListe";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
@@ -427,7 +429,18 @@ export async function dispatchCoachTool(
   anhang = false,
 ): Promise<string> {
   // Was ein Werkzeug am Plan aendert, sagt der Coach in dieser Antwort selbst (lib/planProtokoll.ts).
-  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText, anhang));
+  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText, anhang).then((text) => mitNeuaufbauHinweis(userId, text)));
+}
+
+/**
+ * Hat dieser Aufruf einen Neuaufbau angestossen? Dann steht hier, einmal fuer alle Werkzeuge, was der Coach dazu
+ * sagt (lib/neuaufbauText.ts). Das Profil frisch gelesen: der Aufruf kann das Kennenlernen abgeschlossen haben.
+ */
+async function mitNeuaufbauHinweis(userId: string, text: string): Promise<string> {
+  if (!laufendesGespraech()?.angestossen) return text;
+  const p = await getAthleteProfile(userId).catch(() => null);
+  const lage = p && (!p.coachIntroCompleted || !torOffen(p)) ? "kennenlernen" : p && p.planLastRegeneratedAt == null ? "erster" : "laufend";
+  return `${text}\n${neuaufbauHinweis(lage)}`;
 }
 
 /**

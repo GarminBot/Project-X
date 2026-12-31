@@ -31,7 +31,8 @@ import type { MakroAbweichung, SkelettEintrag, TrainingSkeleton, WatchSport, Wat
 import { mergeSkelett, mitAusfall, pruefeVereinbarungen, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
-import { dispatchWatchSync } from "./plan";
+import { dispatchWatchSync, neuaufbauLaeuft } from "./plan";
+import { PROBE_WARTET } from "./neuaufbauText";
 import { coachRuhtFuer } from "./probezeit";
 import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
@@ -247,7 +248,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const operations = listeAusEingabe<Operation>(input.operations);
   // Unlesbar ist nicht leer: wer etwas aendern wollte, muss erfahren, dass nichts ankam.
   const unlesbar = operations.length === 0 && input.operations != null && !leereListe(input.operations);
-  if (nurProbe(input) && !unlesbar) return fuehreAus(userId, operations, athletenText, true);
+  // Solange der Plan neu gemacht wird, gibt es keinen Stand, gegen den ein Vorschlag rechnen koennte.
+  // Was der Athlet selbst will, laeuft unten weiter: das laesst der Neuaufbau stehen.
+  if (nurProbe(input) && !unlesbar) return (await neuaufbauLaeuft(userId)) ? PROBE_WARTET : fuehreAus(userId, operations, athletenText, true);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
   // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
   // sind seine Worte, nicht eine Zusammenfassung des Modells.

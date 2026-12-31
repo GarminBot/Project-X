@@ -20,6 +20,7 @@ import { erzeugeEinladung, gibEinladungZurueck, loeseEinladungEin, merkeEinloese
 import { ladePlanSicht, PLAN_TAGE, type PlanSichtTag } from "./plan";
 import { loadOverloadVerdict } from "./overload";
 import { skelettFuerTag } from "./skeleton";
+import { NEUAUFBAU_LAEUFT_MS } from "./planAnstoss";
 import { zuletztGeplantAm } from "./planFenster";
 import { shiftIsoDate, todayIsoIn, weekdayShortZurich, zurichDayKey } from "./time";
 import { vorname } from "./vorname";
@@ -454,8 +455,6 @@ export type TerminMitCheck = {
  */
 export type PlanStand = "im-plan" | "hinter-plan" | "laeuft" | "gescheitert" | "wartet" | "fehlt";
 
-/** So lange darf ein Neuaufbau laufen, bevor "laeuft" nicht mehr stimmt (gemessen bis 6 Min). */
-const NEUAUFBAU_HOECHSTENS_MS = 10 * 60_000;
 
 export function planStand(
   c: Pick<TerminMitCheck, "check" | "eigeneEinheit"> & { termin: Pick<GemeinsamerTermin, "geaendertAm" | "datum"> },
@@ -477,9 +476,9 @@ export function planStand(
   // Ergebnis nur so lange "laeuft", wie ein Neuaufbau dauern darf.
   if (versuch > geaendert) {
     if (profil.planLastRegenerationError) return "gescheitert";
-    return jetzt.getTime() - versuch < NEUAUFBAU_HOECHSTENS_MS ? "laeuft" : "gescheitert";
+    return jetzt.getTime() - versuch < NEUAUFBAU_LAEUFT_MS ? "laeuft" : "gescheitert";
   }
-  return jetzt.getTime() - geaendert < NEUAUFBAU_HOECHSTENS_MS ? "laeuft" : "wartet";
+  return jetzt.getTime() - geaendert < NEUAUFBAU_LAEUFT_MS ? "laeuft" : "wartet";
 }
 
 /** Kurz fuer die Freundeskarte, lang fuer die Liste der Verabredungen. */

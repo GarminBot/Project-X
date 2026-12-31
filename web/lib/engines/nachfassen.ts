@@ -53,7 +53,8 @@ import type { TrainingSkeleton } from "@/db/schema";
 import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
-import { mehrereZustandsfragenHinweis } from "./fragen";
+import { klar, mehrereZustandsfragenHinweis } from "./fragen";
+import { NACHRICHT_KOMMT } from "../neuaufbauText";
 import { frageLuecke, type RadFrage } from "../radFrage";
 import { geraetFehlt, geraetLuecke, type GeraetStand } from "./geraetFehlt";
 import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
@@ -80,6 +81,7 @@ import {
   type SpeicherWiderspruch,
   wochenregelGesetzt,
   zugesagteWochenzahl,
+  type Ankuendigung,
   type WerkzeugErgebnis,
 } from "./speicherBehauptung";
 
@@ -271,7 +273,12 @@ export type SpeicherZug = {
   jetzt?: Date;
   /** Der Coach hat gefragt, ob wieder ein Rad da ist (lib/radFrage.ts letzteRadFrage). */
   radFrage?: RadFrage | null;
+  /** Als er schrieb, wurde sein Plan gerade neu gemacht (lib/plan.ts neuaufbauLaeuft). */
+  planWirdNeu?: boolean;
 };
+
+/** «Ich schreibe dir, was sich im Plan aendert», ohne Uhrzeit: das meint die Nachricht nach dem Neuaufbau. */
+const giltDemPlan = (a: Ankuendigung): boolean => a.minuten == null && /\bplan|\baender|\bgeaendert|\bumgeplant/.test(klar(a.satz));
 
 /**
  * Gibt die Antwort etwas als gespeichert aus, das nicht gespeichert ist?
@@ -311,7 +318,9 @@ export async function pruefeSpeicherBehauptung(
       const ankuendigungen = angekuendigteNachrichten(antwortText, jetzt, profil.zone);
       if (ankuendigungen.length > 0) {
         const offen = await stand.offeneNachrichten().catch(() => null);
-        const ungedeckt = offen ? ankuendigungen.find((a) => !nachrichtGedeckt(a, offen, profil.morgengruss, jetzt, profil.zone)) : undefined;
+        // Hat dieser Zug oder der davor einen Neuaufbau angestossen, kommt die Nachricht dazu von selbst (lib/neuaufbauText.ts).
+        const zumPlan = zug.planWirdNeu || zug.werkzeuge.some((x) => x.text?.includes(NACHRICHT_KOMMT));
+        const ungedeckt = offen ? ankuendigungen.find((a) => !(zumPlan && giltDemPlan(a)) && !nachrichtGedeckt(a, offen, profil.morgengruss, jetzt, profil.zone)) : undefined;
         if (offen && ungedeckt) {
           w.nachricht = {
             satz: ungedeckt.satz,

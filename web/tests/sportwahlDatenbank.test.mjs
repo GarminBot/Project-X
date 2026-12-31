@@ -274,7 +274,8 @@ test("der Nachlauf liest Sperre, Anker und Einstellungen — und der Vermerk ver
     await vermerkePlanAnstoss(id);
     await vermerkePlanAnstoss(id);
     let l = await ladeAnstossLage(id);
-    assert.deepEqual(l, { sperreSeit: null, anker: null, umgeplantAm: null, einstellungenAm: null, fehlerAm: null });
+    assert.ok(l.versuchAm instanceof Date && Date.now() - l.versuchAm.getTime() < 10_000, "der Vermerk ist der Versuch");
+    assert.deepEqual({ ...l, versuchAm: null }, { sperreSeit: null, anker: null, umgeplantAm: null, einstellungenAm: null, fehlerAm: null, versuchAm: null });
     assert.equal(await beanspruchePlanNeuplanung(id), true);
     l = await ladeAnstossLage(id);
     assert.ok(l.sperreSeit instanceof Date && Date.now() - l.sperreSeit.getTime() < 10_000);

@@ -21,6 +21,7 @@ import { revalidatePath } from "next/cache";
 import type { WettkampfEckdaten } from "@/db/schema";
 import { internerAuthHeader } from "./internalAuth";
 import { beansprucheStreckensuche, getAthleteProfile, getRaces, setRaceCourse, setRaceEckdaten } from "./repo";
+import { imGespraech } from "./planProtokoll";
 import { imAnforderungsfenster } from "./streckenAnforderung";
 import { streckensucheAngebracht, sucheStrecke, type SuchAbhaengigkeiten, type SuchErgebnis, type SuchRennen } from "./streckenSuche";
 import { nachholenErlaubt } from "./streckenSucheFristen";
@@ -153,7 +154,9 @@ export async function sucheUndSpeichere(
   // verlangt — im Fenster plant der Coach darauf neu.
   const neuGeplant =
     dateiNeu || eckdatenGeaendert(bisher, eckdaten)
-      ? await planeNachStreckeNeu(userId, raceId, { grund: dateiNeu ? "Streckenprofil hinterlegt" : "Eckdaten der Strecke hinterlegt", anstoss: d.anstoss })
+      ? await imGespraech(() =>
+          planeNachStreckeNeu(userId, raceId, { grund: dateiNeu ? "Streckenprofil hinterlegt" : "Eckdaten der Strecke hinterlegt", anstoss: d.anstoss }),
+        )
       : false;
 
   const text = streckenText(rennen.name, e) + (neuGeplant ? " Den Trainingsplan richte ich im Hintergrund darauf aus." : "");

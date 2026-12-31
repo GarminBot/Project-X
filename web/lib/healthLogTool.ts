@@ -696,7 +696,7 @@ async function krankheitsFolge(
     if (e.vorher && freigegeben(e.vorher, lage)) {
       const { deferPlanRegeneration } = await import("./plan");
       deferPlanRegeneration(userId, "Krankheit: freigegeben");
-      saetze.push("Der Plan wird jetzt mit dem Wiedereinstieg neu aufgebaut; das dauert ein paar Minuten.");
+      saetze.push("Der Plan wird jetzt mit dem Wiedereinstieg neu aufgebaut.");
     }
   } catch (err) {
     // Die Planpflege holt beides nach (setzeKrankheitDurch, planRefreshNeed).

@@ -188,13 +188,13 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     teile.push(`Abklärung bestätigt: «${b.ort}» (${b.id}) — ${b.abgeklaertText}. Die Intensität wartet nicht mehr auf eine Fachperson.`);
     if (danach.length > 0) teile.push(`Weiter gilt:\n${danach.join("\n")}`);
     teile.push(
-      "Hat die Fachperson etwas verboten oder empfohlen, geht das vor: halte es fest. Der Plan wird im Hintergrund angepasst und steht in ein paar Minuten unter «Plan» — nenn keine Einheiten, die es noch nicht gibt.",
+      "Hat die Fachperson etwas verboten oder empfohlen, geht das vor: halte es fest.",
     );
   } else if (ergebnis.abgeschlossen) {
     teile.push(`Beschwerde abgeschlossen: «${b.ort}» (${b.id})${b.endeGrund ? ` — ${b.endeGrund}` : ""}.`);
     if (danach.length > 0) teile.push(`Das gilt noch weiter, sag es ihm einmal klar, mit dem Datum oder der Bedingung, die es beendet:\n${danach.join("\n")}`);
     else if (b.testAb) teile.push(`Intensität ist in den betroffenen Sportarten wieder planbar; ein Test frühestens ab ${b.testAb} (${TEST_NACH_ABSCHLUSS_TAGE} Tage mit Intensität zuerst).`);
-    teile.push("Der Plan wird im Hintergrund neu aufgebaut. Sag ihm, dass die Beschwerde abgeschlossen ist und der neue Plan in ein paar Minuten unter «Plan» steht — nenn keine Einheiten, die es noch nicht gibt.");
+    teile.push("Sag ihm, dass die Beschwerde abgeschlossen ist.");
   } else {
     const sport = b.art === "warnzeichen" ? "alle Sportarten" : b.sportarten.join(", ") || "noch keine Sportart";
     teile.push(`Beschwerde gespeichert: «${b.ort}» (${b.id}), ${STUFE_TEXT[b.stufe]} für ${sport}${ergebnis.vorher && ergebnis.vorher.stufe !== b.stufe ? ` (vorher ${STUFE_TEXT[ergebnis.vorher.stufe]})` : ""}.`);
@@ -242,8 +242,8 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     if (ergebnis.sperreGeaendert) {
       teile.push(
         ersetzt.length > 0
-          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund angepasst — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
-          : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund angepasst.",
+          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Diese Einheiten gelten, bis der neue Plan steht: nenn sie ihm.`
+          : "Im Plan war nichts zu ersetzen.",
       );
       // Der heutige Tag: was er schon gemacht hat, ist kein Auftrag mehr — und eine
       // Ersatzeinheit fuer heute ist keiner, wenn es heute beim Training passiert ist.

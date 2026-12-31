@@ -34,6 +34,8 @@
 // Rein, ohne Import: die Entscheidung je Blick auf die Datenbank. Die Schleife mit Datenbank,
 // Warten und Neuaufbau steht in lib/plan.ts (planeNachAnstoss).
 
+/** So lange gilt ein vermerkter Versuch ohne Ergebnis als laufend. Der laengste gemessene brauchte fuenfeinhalb Minuten. */
+export const NEUAUFBAU_LAEUFT_MS = 10 * 60_000;
 /** So lange muessen die Einstellungen still sein, bevor ein Anstoss plant. */
 export const ANSTOSS_RUHE_MS = 20_000;
 /** So oft schaut ein wartender Anstoss nach. */
@@ -62,7 +64,21 @@ export type AnstossLage = {
    * letzte Neuaufbau gescheitert ist. null ohne Fehler. Fehlt der Wert, gilt null.
    */
   fehlerAm?: Date | null;
+  /** plan_last_attempt_at: der letzte vermerkte Versuch, auch einer, der noch laeuft. */
+  versuchAm?: Date | null;
 };
+
+/**
+ * Wird der Plan gerade neu gemacht, oder gleich? Dann haelt ein Lauf die Sperre, oder ein Versuch ist juenger als
+ * der letzte fertige Stand und hat noch kein Ergebnis.
+ */
+export function laeuftNeuaufbau(lage: AnstossLage, jetzt: number, sperreGiltMs: number): boolean {
+  const seit = lage.sperreSeit?.getTime();
+  if (seit != null && jetzt - seit < sperreGiltMs) return true;
+  const versuch = lage.versuchAm?.getTime();
+  if (versuch == null || lage.fehlerAm != null || jetzt - versuch >= NEUAUFBAU_LAEUFT_MS) return false;
+  return versuch > Math.max(lage.anker?.getTime() ?? 0, lage.umgeplantAm?.getTime() ?? 0);
+}
 
 export type AnstossSchritt =
   /** Ein Lauf hat die Eingaben nach dem Anstoss gelesen und ist fertig. */
@@ -125,18 +141,22 @@ export type OffenerAnstoss = {
   klein: boolean;
   /** Der SPAETESTE Zeitpunkt der zusammengefassten Anstoesse: erst ein Lauf danach erledigt alle. */
   angestossenUm: number;
+  /** Aus dem Gespraech: warum neu geplant wird, je Anstoss ein Satz fuer ihn. Dann sagt ihm danach eine Nachricht, was sich geaendert hat. */
+  gruende?: string[];
 };
 
 /** Einen weiteren Anstoss in einen offenen aufnehmen — Freigabe fuer die Uhr und Direktweg zaehlen, wenn einer sie verlangt. */
 export function nimmAnstossAuf(
   offen: OffenerAnstoss,
-  neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; klein: boolean; angestossenUm: number },
+  neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; klein: boolean; angestossenUm: number; grund?: string | null },
 ): OffenerAnstoss {
+  const gruende = [...new Set([...(offen.gruende ?? []), ...(neu.grund ? [neu.grund] : [])])];
   return {
     quellen: offen.quellen.includes(neu.quelle) ? offen.quellen : [...offen.quellen, neu.quelle],
     forcePush: offen.forcePush || neu.forcePush,
     direktErzwingen: offen.direktErzwingen || neu.direktErzwingen,
     klein: offen.klein && neu.klein,
     angestossenUm: Math.max(offen.angestossenUm, neu.angestossenUm),
+    ...(gruende.length > 0 ? { gruende } : {}),
   };
 }
