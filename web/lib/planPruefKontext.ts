@@ -29,11 +29,12 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { betriebeneFamilien, faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
-import { aufzeichnungsTage, bezugsMontag, imAufbau, minutenVonZeile, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { aufzeichnungsTage, bezugsMontag, imAufbau, minutenVonZeile, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit, type UmfangKontext, type WegZurueck } from "./wochenumfang";
 import { standDerWoche, type BestaetigteWoche } from "./bestaetigteWoche";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportName } from "./einheitBildDaten";
-import { sportFamilie } from "./sportFamilie";
+import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 import { titelDerSportart } from "./freieSportart";
 import { immerGesperrt } from "./festeRegelnPruefung";
 import { istMxAufzeichnung } from "./mx";
@@ -55,11 +56,11 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
-import { wiederaufbauZeiten } from "./beschwerdeRueckkehr";
+import { rueckwegNach } from "./beschwerdeRueckkehr";
 import { lastJeSportart } from "./lastJeSportart";
 import { vorgabeMinuten, wochenregelnAusMakroplan } from "./makroplan";
 import { heuteGemachtAus } from "./heuteGemacht";
-import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
 import { genannteMinuten, nurErhalten, startUmfang } from "./aufnahme";
 import { sperreFuer } from "./aufnahmeSperre";
@@ -177,15 +178,35 @@ export function kraftSollFuer(sport: Sport | null | undefined, phase: KraftLage[
 /**
  * Der Wiedereinstieg fuer den Wochenumfang (Abschnitt 11): ab der Woche der ersten Einheit
  * nach der Pause — in der Pause ab der Bezugswoche — hoechstens 60 % des Schnitts vor der
- * Pause, +10 % je Woche. Ohne Schnitt vor der Pause keine Grenze.
+ * Pause, +10 % je Woche. Ohne Schnitt vor der Pause keine Grenze. `wegAb`: ab dieser Woche kommt der
+ * Umfang nach einer Verletzung zurueck; eine Pause, die davor begann, gehoert zu ihr.
  */
-function umfangImWiedereinstieg(w: Wiedereinstieg, bezug: string, schnittVor: (montag: string) => number | null): { abMontag: string; vorher: number } | null {
+function umfangImWiedereinstieg(w: Wiedereinstieg, bezug: string, schnittVor: (montag: string) => number | null, wegAb: string | undefined): UmfangKontext["wiedereinstieg"] {
   if (!w.seit || (w.lage !== "laeuft" && w.lage !== "pause")) return null;
   // laeuft: seit = erste Einheit danach, pauseTage = die Pause davor. pause: seit = letzte Einheit.
   const letzte = w.lage === "laeuft" ? shiftIsoDate(w.seit, -(w.pauseTage ?? 0)) : w.seit;
   const vorher = schnittVor(wochenMontag(letzte));
   if (vorher == null || vorher <= 0) return null;
-  return { abMontag: w.lage === "laeuft" ? wochenMontag(w.seit) : bezug, vorher };
+  return { abMontag: w.lage === "laeuft" ? wochenMontag(w.seit) : bezug, vorher, ...(wegAb != null && letzte < wegAb ? { verletzt: true } : {}) };
+}
+
+/**
+ * Der Weg zurueck nach einer Verletzung (lib/beschwerdeRueckkehr.ts rueckwegNach, R-162), gemessen am hoechsten
+ * Schnitt vor einer der Beschwerden, die dazugehoeren. Der ganze Umfang beginnt damit in der ersten ganzen
+ * Woche ohne offene Beschwerde, eine Sportart in der Woche, in der sie wieder erlaubt ist. Null, wenn vor
+ * der Bezugswoche nichts mehr davon laeuft.
+ */
+function wegNachVerletzung(
+  beschwerden: readonly Beschwerde[],
+  familie: SportFamilie | null,
+  a: { bezug: string; schnittVor: (montag: string) => number | null; entlastungAm: (montag: string) => boolean },
+): WegZurueck | null {
+  const weg = rueckwegNach(beschwerden, familie);
+  if (!weg) return null;
+  const abMontag = wochenMontag(familie == null ? shiftIsoDate(weg.ab, 6) : weg.ab);
+  if (shiftIsoDate(abMontag, 7 * STARTWERTE.umfang.wegZurueckWochen) <= a.bezug) return null;
+  const vorher = Math.max(0, ...weg.davor.map((tag) => a.schnittVor(wochenMontag(tag)) ?? 0));
+  return vorher > 0 ? { abMontag, vorher, entlastungAm: a.entlastungAm } : null;
 }
 
 export function ausnahmenAus(a: {
@@ -735,7 +756,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           const bezug = bezugsMontag(heute);
           const ausgenommenAm = (montag: string) =>
             lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag);
-          const wiederaufbau = wiederaufbauZeiten(normalisiereBeschwerden(profile.beschwerden));
+          const entlastungAm = (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag);
+          const beschwerden = normalisiereBeschwerden(profile.beschwerden);
+          const nachVerletzung = wegNachVerletzung(beschwerden, null, { bezug, schnittVor: (m) => ausDaten(m).minuten, entlastungAm });
           // Im Aufbau nach einer Krankheit hebt auch sein Ja die Stufe nicht auf.
           const bestaetigteWoche = (montag: string) =>
             imAufbau(montag, rueckkehr).length > 0 ? null : ((a.bestaetigteWochen ?? []).find((w) => w.montag === montag) ?? null);
@@ -747,11 +770,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
               const w = bestaetigteWoche(montag);
               return w ? standDerWoche(w, w.minuten, proTag, heute, minutenVonZeile) : null;
             },
-            entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
+            entlastungAm,
             ausgenommenAm,
             rueckkehr,
+            nachVerletzung,
             // Laufen und Fussball je fuer sich: nie mit Radstunden verrechnet (lib/lastJeSportart.ts).
-            // Nach einer Verletzung gilt der Stufenplan mit eigenen, schnelleren Schritten.
             jeSportart: lastJeSportart({
               einheiten,
               vergangen: a.vergangen ?? [],
@@ -763,14 +786,13 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
               rueckkehr,
               genannt: (familie) => genannteMinuten(profile, familie),
               bestaetigteWoche,
-              ausgenommenAm: (montag, familie) =>
-                (ausgenommenAm(montag) && imAufbau(montag, rueckkehr).length === 0) ||
-                wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
+              ausgenommenAm: (montag) => ausgenommenAm(montag) && imAufbau(montag, rueckkehr).length === 0,
+              nachVerletzung: (familie, vorWoche) => wegNachVerletzung(beschwerden, familie, { bezug, schnittVor: vorWoche, entlastungAm }),
             }),
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort. Ohne ein Ziel haelt ein neues
-            // Konto die Form: die Rampe endet, wo er steht.
-            wochenzielMin: nurErhalten(profile, races.length > 0) ? schnittVor(bezug).minuten : profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
-            wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => ausDaten(m).minuten),
+            // Konto die Form: die Rampe endet, wo er steht, nach einer Verletzung, wo er davor stand.
+            wochenzielMin: nurErhalten(profile, races.length > 0) ? Math.max(schnittVor(bezug).minuten ?? 0, nachVerletzung?.vorher ?? 0) || null : profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
+            wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => ausDaten(m).minuten, nachVerletzung?.abMontag),
             // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
             // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
             benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,

@@ -18,6 +18,9 @@
 //   - WIEDERAUFBAU: gibt der Belastungstest eine Sportart mit Stossbelastung wieder frei, ist sie
 //     durchgehend locker, und die laengste Einheit waechst im Wochenschritt (30, 40, 50, 60 Minuten).
 //     Wer vor der Verletzung kuerzer lief, hoert bei seinem Stand von damals auf.
+//   - WEG ZURUECK (R-162, 31.12.2026): der Umfang misst sich an dem, was er vor der Verletzung trainierte,
+//     nicht am Schnitt der verletzten Wochen. Hier stehen die Tage dazu (`rueckwegNach`), gerechnet wird in
+//     lib/wochenumfang.ts (`stufeNachVerletzung`).
 //
 // «Frei» heisst fuer den Wiederaufbau der Tag, an dem die Sportart wieder erlaubt ist (Stufe
 // «locker»), fuer die Sperrliste der Abschluss. Vom Abschluss an gerechnet liefe der erste Lauf der
@@ -202,15 +205,52 @@ export function aufbauMin(a: Aufbau, tag: string): number | null {
   return a.stufenMin[woche] ?? null;
 }
 
+// ── DER WEG ZURUECK IM UMFANG ───────────────────────────────────────────────
+
+type Einschraenkung = { b: Beschwerde; von: string; bis: string | null };
+
+/** Durfte er wegen dieser Beschwerde nicht oder nur locker trainieren? Vom ersten solchen Tag bis zum Abschluss, null solange sie offen ist. */
+function einschraenkung(b: Beschwerde): Einschraenkung | null {
+  if (b.art !== "schmerz") return null;
+  const jetzt = b.stufe !== "beobachten";
+  const erste = b.verlauf.find((m) => m.stufe === "pause" || m.stufe === "locker")?.am ?? (jetzt ? b.stufeSeit : null);
+  return erste ? { b, von: erste, bis: b.ende ?? (jetzt ? null : b.stufeSeit) } : null;
+}
+
+/** Der Tag, ab dem der Umfang zurueckkommt, und die Tage, vor denen er noch ohne diese Verletzung trainierte. */
+export type Rueckweg = { ab: string; davor: string[] };
+
 /**
- * Die Zeiten, in denen der Stufenplan sagt, wie schnell eine Sportart waechst: der Wiederaufbau selbst
- * und die Wochen danach, in denen die lange Einheit nachgeholt wird. `bis` zaehlt nicht mehr dazu.
+ * Der Weg zurueck nach der letzten Verletzung, oder null, wenn keiner ansteht. Ohne `familie` geht es um
+ * den ganzen Umfang: er beginnt, wenn keine Beschwerde mehr etwas einschraenkt. Mit `familie` geht es um
+ * diese Sportart: sie beginnt an dem Tag, an dem sie wieder erlaubt ist, wie der Wiederaufbau oben.
+ *
+ * Kommt innert 8 Wochen die naechste Verletzung (dieselbe Stelle oder eine andere), gehoeren beide zusammen:
+ * dazwischen war er noch nicht zurueck, und «davor» heisst vor der ersten. Wie viel es damals war, weiss der
+ * Aufrufer: es zaehlt der hoechste Schnitt vor einem dieser Tage.
  */
-export function wiederaufbauZeiten(liste: readonly Beschwerde[]): { sportarten: SportFamilie[]; von: string; bis: string }[] {
-  return liste.flatMap((b) => {
-    const a = aufbauAus(b);
-    return a ? [{ sportarten: betroffeneSportarten(b, liste), von: a.ab, bis: shift(a.bis, S.laengeNachholenTage) }] : [];
-  });
+export function rueckwegNach(liste: readonly Beschwerde[], familie: SportFamilie | null = null): Rueckweg | null {
+  const alle = liste
+    .filter((b) => familie == null || betroffeneSportarten(b, liste).includes(familie))
+    .flatMap((b) => einschraenkung(b) ?? [])
+    .sort((x, y) => (x.von < y.von ? -1 : x.von > y.von ? 1 : 0));
+  const enden = familie == null ? alle.map((x) => x.bis) : alle.filter((x) => x.b.stufe === "locker" || x.bis == null).map((x) => aufbauAus(x.b)?.ab ?? null);
+  if (enden.length === 0 || enden.includes(null)) return null;
+  const ab = (enden as string[]).reduce((a, b) => (a > b ? a : b));
+
+  // Rueckwaerts von der juengsten: was hoechstens acht Wochen vor dem Beginn der naechsten endete, gehoert dazu.
+  const kettenglieder = [alle[alle.length - 1]];
+  let frueh = kettenglieder[0].von;
+  for (let i = alle.length - 2; i >= 0; i--) {
+    const x = alle[i];
+    if (x.bis != null && tageZwischen(x.bis, frueh) > S.rueckfallFensterTage) continue;
+    kettenglieder.push(x);
+    frueh = x.von;
+  }
+  // Meldete er es erst nach ein paar ruhigeren Wochen, zaehlt auch der Tag, an dem es begann. Was laenger
+  // zurueckliegt («seit drei Jahren»), sagt nichts mehr darueber, was er vor der Pause trainierte.
+  const zuAlt = shift(ab, -7 * STARTWERTE.umfang.davorHoechstensWochen);
+  return { ab, davor: [...new Set(kettenglieder.flatMap((x) => [x.b.seit, x.von]))].filter((t) => t >= zuAlt).sort() };
 }
 
 // ── SPERRLISTE ──────────────────────────────────────────────────────────────

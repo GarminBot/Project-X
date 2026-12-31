@@ -161,6 +161,15 @@ export const STARTWERTE = {
     zurueckAb: 0.6,
     /** … und je Woche hoechstens so viel vom Schnitt mehr. */
     zurueckSchritt: 0.3,
+    /**
+     * Der Weg zurueck nach einer Verletzung (R-162): er beginnt bei 60 % des Umfangs davor und steigt nach
+     * jeder Woche, in der er mindestens diesen Anteil der Stufe trainierte …
+     */
+    stufeErreichtAnteil: 0.85,
+    /** … so viele Wochen lang. Danach sagt der Schnitt wieder genug ueber ihn. */
+    wegZurueckWochen: 12,
+    /** Begann die Verletzung frueher als so viele Wochen vor dem Weg zurueck, zaehlt ihr «davor» nicht mehr. */
+    davorHoechstensWochen: 12,
   },
   /** Die Last je Sportart mit Stossbelastung (lib/lastJeSportart.ts, R-128). */
   lastJeSportart: {

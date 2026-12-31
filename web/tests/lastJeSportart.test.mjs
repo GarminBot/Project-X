@@ -6,7 +6,7 @@ import "./hook.mjs";
 const { alleUmfangsVerstoesse, erlaubteSportMinuten, kuerzeAufGrenze, lastJeSportart, lastJeSportartAuftrag, minutenDerSportart, sportGrenzeFuer, sportLastVerstoesse, sportSchnitte } =
   await import("../lib/lastJeSportart.ts");
 const { aufDauer } = await import("../lib/kuerzen.ts");
-const { wiederaufbauZeiten } = await import("../lib/beschwerdeRueckkehr.ts");
+
 const { vergangeneMinutenJeTag, aufzeichnungsTage, wochenSchnitt } = await import("../lib/wochenumfang.ts");
 const { shiftIsoDate, wochenMontag } = await import("../lib/time.ts");
 
@@ -169,12 +169,6 @@ test("Der Auftrag nennt je Woche die Grenze jeder Sportart, die er macht — und
   assert.equal(lastJeSportartAuftrag(last([1, 2, 3, 4].map((w) => rad(vor(w, 2), 120))), HEUTE, HEUTE, shiftIsoDate(HEUTE, 13)), "");
 });
 
-test("Nach einer Verletzung gilt der Stufenplan, bis die lange Einheit nachgeholt ist", () => {
-  const b = { id: "b", art: "schmerz", ort: "Wade", stufe: "locker", stufeSeit: "2026-08-03", sportarten: ["lauf"], verlauf: [], laengsteVorherMin: null, ende: null };
-  const [z] = wiederaufbauZeiten([b]);
-  assert.deepEqual([z.sportarten, z.von, z.bis], [["lauf"], "2026-08-03", "2026-10-26"]);
-  assert.deepEqual(wiederaufbauZeiten([{ ...b, stufe: "pause" }]), []);
-});
 
 // ── lib/kuerzen.ts ──────────────────────────────────────────────────────────
 

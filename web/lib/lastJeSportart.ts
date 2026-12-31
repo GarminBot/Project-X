@@ -18,6 +18,14 @@
 // Zehn-Prozent-Regel selbst ist schwach belegt (Trainingsgrundlagen 5.4.1): sie ist ein Gelaender.
 // Die einzelne zu lange Einheit haelt lib/gelaendeRegeln.ts auf, der besser belegte Schutz.
 //
+// ── NACH EINER VERLETZUNG (R-162, Fynn, 31.12.2026) ─────────────────────────
+// Bis dahin war die Sportart im Wiederaufbau und acht Wochen danach ausgenommen: der Stufenplan sagte, wie
+// lang EIN Lauf hoechstens ist, aber niemand, wie viel eine Woche. Jetzt hat sie ihren eigenen Weg zurueck,
+// ab der Woche, in der sie wieder erlaubt ist: 60 % der Minuten von davor, und nach jeder Woche, in der er
+// seine Stufe schafft, zehn Prozent oder 15 Minuten mehr. Bis er wieder dort ist, gilt nur dieser Weg, auch
+// wenn der Schnitt mehr hergaebe: nach einer kurzen Verletzung enthaelt der noch die gesunden Wochen. Wer
+// davor hoechstens 90 Minuten machte, braucht keinen (Sockel).
+//
 // Zum Schnitt zaehlen dieselben Wochen wie beim ganzen Wochenumfang (lib/wochenumfang.ts, NORMALE
 // WOCHEN) — auch mit null Laufminuten: wer drei Wochen nur Rad fuhr, hat drei Wochen lang nicht
 // gelaufen. Ferien, Lager, Entlastungs-, Krankheits- und Ausfallwochen zaehlen nicht, und nach einer
@@ -49,13 +57,16 @@ import {
   SCHNITT_WOCHEN,
   schnittUeber,
   schritteBis,
+  stufeNachVerletzung,
   UMFANG_SPIEL_MIN,
   umfangsVerstoesse,
   vergangeneMinutenJeTag,
+  WIEDEREINSTIEG_START_ANTEIL,
   wochenSchnitt,
   type UmfangEinheit,
   type UmfangKontext,
   type UmfangPlanZeile,
+  type WegZurueck,
   type WochenSchnitt,
 } from "./wochenumfang";
 import { profilDerStossFamilie, steigerungAnteilDerFamilie } from "./sportProfil";
@@ -75,8 +86,10 @@ export type SportLast = {
   familie: SportFamilie;
   proTag: ReadonlyMap<string, number>;
   schnittVor: (montag: string) => WochenSchnitt;
-  /** Wochen, in denen eine andere Regel gilt (Lager, Rennserie, Wiederaufbau nach einer Beschwerde). */
+  /** Wochen, in denen eine andere Regel gilt (Lager, Rennserie). */
   ausgenommenAm?: (montag: string) => boolean;
+  /** Der Weg zurueck in dieser Sportart nach einer Verletzung (Dateikopf). */
+  nachVerletzung?: WegZurueck | null;
   /** Die Stufen nach einer Krankheit (lib/krankheit.ts). */
   rueckkehr?: readonly Rueckkehr[];
   /** Was die Woche in dieser Sportart traegt, wenn er sie nach der Rueckfrage so wollte (lib/bestaetigteWoche.ts), sonst null. */
@@ -120,6 +133,8 @@ export function lastJeSportart(a: {
   ohnePauseBis?: string | null;
   rueckkehr?: readonly Rueckkehr[];
   ausgenommenAm?: (montag: string, familie: SportFamilie) => boolean;
+  /** Der Weg zurueck nach einer Verletzung in dieser Sportart; `schnittVor` ist ihr Schnitt vor einer Woche. */
+  nachVerletzung?: (familie: SportFamilie, schnittVor: (montag: string) => number | null) => WegZurueck | null;
   /** Was ein neues Konto fuer diese Sportart nennt (lib/aufnahme.ts); gilt, solange die Aufzeichnungen keinen Schnitt hergeben. */
   genannt?: (familie: SportFamilie) => number | null;
   /** Die Woche, die er nach der Rueckfrage so wollte; null ohne sein Ja und im Aufbau nach einer Krankheit. */
@@ -137,15 +152,17 @@ export function lastJeSportart(a: {
       a.vergangen.filter((z) => z.sessionTyp === "fix").map((z) => ({ ...z, durationMin: minutenDerSportart(z, familie, a.hauptsport) })),
       a.heute,
     );
+    const schnittVor = einmal((montag) => {
+      const s = schnittUeber(proTag, gesamt(montag));
+      const genannt = s.minuten == null ? (a.genannt?.(familie) ?? null) : null;
+      return genannt == null ? s : { ...s, minuten: genannt, quelle: "angabe" as const };
+    });
     sportarten.push({
       familie,
       proTag,
-      schnittVor: einmal((montag) => {
-        const s = schnittUeber(proTag, gesamt(montag));
-        const genannt = s.minuten == null ? (a.genannt?.(familie) ?? null) : null;
-        return genannt == null ? s : { ...s, minuten: genannt, quelle: "angabe" as const };
-      }),
+      schnittVor,
       ausgenommenAm: a.ausgenommenAm ? (montag) => a.ausgenommenAm!(montag, familie) : undefined,
+      nachVerletzung: a.nachVerletzung?.(familie, (montag) => schnittVor(montag).minuten) ?? null,
       rueckkehr: a.rueckkehr,
       bestaetigt: (montag) => {
         const w = a.bestaetigteWoche?.(montag);
@@ -170,9 +187,11 @@ export function sportSchnitte(last: LastJeSportart | null | undefined, heute: st
 export type SportGrenze = {
   grenze: number;
   schnitt: number;
-  grund: "schnitt" | "sockel" | "rueckkehr" | "krankheit" | "bestaetigt";
+  grund: "schnitt" | "sockel" | "rueckkehr" | "verletzung" | "krankheit" | "bestaetigt";
   /** Hoechstens der Schnitt selbst (lib/wochenumfang.ts WochenGrenze). */
   ohneSteigerung?: boolean;
+  /** Nur auf dem Weg zurueck nach einer Verletzung: die Minuten je Woche davor. */
+  vorher?: number;
 };
 
 /**
@@ -195,11 +214,16 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
   if (s.ausgenommenAm?.(montag) === true) return null;
   const bezug = bezugsMontag(heute);
   const vor = montag >= bezug ? bezug : montag;
-  const { minuten: schnitt, ausfall } = s.schnittVor(vor);
-  if (schnitt == null) return null;
+  const { minuten, ausfall } = s.schnittVor(vor);
+  const anteil = steigerungAnteilDerFamilie(s.familie);
+  const weg = (s.nachVerletzung?.vorher ?? 0) > S.sockelMin ? stufeNachVerletzung(montag, s.nachVerletzung, { heute, vergangenProTag: s.proTag }, (min) => Math.max(min * (1 + anteil), min + S.mindestSchrittMin)) : null;
+  if (minuten == null && weg == null) return null;
+  const schnitt = minuten ?? 0;
   let davor = 0;
   for (let i = 1; i <= S.rueckkehrWochen - SCHNITT_WOCHEN; i++) davor = Math.max(davor, s.schnittVor(shiftIsoDate(vor, -7 * i)).minuten ?? 0);
-  const g = erlaubteSportMinuten(schnitt, schritteBis(montag, heute, { ausfall, rueckkehr: s.rueckkehr }), davor, steigerungAnteilDerFamilie(s.familie));
+  let g = erlaubteSportMinuten(schnitt, schritteBis(montag, heute, { ausfall, rueckkehr: s.rueckkehr }), davor, anteil);
+  // Bis er wieder so viel macht wie vor der Verletzung, gilt nur der Weg dorthin; danach bleibt ihm mindestens das.
+  if (weg && (!weg.zurueck || weg.grenze > g.grenze)) g = { grenze: Math.max(weg.grenze, S.sockelMin), schnitt, grund: "verletzung", vorher: s.nachVerletzung!.vorher };
   // Nach einer Krankheit dieselben Stufen wie der ganze Umfang; bis zum Sockel haelt die Grenze der Woche allein.
   const stufe = minutenImAufbau(montag, { heute, vergangenProTag: s.proTag, rueckkehr: s.rueckkehr }, schnitt);
   if (stufe != null && stufe < g.grenze) return { grenze: Math.min(g.grenze, Math.max(stufe, S.sockelMin)), schnitt, grund: "krankheit" };
@@ -210,6 +234,8 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
 /** Woher die Grenze kommt, in einem Halbsatz. */
 export function sportHerkunft(g: SportGrenze, familie: SportFamilie): string {
   const wort = stossWort(familie);
+  if (g.grund === "verletzung")
+    return `vor der Verletzung waren es ${g.vorher} Min ${wort} je Woche; danach beginnt er bei rund ${Math.round(WIEDEREINSTIEG_START_ANTEIL * 100)} % davon, und nach jeder Woche, die er schafft, kommen ${Math.round(steigerungAnteilDerFamilie(familie) * 100)} % oder ${S.mindestSchrittMin} Min dazu`;
   const war = `im Schnitt seiner letzten normalen Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
   if (g.grund === "krankheit") return `${war}; nach der Krankheit kommt auch das in Stufen zurueck`;
   if (g.grund === "bestaetigt") return `${war}; so viel hat er nach der Rueckfrage bestaetigt, deswegen wird nichts kuerzer`;
@@ -255,6 +281,7 @@ export type SportLastVerstoss = {
   grenze: number;
   schnitt: number;
   grund: SportGrenze["grund"];
+  vorher?: number;
   /** Laesst sich in der Planung kuerzen: zaehlt fuer den zweiten Versuch und haelt eine Aenderung auf. */
   hart: boolean;
   text: string;
@@ -284,6 +311,7 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
         grenze: g.grenze,
         schnitt: g.schnitt,
         grund: g.grund,
+        ...(g.vorher != null ? { vorher: g.vorher } : {}),
         hart,
         text: hart
           ? `${kopf} geplant — hoechstens ${grenze}.` +
@@ -300,10 +328,12 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
  * Derselbe Verstoss als Satz fuer den Athleten, wenn der Code gekuerzt hat: seine Zahl, sein Schnitt
  * (wie auf der Analyse-Seite), was daraus folgt und was bleibt.
  */
-export function grenzeInWorten(v: Pick<SportLastVerstoss, "montag" | "sport" | "geplant" | "schnitt"> & { grund?: SportGrenze["grund"] }, heute: string): string {
+export function grenzeInWorten(v: Pick<SportLastVerstoss, "montag" | "sport" | "geplant" | "schnitt" | "vorher"> & { grund?: SportGrenze["grund"] }, heute: string): string {
   const wort = stossWort(v.sport);
   const diese = wochenMontag(heute);
   const wann = v.montag === diese ? "Diese Woche" : v.montag === shiftIsoDate(diese, 7) ? "Nächste Woche" : `In der Woche ab ${kurz(v.montag)}`;
+  // Der Schnitt der verletzten Wochen erklaert hier nichts: gemessen wird an der Zeit davor.
+  if (v.grund === "verletzung") return `${wann} wären es ${v.geplant} Minuten ${wort}. Nach deiner Verletzung kommt das in Schritten zurück, bis du wieder bei den ${v.vorher} Minuten von davor bist. Darum sind die lockeren Einheiten kürzer.`;
   const zahlen = `${wann} wären es ${v.geplant} Minuten ${wort}, im Schnitt deiner letzten normalen Wochen waren es ${v.schnitt}.`;
   if (v.grund === "krankheit") return `${zahlen} Nach deiner Krankheit kommt der Umfang in Stufen zurück, darum sind die lockeren Einheiten kürzer.`;
   return `${zahlen} Das ist ein zu grosser Schritt auf einmal, darum sind die lockeren Einheiten kürzer. Die harten bleiben.`;
@@ -394,13 +424,17 @@ export function lastJeSportartAuftrag(last: LastJeSportart, heute: string, von: 
   const zeilen: string[] = [];
   for (const s of last.sportarten) {
     const schnitt = s.schnittVor(bezugsMontag(heute)).minuten;
-    if (schnitt == null || schnitt === 0) continue;
     const wochen: string[] = [];
+    let vorher: number | undefined;
     for (let montag = wochenMontag(von); montag <= bis; montag = shiftIsoDate(montag, 7)) {
       const g = sportGrenzeFuer(montag, s, heute);
+      vorher ??= g?.vorher;
       if (g) wochen.push(`Woche ab ${kurz(montag)} hoechstens ${g.grenze} Min`);
     }
-    if (wochen.length > 0) zeilen.push(`- ${stossWort(s.familie)} (Schnitt ${schnitt} Min je Woche): ${wochen.join(", ")}`);
+    // Wer die Sportart zuletzt nicht machte, bekommt keine Zeile — ausser er kommt aus einer Verletzung zurueck: gerade dann zaehlt sie.
+    if (wochen.length === 0 || (!schnitt && vorher == null)) continue;
+    const wovon = vorher != null ? `vor der Verletzung ${vorher} Min je Woche, seither im Schnitt ${schnitt ?? 0}: in Schritten zurueck` : `Schnitt ${schnitt} Min je Woche`;
+    zeilen.push(`- ${stossWort(s.familie)} (${wovon}): ${wochen.join(", ")}`);
   }
   if (zeilen.length === 0) return "";
   return (
